@@ -6,13 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Your own words (names, brands, jargon) and the clean-up applied to every dictation before it
- * is typed: filler words out, near-misses of your words fixed to your spelling. The fuzzy match
- * works like Handy's custom words: a run of 1 to 3 spoken words is replaced when it is close to
- * one of yours by spelling (edit distance) or by sound.
+ * Your own words (names, brands, jargon), the corrections learned from your fixes, and the clean-up
+ * applied to every dictation before it is typed: filler words out, your words spelled your way.
+ * This file keeps them; the rules themselves are in [WordFix].
  */
 object Words {
     private const val FILE = "words"
+    private const val MAX_LEARNED = 500
 
     fun list(c: Context): List<String> {
         val a = JSONArray(c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("list", "[]"))
@@ -25,10 +25,39 @@ object Words {
         save(c, list(c) + w)
     }
 
-    fun remove(c: Context, word: String) = save(c, list(c).filterNot { it == word })
+    /** Takes [word] out of your words, with what was learned for it. */
+    fun remove(c: Context, word: String) {
+        save(c, list(c).filterNot { it == word })
+        saveLearned(c, learned(c).filterNot { it.to == word })
+    }
 
     private fun save(c: Context, words: List<String>) =
         c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("list", JSONArray(words).toString()).apply()
+
+    // ---- learned from your fixes ---------------------------------------------------------
+
+    /**
+     * You changed [heard] (what Myna typed) to [typed] by hand ([Corrections], MynaLearn). If [typed] is one
+     * of your words, Myna remembers what it wrote for it; if [heard] is, that it should not have. The rules
+     * are [WordFix.learn].
+     */
+    fun learn(c: Context, heard: String, typed: String) {
+        val known = everydayWords()
+        // Cannot ask the dictionary: treat the words as everyday ones, the careful answer.
+        val everyday = known == null || WordFix.key(heard).split(' ').all { w -> w.none { it.isLetter() } || known(w) }
+        saveLearned(c, WordFix.learn(learned(c), list(c), heard, typed, everyday).takeLast(MAX_LEARNED))
+    }
+
+    private fun learned(c: Context): List<WordFix.Learned> = runCatching {
+        val a = JSONArray(c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("learned", "[]"))
+        List(a.length()) { a.getJSONObject(it).let { o -> WordFix.Learned(o.getString("from"), o.getString("to"), o.getInt("times"), o.getInt("needed")) } }
+    }.getOrDefault(emptyList())
+
+    private fun saveLearned(c: Context, all: List<WordFix.Learned>) {
+        val a = JSONArray()
+        for (l in all) a.put(JSONObject().put("from", l.from).put("to", l.to).put("times", l.times).put("needed", l.needed))
+        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("learned", a.toString()).apply()
+    }
 
     // ---- fixes made, for "Fixed this week" -----------------------------------------------
 
@@ -65,7 +94,7 @@ object Words {
 
     private val FILLERS = Regex("(?i)(^|[\\s,])(?:um+|uh+|erm+|er|hmm+|mm+|ah+)(?=[\\s,.!?]|$)[,]?")
 
-    /** The text to type: [raw] with fillers removed (if [prefs] says so) and your words fixed. */
+    /** The text to type: [raw] with fillers removed (if [prefs] says so) and your words spelled your way. */
     fun clean(c: Context, raw: String, prefs: Prefs): String {
         var t = raw
         if (prefs.removeFillers) {
@@ -76,74 +105,18 @@ object Words {
         val words = list(c)
         if (words.isEmpty()) return t
         val fixes = mutableListOf<Pair<String, String>>()
-        t = fix(t, words, fixes)
+        t = WordFix.apply(t, words, learned(c), everydayWords(), fixes)
         logFixes(c, fixes)
         return t
     }
 
-    /** Replaces runs of spoken words that are close to one of [mine]; records each change in [out]. */
-    internal fun fix(text: String, mine: List<String>, out: MutableList<Pair<String, String>>): String {
-        val tokens = Regex("[\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+").findAll(text).map { it.value }.toMutableList()
-        val isWord = { s: String -> s.first().isLetterOrDigit() || s.first() == '\'' }
-        val targets = mine.map { it to norm(it) }
-        var i = 0
-        val result = StringBuilder()
-        while (i < tokens.size) {
-            if (!isWord(tokens[i])) { result.append(tokens[i]); i++; continue }
-            var done = false
-            for (span in 3 downTo 1) {                       // try the longest run of words first
-                val idx = mutableListOf<Int>(); var j = i
-                while (j < tokens.size && idx.size < span) {
-                    if (isWord(tokens[j])) idx += j
-                    else if (tokens[j].isNotBlank()) break       // punctuation ends a run
-                    j++
-                }
-                if (idx.size < span) continue
-                val heard = idx.joinToString(" ") { tokens[it] }
-                val n = norm(heard)
-                val best = targets.minByOrNull { lev(n, it.second) } ?: break
-                if (best.first.equals(heard, ignoreCase = false)) { result.append(heard); i = idx.last() + 1; done = true; break }
-                if (close(n, best.second)) {
-                    result.append(best.first)
-                    out += heard to best.first
-                    i = idx.last() + 1; done = true; break
-                }
-            }
-            if (!done) { result.append(tokens[i]); i++ }
-        }
-        return result.toString()
-    }
-
-    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
-
-    /** Close enough to replace: small edit distance for its length, or the same sound with a near spelling. */
-    private fun close(heard: String, mine: String): Boolean {
-        if (heard.length < 3 || mine.length < 3) return false
-        val d = lev(heard, mine)
-        // Kept tight on purpose: a loose match turns real words into yours ("happy" into "Hapie").
-        val limit = when { mine.length <= 5 -> 1; mine.length <= 8 -> 2; else -> 3 }
-        if (d > limit || d * 2 >= mine.length) return false
-        return d <= 1 || soundex(heard) == soundex(mine)
-    }
-
-    private fun lev(a: String, b: String): Int {
-        val row = IntArray(b.length + 1) { it }
-        for (i in 1..a.length) {
-            var prev = row[0]; row[0] = i
-            for (j in 1..b.length) {
-                val cur = row[j]
-                row[j] = minOf(row[j] + 1, row[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
-                prev = cur
-            }
-        }
-        return row[b.length]
-    }
-
-    private fun soundex(s: String): String {
-        if (s.isEmpty()) return ""
-        val code = { ch: Char -> when (ch) { in "bfpv" -> '1'; in "cgjkqsxz" -> '2'; in "dt" -> '3'; 'l' -> '4'; in "mn" -> '5'; 'r' -> '6'; else -> '0' } }
-        val out = StringBuilder().append(s[0]); var last = code(s[0])
-        for (ch in s.drop(1)) { val k = code(ch); if (k != '0' && k != last) out.append(k); if (ch !in "hw") last = k; if (out.length == 4) break }
-        return out.toString().padEnd(4, '0')
+    /**
+     * "Is this an everyday word?", from the keyboard's dictionary, or null when it cannot say (the keyboard
+     * is not set up, or its language has no English dictionary): then [WordFix] guesses nothing.
+     */
+    private fun everydayWords(): ((String) -> Boolean)? {
+        val link = Keyboard.link ?: return null
+        val known = { w: String -> runCatching { link.isWord(w) }.getOrDefault(true) }
+        return if (known("the") && known("have")) known else null
     }
 }

@@ -119,10 +119,14 @@ object MynaLearn {
         val c = ime ?: return
         for (f in fixes) {
             if (!w.done.add(f.heard.lowercase() + ">" + f.typed.lowercase())) continue
-            Words.noteFix(c, f.heard, f.typed)
-            if (!worthSaving(c, f)) continue
-            Words.add(c, f.typed)
-            if (!quiet) showChip(c, f.typed)
+            val oneForOne = ' ' !in f.heard && ' ' !in f.typed
+            val isNew = ' ' !in f.typed && worthSaving(c, f)     // a new word of yours is one word
+            val yours = isNew || Words.list(c).any { it.equals(f.typed, ignoreCase = true) }
+            // Words made into one only count as a fix when that made one of your words ("every one" to "everyone" does not).
+            if (oneForOne || yours) Words.noteFix(c, f.heard, f.typed)
+            if (isNew) Words.add(c, f.typed)
+            Words.learn(c, f.heard, f.typed)                    // what Myna wrote for your word, or a change of its own you took back
+            if (isNew && !quiet) showChip(c, f.typed)
         }
     }
 

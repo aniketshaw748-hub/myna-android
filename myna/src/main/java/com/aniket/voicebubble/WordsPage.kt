@@ -29,7 +29,7 @@ class WordsPage(private val ui: Ui) {
         val recent = Words.recentFixes(a).take(5)
         when {
             Words.list(a).isEmpty() -> fixes.addView(ui.text("Add the names and words Myna gets wrong, like your friends, brands or the tools you use. " +
-                "From then on, anything that sounds close is typed your way.", 500, 15f, Brand.text(205)))
+                "From then on, Myna spells them your way.", 500, 15f, Brand.text(205)))
             recent.isNotEmpty() -> fixes.addView(ui.column().apply {
                 setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.card, 18f)
                 addView(ui.text("Fixed this week", 700, 15f))

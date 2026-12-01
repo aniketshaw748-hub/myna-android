@@ -63,6 +63,28 @@ changes a word. Same model, code and rules as Myna for desktop.
   the speech model wrote it. The log line `polished N words in M ms` (tag `VoiceBubble`) shows it ran.
 - Text whose letters are not mostly Latin comes back unchanged (the model is English).
 
+## Your words
+
+`Words.clean` spells your words your way in every dictation, before the polish step. The rules are in
+`WordFix.kt` (pure Kotlin, tested by `myna/src/test/.../WordFixTest.kt`):
+
+1. a correction learned from your own fixes ("hicks field" is written "Higgsfield"): exact words only;
+2. your word itself in other capitals, or heard in pieces ("mule soft");
+3. a near-miss by spelling or sound, which is a guess and so is careful: never for a run made only of
+   everyday words (the keyboard's dictionary, `KeyboardLink.isWord`), never taking in a neighbour of the
+   word it is really about, never changing a number, never for a word of four letters or fewer, and not
+   at all when the dictionary cannot be asked.
+
+Corrections come from `MynaLearn` (the keyboard watches the box after a dictation, `Corrections.kt` finds
+the words you changed) through `Words.learn`: a fix that leads to one of your words is remembered; one
+whose heard words are all everyday words only counts from the second time. Changing one of your words
+back to what you said switches that change off (a correction, a word put together from pieces or a
+near-miss alike) and doubles the fixes it takes to bring it back. Myna for desktop follows the same rules
+(`audio_toolkit/text.rs`, `myna/learned.rs`): a change to one side needs the same change, and the same
+test, on the other.
+
+    ..\_tools\gradle-9.7.1\bin\gradle.bat :myna:testDebugUnitTest --tests "*WordFixTest*"
+
 ## Testing without a microphone
 
 A debug build transcribes `files/test.wav` (16 kHz mono 16-bit) instead of the mic if that file exists
