@@ -97,11 +97,11 @@ class VoicePanel(
             addView(title)
             addView(hint, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(3); marginStart = px(24); marginEnd = px(24) })
         }, LayoutParams(MATCH_PARENT, px(50), Gravity.BOTTOM).apply { bottomMargin = px(14) })
-        // timer on the left, Cancel on the right (where the thumb is)
-        addView(timer, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START)
-            .apply { topMargin = px(20); marginStart = px(18) })
-        addView(leave, LayoutParams(WRAP_CONTENT, px(36), Gravity.TOP or Gravity.END)
-            .apply { topMargin = px(12); marginEnd = px(12) })
+        // Cancel on the left, away from the bird key (top right), which is where the finger lands to start talking
+        addView(leave, LayoutParams(WRAP_CONTENT, px(36), Gravity.TOP or Gravity.START)
+            .apply { topMargin = px(12); marginStart = px(12) })
+        addView(timer, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END)
+            .apply { topMargin = px(20); marginEnd = px(18) })
     }
 
     private fun startTalking() {
