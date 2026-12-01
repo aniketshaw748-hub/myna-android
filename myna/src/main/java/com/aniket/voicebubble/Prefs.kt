@@ -37,7 +37,7 @@ class Prefs(c: Context) {
         get() = p.getBoolean("donate", false)
         set(v) = p.edit().putBoolean("donate", v).apply()
 
-    /** Light or dark for the app and the keyboard: [Look.SYSTEM] (follow the phone), [Look.LIGHT] or [Look.DARK]. */
+    /** Light or dark for the app's own screens (not the keyboard): [Look.SYSTEM] (follow the phone), [Look.LIGHT] or [Look.DARK]. */
     var look: Int
         get() = p.getInt("look", Look.LIGHT)
         set(v) = p.edit().putInt("look", v).apply()

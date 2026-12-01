@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Myna: what Android's own backup (to the user's Google account) may copy, Android 11 and older. Android 12 and newer
+    read myna_data_extraction_rules.xml, which lists the same files. Keep the two in step.
+
+    Only settings and words, so they come back after a reinstall or on a new phone. Never dictation history (text or
+    audio, files/history), the speech and polish models, update.apk, caches, the clipboard (database, files/clipboard),
+    what the keyboard learned from typing (UserHistoryDictionary), sharing state (donor prefs) or the updater's prefs
+    (model paths would point at files that are not there). MynaBackup clears the sharing switch after a restore.
+    With include rules, everything not listed is left out.
+-->
+<full-backup-content>
+    <!-- Myna's settings (look, history length, working words...) and your words list -->
+    <include domain="sharedpref" path="settings.xml" />
+    <include domain="sharedpref" path="words.xml" />
+    <!-- the keyboard's settings (layouts, languages, Hinglish, colours, height...) -->
+    <include domain="device_sharedpref" path="com.aniket.voicebubble_preferences.xml" />
+    <!-- the keyboard's custom layouts, background pictures and fonts, and words removed from its suggestions -->
+    <include domain="device_file" path="layouts" />
+    <include domain="device_file" path="custom_background_image" />
+    <include domain="device_file" path="custom_background_image_night" />
+    <include domain="device_file" path="custom_background_image_landscape" />
+    <include domain="device_file" path="custom_background_image_landscape_night" />
+    <include domain="device_file" path="custom_font" />
+    <include domain="device_file" path="custom_emoji_font" />
+    <include domain="file" path="blacklists" />
+</full-backup-content>

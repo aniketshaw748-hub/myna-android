@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Myna: what Android's own backup may copy, Android 12 and newer (the same files as myna_backup_rules.xml, which
+    Android 11 and older read; keep the two in step and see the reasons there). Settings and words only, never
+    dictation history, recordings, models, the clipboard or anything typed.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="settings.xml" />
+        <include domain="sharedpref" path="words.xml" />
+        <include domain="device_sharedpref" path="com.aniket.voicebubble_preferences.xml" />
+        <include domain="device_file" path="layouts" />
+        <include domain="device_file" path="custom_background_image" />
+        <include domain="device_file" path="custom_background_image_night" />
+        <include domain="device_file" path="custom_background_image_landscape" />
+        <include domain="device_file" path="custom_background_image_landscape_night" />
+        <include domain="device_file" path="custom_font" />
+        <include domain="device_file" path="custom_emoji_font" />
+        <include domain="file" path="blacklists" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="settings.xml" />
+        <include domain="sharedpref" path="words.xml" />
+        <include domain="device_sharedpref" path="com.aniket.voicebubble_preferences.xml" />
+        <include domain="device_file" path="layouts" />
+        <include domain="device_file" path="custom_background_image" />
+        <include domain="device_file" path="custom_background_image_night" />
+        <include domain="device_file" path="custom_background_image_landscape" />
+        <include domain="device_file" path="custom_background_image_landscape_night" />
+        <include domain="device_file" path="custom_font" />
+        <include domain="device_file" path="custom_emoji_font" />
+        <include domain="file" path="blacklists" />
+    </device-transfer>
+</data-extraction-rules>

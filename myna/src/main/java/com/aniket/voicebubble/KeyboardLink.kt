@@ -41,11 +41,15 @@ interface KeyboardLink {
     val keyboardShowing: Boolean get() = false
 
     /**
-     * Settings > Look reached the keyboard: [dark] true = always the night colours (Myna Night), false = always the day
-     * colours, null = follow the phone (day colours by day, night colours by night). The keyboard redraws in the new
-     * colours, at once if it is on screen. Main thread.
+     * The keyboard's own look (Settings > Keyboard look, or Dark keys in the keyboard's menu): [dark] true = always the
+     * night colours (Myna Night), false = always the day colours, null = follow the phone (day colours by day, night
+     * colours by night). The keyboard redraws in the new colours, at once if it is on screen. The app's own Look is
+     * separate ([Look]). Main thread.
      */
     fun applyLook(dark: Boolean?) {}
+
+    /** The keyboard's look as [applyLook] last set it, read back from the keyboard's own colour settings. */
+    val lookDark: Boolean? get() = true
 }
 
 object Keyboard {

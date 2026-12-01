@@ -25,7 +25,7 @@ object MynaMenu {
     var onShowingChanged: (() -> Unit)? = null
 
     private val menuOrder = listOf(MynaTool.CLIPBOARD, MynaTool.ONE_HANDED, MynaTool.FLOATING, MynaTool.RESIZE,
-        MynaTool.INCOGNITO, MynaTool.RECENT, MynaTool.SETTINGS, MynaTool.MYNA)
+        MynaTool.INCOGNITO, MynaTool.DARK_KEYS, MynaTool.RECENT, MynaTool.SETTINGS, MynaTool.MYNA)
     private var menuPageIndex = 0
 
     fun toggle(ime: LatinIME) = if (isShowing) hide() else show(ime)
@@ -71,21 +71,21 @@ object MynaMenu {
         return true
     }
 
-    /** Clipboard, One-handed, Floating, Resize, Incognito, Recent dictations, Keyboard settings, Myna app. */
+    /** Clipboard, One-handed, Floating, Resize, Incognito, Dark keys, Recent dictations, Keyboard settings, Myna app. */
     private fun menuPage(ime: LatinIME, context: Context): MynaPillPage {
         val pills = menuOrder.filter { MynaTools.isAvailable(it) }.map { tool ->
             val on = MynaTools.isOn(context, tool)
-            val incognito = tool == MynaTool.INCOGNITO
+            val onOff = tool == MynaTool.INCOGNITO || tool == MynaTool.DARK_KEYS   // switches that say On / Off
             MynaPill(
                 label = tool.label,
                 description = when {
-                    incognito -> "${tool.label}, ${if (on) "on" else "off"}"
+                    onOff -> "${tool.label}, ${if (on) "on" else "off"}"
                     on -> "${tool.label}, on"
                     else -> tool.label
                 },
                 icon = { color -> MynaTools.icon(context, tool, color) },
                 on = on,
-                trailing = if (incognito) (if (on) "On" else "Off") else null,
+                trailing = if (onOff) (if (on) "On" else "Off") else null,
                 action = { MynaTools.run(ime, tool) },
             )
         }

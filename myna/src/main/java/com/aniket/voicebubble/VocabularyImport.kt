@@ -16,7 +16,8 @@ import java.util.zip.ZipInputStream
 /**
  * Brings your words over from another keyboard. [read] takes whatever file the user picked (a Gboard
  * PersonalDictionary.zip, a SwiftKey data export, an AnySoftKeyboard UserWords.xml, a FlorisBoard or AOSP word list,
- * a FUTO backup, or any .txt / .csv / .json list), works out the format from the content, not the file name, and
+ * a FUTO backup, a WhatsApp chat export ([ChatWords]), or any .txt / .csv / .json list), works out the format from
+ * the content, not the file name, and
  * teaches the keyboard what it finds. [fromPhoneDictionary] takes the words already in the phone's own personal
  * dictionary. Both block: call them off the main thread.
  *
@@ -37,27 +38,8 @@ object VocabularyImport {
         val error: String? = null,
     )
 
-    /** How to get your words out of each keyboard, for the import screen. Keyboards that can't export say so. */
-    val HELP: List<Pair<String, String>> = listOf(
-        "Gboard" to "In Gboard: Settings > Dictionary > Personal dictionary > the three dots > Export. Pick the " +
-            "PersonalDictionary.zip it saves. Only words and shortcuts you added there come over: Gboard does not " +
-            "export the words it learned on its own.",
-        "Microsoft SwiftKey" to "SwiftKey can't export on the phone. On a computer, sign in at data.swiftkey.com " +
-            "with the Microsoft account SwiftKey backs up to, choose View data > Export all, and pick the zip it " +
-            "downloads. This only works if SwiftKey's Backup & Sync was on.",
-        "Samsung Keyboard" to "Samsung Keyboard has no way to export the words it learned. Try \"From this phone's " +
-            "dictionary\" in case some were saved there, and add your names in Words.",
-        "AnySoftKeyboard" to "In AnySoftKeyboard, open the user dictionary editor (Settings > Language > Edit " +
-            "words), choose Backup from its menu, and pick the UserWords.xml file it saves.",
-        "FlorisBoard" to "In FlorisBoard: Settings > Typing > Dictionary, open the user dictionary, choose Export " +
-            "from its menu, and pick the file it saves.",
-        "HeliBoard, OpenBoard, FUTO, Simple Keyboard" to "These keep the words you add in this phone's own " +
-            "dictionary: tap \"From this phone's dictionary\". A FUTO Keyboard backup file (Export settings) also " +
-            "works. A HeliBoard backup can't be read: its learned words are stored in a form only HeliBoard reads.",
-        "Fleksy" to "Fleksy has no way to export its words.",
-        "Typewise" to "Typewise has no way to export its words.",
-        "Any word list" to "A .txt file with one word per line, a .csv, or a .json list of words.",
-    )
+    /** [Result.source] of a WhatsApp chat export. */
+    const val CHAT = "a WhatsApp chat"
 
     const val MAX_FILE_BYTES = 8 * 1024 * 1024          // a picked file, read at most this much
     private const val MAX_ENTRY_BYTES = 4 * 1024 * 1024 // one file inside a zip
@@ -83,16 +65,17 @@ object VocabularyImport {
         }
         val found = Found()
         try {
-            if (isZip(bytes)) readZip(bytes, found, 0)
+            if (isZip(bytes)) readZip(context, bytes, found, 0)
             else {
                 val text = decode(bytes) ?: return failed("This isn't a word list Myna can read (it looks like a binary file).")
-                parse(text, found, inArchive = false)
+                parse(context, text, found, inArchive = false)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "import: could not parse the picked file", t)
         }
         if (found.isEmpty()) return failed(
-            if (isZip(bytes)) "No words found in this zip. A HeliBoard or OpenBoard backup keeps its words in a form " +
+            if (CHAT in found.formats) "Myna already knows the words in this chat."
+            else if (isZip(bytes)) "No words found in this zip. A HeliBoard or OpenBoard backup keeps its words in a form " +
                 "Myna can't read; their words are in this phone's dictionary instead."
             else "No words found in this file."
         )
@@ -201,7 +184,7 @@ object VocabularyImport {
         b[2] == 3.toByte() && b[3] == 4.toByte()
 
     /** Unpacks [bytes] with limits and parses each file in it; a zip inside a zip is opened once. */
-    private fun readZip(bytes: ByteArray, found: Found, depth: Int) {
+    private fun readZip(context: Context, bytes: ByteArray, found: Found, depth: Int) {
         var entries = 0
         var unzipped = 0L
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
@@ -213,9 +196,9 @@ object VocabularyImport {
                 val data = (try { readAtMost(zip, MAX_ENTRY_BYTES) } catch (t: Throwable) { null }) ?: continue
                 unzipped += data.size
                 if (unzipped > MAX_UNZIPPED_BYTES) break
-                if (isZip(data)) { if (depth < 1) readZip(data, found, depth + 1); continue }
+                if (isZip(data)) { if (depth < 1) readZip(context, data, found, depth + 1); continue }
                 val text = decode(data) ?: continue
-                parse(text, found, inArchive = true)
+                parse(context, text, found, inArchive = true)
             }
         }
     }
@@ -246,11 +229,12 @@ object VocabularyImport {
     // ---- formats --------------------------------------------------------------------------------------------------
 
     /** Works out the format from the text itself and collects its words into [found]. */
-    private fun parse(text: String, found: Found, inArchive: Boolean) {
+    private fun parse(context: Context, text: String, found: Found, inArchive: Boolean) {
         val firstLine = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return
         val trimmed = text.trimStart()
         when {
             firstLine.startsWith("# Gboard Dictionary", ignoreCase = true) -> gboard(text, found)
+            ChatWords.isChat(text) -> chat(context, text, found)
             trimmed.startsWith("{") || trimmed.startsWith("[") -> if (!json(text, found)) list(text, found, !inArchive)
             trimmed.startsWith("<") -> xml(text, found, !inArchive)
             COMBINED_WORD.containsMatchIn(text) -> combined(text, found)
@@ -284,6 +268,13 @@ object VocabularyImport {
                 else -> found.shortcut(shortcut, word)
             }
         }
+    }
+
+    /** A WhatsApp chat: only the words worth teaching (names, Hinglish, slang), never the chat itself. */
+    private fun chat(context: Context, text: String, found: Found) {
+        found.formats.add(CHAT)
+        val link = Keyboard.link
+        ChatWords.words(context, text) { w -> link != null && link.isWord(w) }.forEach { found.word(it) }
     }
 
     private val COMBINED_WORD = Regex("(?m)^\\s*word=")

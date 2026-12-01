@@ -2,7 +2,6 @@
 package com.aniket.voicebubble
 
 import android.Manifest
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -68,22 +67,6 @@ class Onboarding(private val ui: Ui, private val host: Host) {
             return true
         }
 
-        /** Remembers the keyboard in use before Myna, the first time Myna opens (it is the one to bring words from). */
-        fun rememberPreviousKeyboard(c: Context) {
-            val p = prefs(c)
-            if (p.contains("prev_ime")) return
-            val current = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: return
-            val pkg = ComponentName.unflattenFromString(current)?.packageName ?: return
-            if (pkg != c.packageName) p.edit().putString("prev_ime", pkg).apply()
-        }
-
-        /** Keyboards that can hand their words over on the phone, and the line that says how. */
-        private val EXPORT = mapOf(
-            "com.google.android.inputmethod.latin" to "In Gboard, tap Export, then Myna.",
-            "dev.patrickgold.florisboard" to "In FlorisBoard, tap Export, then Myna.",
-            "com.menny.android.anysoftkeyboard" to "In AnySoftKeyboard, tap Backup, then Myna.",
-        )
-        private val SAMPLE = listOf("Aarav", "yaar", "Behala", "accha", "Zomato", "chai", "thik hai", "kal milte", "IIT", "bhai", "Howrah")
     }
 
     private val a = ui.a
@@ -503,21 +486,8 @@ class Onboarding(private val ui: Ui, private val host: Host) {
 
     // ---- 3 Bring your words -------------------------------------------------------------------------------------------
 
-    private data class Prev(val pkg: String, val name: String, val line: String?, val settings: ComponentName?)
-
-    /** The keyboard used before Myna: the one saved when Myna first opened, else another keyboard switched on. */
-    private val previous: Prev? by lazy {
-        val imm = a.getSystemService(InputMethodManager::class.java)
-        val list = imm.enabledInputMethodList.filter { it.packageName != a.packageName }
-        val saved = p.getString("prev_ime", null)
-        val typing = list.filter { imi -> (0 until imi.subtypeCount).any { imi.getSubtypeAt(it).mode == "keyboard" } || imi.subtypeCount == 0 }
-        val imi = list.firstOrNull { it.packageName == saved } ?: typing.firstOrNull { it.packageName in EXPORT } ?: typing.firstOrNull()
-        val pkg = imi?.packageName ?: saved ?: return@lazy null
-        val name = runCatching { imi?.loadLabel(a.packageManager)?.toString() }.getOrNull()
-            ?: runCatching { a.packageManager.getApplicationLabel(a.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
-            ?: return@lazy null
-        Prev(pkg, name, EXPORT[pkg], imi?.settingsActivity?.let { ComponentName(pkg, it) })
-    }
+    /** The keyboard used before Myna (shared with Settings > Bring your words). */
+    private val previous: OldKeyboard? by lazy { OldKeyboard.find(a) }
 
     private fun otherName() = previous?.name ?: "Gboard"
 
@@ -529,34 +499,31 @@ class Onboarding(private val ui: Ui, private val host: Host) {
         class Moved(val words: List<String>) : Words()
     }
     private var words: Words = Words.Waiting
-    private val found = LinkedHashSet<String>()  // every word brought over, from the file and the phone's dictionary
+    private val import = WordsImport(a)          // every word brought over, from the file and the phone's dictionary
     private var photosShort = false              // photos were refused or only some allowed
 
     /** Words step: the phone's own dictionary comes over by itself; a keyboard that can export gets its own page. */
     private fun enterWords() {
         val prev = previous ?: return go(nextAfter(Step.WORDS))
         busy = true
-        Thread({
-            val r = runCatching { VocabularyImport.fromPhoneDictionary(a.applicationContext) }.getOrNull()
-            a.runOnUiThread {
-                busy = false
-                if (r != null) { found.addAll(r.words); found.addAll(r.shortcuts.values) }
-                when {
-                    words is Words.Moved -> words = Words.Moved(found.toList())
-                    prev.line != null -> {}                       // its page: export, then pick the file
-                    found.isNotEmpty() -> words = Words.Moved(found.toList())
-                    else -> { go(nextAfter(Step.WORDS)); return@runOnUiThread }   // nothing to bring: no page
-                }
-                go(Step.WORDS)
+        import.fromPhone {
+            busy = false
+            val found = import.found
+            when {
+                words is Words.Moved -> words = Words.Moved(found.toList())
+                prev.line != null -> {}                       // its page: export, then pick the file
+                found.isNotEmpty() -> words = Words.Moved(found.toList())
+                else -> { go(nextAfter(Step.WORDS)); return@fromPhone }   // nothing to bring: no page
             }
-        }, "myna-words").start()
+            go(Step.WORDS)
+        }
     }
 
     private fun wordsPage(): View {
         val prev = previous
         return when (val w = words) {
             is Words.Moved -> {
-                val chips = w.words.filter { it.length <= 14 }.take(11).ifEmpty { SAMPLE }
+                val chips = w.words.filter { it.length <= 14 }.take(11).ifEmpty { WordsImport.SAMPLE }
                 screen(WordsArt(a, chips, filled = true), "${w.words.size} ${if (w.words.size == 1) "word" else "words"} moved in", null,
                     one("Next") { advance() })
             }
@@ -570,7 +537,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
                     Words.Returned, is Words.Error -> "Pick the file"
                     else -> "Open ${prev?.name ?: "Gboard"}"
                 }
-                screen(WordsArt(a, SAMPLE, filled = false), "Bring your words", line, two("Skip", { advance() }, main) {
+                screen(WordsArt(a, WordsImport.SAMPLE, filled = false), "Bring your words", line, two("Skip", { advance() }, main) {
                     when (words) {
                         Words.Reading -> {}
                         Words.Returned, is Words.Error -> pickZip()
@@ -584,19 +551,14 @@ class Onboarding(private val ui: Ui, private val host: Host) {
     /** Opens the old keyboard's settings, where its export is (Gboard: Dictionary > Personal dictionary). */
     private fun openOldKeyboard() {
         val prev = previous ?: return
-        val intent = prev.settings?.let { Intent().setComponent(it) }
-            ?: a.packageManager.getLaunchIntentForPackage(prev.pkg)
         awaiting = Step.WORDS
-        if (intent == null || runCatching { a.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
-            awaiting = null; words = Words.Returned; rebuild()
-        }
+        if (!prev.open(a)) { awaiting = null; words = Words.Returned; rebuild() }
     }
 
     /** The file picker, showing zip files (Gboard saves PersonalDictionary.zip). */
     private fun pickZip() {
         awaiting = null
-        a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
-            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed")), PICK_ZIP)
+        OldKeyboard.pickFile(a, PICK_ZIP)
     }
 
     /** A word list shared to Myna from the keyboard's export. True if the words page took it. */
@@ -609,17 +571,13 @@ class Onboarding(private val ui: Ui, private val host: Host) {
     fun onWordsFile(uri: Uri?) {
         if (uri == null || step != Step.WORDS) return       // cancelled: back on the page, nothing lost
         words = Words.Reading; rebuild()
-        Thread({
-            val r = VocabularyImport.read(a.applicationContext, uri)
-            a.runOnUiThread {
-                found.addAll(r.words); found.addAll(r.shortcuts.values)
-                words = when {
-                    r.words.isEmpty() && r.shortcuts.isEmpty() -> Words.Error(r.error ?: "No words in that file. Pick the zip it saved.")
-                    else -> Words.Moved(found.toList())
-                }
-                if (step == Step.WORDS) rebuild()
+        import.fromFile(uri) { r ->
+            words = when {
+                r.words.isEmpty() && r.shortcuts.isEmpty() -> Words.Error(r.error ?: "No words in that file. Pick the zip it saved.")
+                else -> Words.Moved(import.found.toList())
             }
-        }, "myna-import").start()
+            if (step == Step.WORDS) rebuild()
+        }
     }
 
     // ---- 5 Screenshots ------------------------------------------------------------------------------------------------

@@ -20,7 +20,9 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
-    <!-- Myna: allowBackup is off (voice history must not leave the phone), and the app is not direct-boot aware:
+    <!-- Myna: Android's own backup copies settings and words only (xml/myna_backup_rules.xml for Android 11 and older,
+         xml/myna_data_extraction_rules.xml for 12 and newer): voice history, recordings, models and anything typed never
+         leave the phone. MynaBackup turns sharing off after a restore. The app is not direct-boot aware:
          Myna's model, history and settings from before the keyboard live in normal (credential-protected) storage,
          and before the first unlock Android falls back to the system keyboard, so a bug here can never lock the phone. -->
     <application android:label="@string/english_ime_name"
@@ -28,7 +30,11 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:supportsRtl="true"
-            android:allowBackup="false"
+            android:allowBackup="true"
+            android:backupAgent="com.aniket.voicebubble.MynaBackup"
+            android:fullBackupOnly="true"
+            android:fullBackupContent="@xml/myna_backup_rules"
+            android:dataExtractionRules="@xml/myna_data_extraction_rules"
             android:enableOnBackInvokedCallback="true"
             android:localeConfig="@xml/locales_config"
             tools:remove="android:appComponentFactory"

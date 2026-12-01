@@ -172,6 +172,22 @@ class KeyboardSwitcher private constructor() {
         }
     }
 
+    /**
+     * Myna: the same reload for a change made from the keyboard itself while it is on screen (Dark keys in the menu).
+     * Hiding and showing the window directly, as [setThemeNeedsReload] does, lets the app take the hide as the
+     * keyboard closing on newer Android, and rebuilding the view while shown draws it wrong. So the keyboard asks
+     * Android to hide it and show it again (the official calls for a keyboard); showing reloads the theme.
+     */
+    fun reloadThemeInPlace() {
+        themeNeedsReload = true
+        if (inputView == null || !latinIME.isInputViewShown) return
+        val editorInfo = latinIME.currentInputEditorInfo ?: return
+        latinIME.onStartInputView(editorInfo, true)        // rebuilds the input view in the new colours
+        reloadMainKeyboard()                                // a restart keeps the old keys: load them into the new view
+        latinIME.updateInputViewShown()                     // and lets the window measure and place it again
+        latinIME.updateFullscreenMode()
+    }
+
     fun updateKeyboardTheme(displayContext: Context) {
         val themeUpdated = updateKeyboardThemeAndContextThemeWrapper(displayContext, getKeyboardTheme(displayContext))
         if (themeUpdated) {

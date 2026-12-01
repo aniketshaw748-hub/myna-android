@@ -36,6 +36,7 @@ enum class MynaTool(val label: String) {
     FLOATING("Floating"),
     RESIZE("Resize"),
     INCOGNITO("Incognito"),
+    DARK_KEYS("Dark keys"),
     RECENT("Recent dictations"),
     SETTINGS("Keyboard settings"),
     MYNA("Myna app"),
@@ -54,6 +55,7 @@ object MynaTools {
             MynaTool.FLOATING -> settings.mIsFloatingKeyboard
             // the switch itself, as HeliBoard's incognito toolbar key shows it (a field may also force incognito on its own)
             MynaTool.INCOGNITO -> context.prefs().getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, Defaults.PREF_ALWAYS_INCOGNITO_MODE)
+            MynaTool.DARK_KEYS -> keysLookDark()
             else -> false
         }
     }
@@ -64,6 +66,7 @@ object MynaTools {
         MynaTool.FLOATING -> toolbarIcon(context, ToolbarKey.FLOATING, color)
         MynaTool.RESIZE -> resIcon(context, R.drawable.ic_myna_resize, color)
         MynaTool.INCOGNITO -> toolbarIcon(context, ToolbarKey.INCOGNITO, color)
+        MynaTool.DARK_KEYS -> resIcon(context, R.drawable.ic_myna_dark_keys, color)
         MynaTool.RECENT -> resIcon(context, R.drawable.ic_myna_recent, color)
         MynaTool.SETTINGS -> toolbarIcon(context, ToolbarKey.SETTINGS, color)
         MynaTool.MYNA -> BirdDrawable(color)
@@ -78,11 +81,17 @@ object MynaTools {
             MynaTool.FLOATING -> send(ime, ToolbarKey.FLOATING, false)
             MynaTool.RESIZE -> MynaResize.show()
             MynaTool.INCOGNITO -> send(ime, ToolbarKey.INCOGNITO, false)
+            // the opposite of what is on screen, also when the keyboard follows the phone; the app's own look stays
+            MynaTool.DARK_KEYS -> com.aniket.voicebubble.Look.setKeyboard(
+                if (keysLookDark()) com.aniket.voicebubble.Look.LIGHT else com.aniket.voicebubble.Look.DARK)
             MynaTool.RECENT -> MynaClipboard.showDictations() // the clipboard's Dictations page
             MynaTool.SETTINGS -> send(ime, ToolbarKey.SETTINGS, false)
             MynaTool.MYNA -> openMyna(ime)
         }
     }
+
+    /** The keys are dark right now (Myna Night, another dark theme, or night colours while following the phone). */
+    private fun keysLookDark() = Color.luminance(Settings.getValues().mColors.get(ColorType.MAIN_BACKGROUND)) < 0.5f
 
     /** The same path as HeliBoard's toolbar key (SuggestionStripView.onClick > onClickToolbarKey), custom key codes included. */
     fun send(ime: LatinIME, key: ToolbarKey, isRepeat: Boolean) {

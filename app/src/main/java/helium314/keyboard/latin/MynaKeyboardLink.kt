@@ -266,7 +266,7 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
      * - always day: "auto day/night" off;
      * - always night: "auto day/night" off and Myna Night as the day colours, with the day colours they replace kept
      *   aside and put back when the user leaves Dark.
-     * The keyboard's settings listener reloads the colours; [KeyboardSwitcher.setThemeNeedsReload] redraws it.
+     * The keyboard's settings listener reloads the colours; [KeyboardSwitcher.reloadThemeInPlace] redraws it, in place when it is on screen.
      */
     override fun applyLook(dark: Boolean?) {
         val prefs = context.prefs()
@@ -283,9 +283,17 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
                 putBoolean(Settings.PREF_THEME_DAY_NIGHT, dark == null)
             }
         }
-        runCatching { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+        runCatching { KeyboardSwitcher.getInstance().reloadThemeInPlace() }
             .onFailure { Log.w(TAG, "could not reload the keyboard's colours", it) }
     }
+
+    /** Read back from the same settings [applyLook] writes: "auto day/night" on = follow the phone, else Myna Night or not. */
+    override val lookDark: Boolean?
+        get() {
+            val prefs = context.prefs()
+            if (prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT)) return null
+            return prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS) == KeyboardTheme.THEME_MYNA_NIGHT
+        }
 
     companion object {
         private const val TAG = "MynaKeyboardLink"
@@ -294,7 +302,7 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         /** Android's default for a word the user adds by hand (the keyboard scales it to its own range). */
         private const val FREQUENCY = 250
         private const val DICTS_MAX_AGE_MS = 5 * 60_000L
-        /** The day colours Myna Night replaced while Look is Dark. */
+        /** The day colours Myna Night replaced while the keyboard's look is Dark. */
         private const val PREF_DAY_COLORS_KEPT = "myna_day_colors_kept"
     }
 }

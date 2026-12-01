@@ -34,7 +34,7 @@ import java.net.URL
 
 /**
  * The app. The first time it is the first-run [Onboarding] (download, microphone, keyboard, words, swipe,
- * screenshots, sharing). After that: Home, History and Words tabs, with Settings behind the gear on Home.
+ * screenshots, sharing). After that: Home, History, Words and Settings tabs.
  *
  * Myna types through its own keyboard (the bird key). The floating bird over other keyboards was removed in
  * 2.7: it needed an accessibility service, and Play Protect blocks such apps installed from a link.
@@ -44,12 +44,11 @@ class MainActivity : Activity() {
     private lateinit var content: FrameLayout
     private lateinit var tabBar: LinearLayout
 
-    private enum class Tab { HOME, HISTORY, WORDS }
+    private enum class Tab { HOME, HISTORY, WORDS, SETTINGS }
     private var tab = Tab.HOME
-    private var settingsOpen = false
     private enum class Sub { WORKING_WORDS, BRING_WORDS }
     private var sub: Sub? = null                // a page opened from Settings, or none
-    private var importNote = ""                 // what the last import brought, shown on "Bring your words"
+    private var bringWords: BringWordsPage? = null  // "Bring your words" while it is open (it keeps its own state)
     private var forgetting = false              // "Delete everything I shared" is on its way to the server (it is slow)
     private var shown = ""                      // what the screen was last built from; rebuilt only when this changes
     private var tryBox: EditText? = null        // kept across rebuilds so typed text survives
@@ -109,12 +108,11 @@ class MainActivity : Activity() {
         Brand.dark = Look.isDark(this)           // before anything is built: every colour role reads it
         savedInstanceState?.let { s ->           // a change of Look re-creates the screen: come back to the same place
             tab = runCatching { Tab.valueOf(s.getString("tab", "")) }.getOrDefault(Tab.HOME)
-            settingsOpen = s.getBoolean("settings")
             sub = s.getString("sub")?.let { n -> runCatching { Sub.valueOf(n) }.getOrNull() }
             restoreScroll = s.getInt("scroll")
         }
         ui = Ui(this)
-        Onboarding.rememberPreviousKeyboard(this)
+        OldKeyboard.remember(this)
         content = FrameLayout(this)
         tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Brand.card)
@@ -131,7 +129,6 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("tab", tab.name)
-        outState.putBoolean("settings", settingsOpen)
         sub?.let { outState.putString("sub", it.name) }
         (content.getChildAt(0) as? ScrollView)?.let { outState.putInt("scroll", it.scrollY) }
     }
@@ -150,6 +147,7 @@ class MainActivity : Activity() {
             else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri) ?: return
         intent.action = null                                // handled once, not again on rotation
         onboarding?.let { if (it.onSharedWords(uri)) return }
+        if (sub == Sub.BRING_WORDS) { bringWordsPage().onFile(uri); return }
         Thread({
             val r = VocabularyImport.read(applicationContext, uri)
             runOnUiThread {
@@ -167,6 +165,7 @@ class MainActivity : Activity() {
         super.onResume()
         Updater.listen(onUpdate)
         onboarding?.resumed()
+        bringWords?.resumed()
         // Without a model this only reads which model is live (the first one waits for Download in the onboarding).
         if (Updater.modelFile(this) == null && Updater.isUnmetered(this)) Updater.run(this, force = false)
         else Updater.maybeCheck(this)
@@ -216,16 +215,14 @@ class MainActivity : Activity() {
         if (requestCode == Onboarding.PICK_ZIP) { onboarding?.onWordsFile(if (resultCode == RESULT_OK) data?.data else null); return }
         val uri = data?.data
         if (requestCode != PICK_WORDS || resultCode != RESULT_OK || uri == null) return
-        importNote = "Reading the file"; shown = ""; render()
-        Thread({ val r = VocabularyImport.read(applicationContext, uri); runOnUiThread { showImport(r) } }, "myna-import").start()
+        bringWords?.onFile(uri)
     }
 
-    /** Back inside the app: Settings closes, History and Words go to Home. True if there was somewhere to go back to. */
+    /** Back inside the app: a page opened from Settings goes back to Settings, the other tabs go to Home. True if there was somewhere to go back to. */
     private fun goBack(): Boolean {
         onboarding?.let { return it.back() }
         when {
             sub != null -> sub = null
-            settingsOpen -> settingsOpen = false
             tab != Tab.HOME -> tab = Tab.HOME
             else -> return false
         }
@@ -277,18 +274,19 @@ class MainActivity : Activity() {
         }
 
         val key = when {
-            sub != null -> "sub|$sub|$importNote"
-            settingsOpen -> "settings|$update|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
+            sub != null -> "sub|$sub"
+            tab == Tab.SETTINGS -> "settings|$update|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
             else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
         }
         if (key != shown) {
             shown = key
             historyPage?.stop(); historyPage = null
+            if (sub != Sub.BRING_WORDS) bringWords = null
             content.removeAllViews()
             when {
                 sub == Sub.WORKING_WORDS -> content.addView(scroll(buildWorkingWords()))
-                sub == Sub.BRING_WORDS -> content.addView(scroll(buildBringWords()))
-                settingsOpen -> content.addView(scroll(buildSettings()))
+                sub == Sub.BRING_WORDS -> content.addView(scroll(bringWordsPage().view.also { (it.parent as? ScrollView)?.removeView(it) }))
+                tab == Tab.SETTINGS -> content.addView(scroll(buildSettings()))
                 tab == Tab.HOME -> content.addView(scroll(buildHome()))
                 tab == Tab.HISTORY -> content.addView(HistoryPage(ui).also { historyPage = it }.view())
                 tab == Tab.WORDS -> content.addView(scroll(WordsPage(ui).view()))
@@ -297,10 +295,10 @@ class MainActivity : Activity() {
                 val y = restoreScroll; restoreScroll = 0
                 (content.getChildAt(0) as? ScrollView)?.let { sv -> sv.post { sv.scrollTo(0, y) } }
             }
-            buildTabs(visible = !settingsOpen && sub == null)
+            buildTabs(visible = sub == null)
         }
-        if (settingsOpen && sub == null) showFooter(st)
-        claimBack(sub != null || settingsOpen || tab != Tab.HOME)
+        if (tab == Tab.SETTINGS && sub == null) showFooter(st)
+        claimBack(sub != null || tab != Tab.HOME)
     }
 
     private fun scroll(v: View) = ScrollView(this).apply {
@@ -313,7 +311,7 @@ class MainActivity : Activity() {
         tabBar.visibility = if (visible) View.VISIBLE else View.GONE
         if (!visible) return
         for ((t, label, icon) in listOf(Triple(Tab.HOME, "Home", Mark.Kind.HOME), Triple(Tab.HISTORY, "History", Mark.Kind.CLOCK),
-            Triple(Tab.WORDS, "Words", Mark.Kind.WORDS))) {
+            Triple(Tab.WORDS, "Words", Mark.Kind.WORDS), Triple(Tab.SETTINGS, "Settings", Mark.Kind.GEAR))) {
             val on = t == tab
             tabBar.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -347,11 +345,7 @@ class MainActivity : Activity() {
 
     private fun buildHome(): View {
         val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
-        column.addView(FrameLayout(this).apply {
-            addView(ui.roundButton(Mark(Mark.Kind.GEAR, ui.dp)) { settingsOpen = true; render() },
-                FrameLayout.LayoutParams(ui.px(40), ui.px(40), Gravity.END))
-        }, ui.lp(top = 18))
-        ui.header(column, "Myna is ready", birdTop = 6)
+        ui.header(column, "Myna is ready", birdTop = 56)
         addUpdateCard(column)
         if (!canSelfUpdate() && Build.VERSION.SDK_INT >= 31) column.addView(ui.group(ui.setting(
             "Let Myna update itself", "One switch, once. After that new versions install on their own",
@@ -377,7 +371,7 @@ class MainActivity : Activity() {
     private fun buildSettings(): View {
         val prefs = Prefs(this)
         val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
-        column.addView(ui.pageTitle("Settings", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { settingsOpen = false; render() }))
+        column.addView(ui.pageTitle("Settings"))
 
         val count = Donor.sharedCount(this)
         val sharedSub = when {
@@ -404,8 +398,10 @@ class MainActivity : Activity() {
                 keyboardOn() -> "Tap to switch to the Myna keyboard"
                 else -> "Off. Tap to turn on the Myna keyboard"
             }, chevron()) { if (keyboardChosen()) openKeyboardSettings() else nextKeyboardStep() },
-            ui.setting("Look", "The app and the keyboard",
+            ui.setting("Look", "This app",
                 ui.segments(listOf("System", "Light", "Dark"), prefs.look.coerceIn(Look.SYSTEM, Look.DARK)) { Look.set(this, it) }),
+            ui.setting("Keyboard look", "Also in its menu",
+                ui.segments(listOf("System", "Light", "Dark"), Look.keyboard()) { Look.setKeyboard(it) }),
         ))
 
         val photos = ScreenshotAccess.granted(this)
@@ -421,7 +417,7 @@ class MainActivity : Activity() {
             }),
             ui.setting("Hinglish too", "Suggest and correct Hinglish alongside English",
                 ui.switch(Keyboard.link?.hinglish == true) { Keyboard.link?.hinglish = it }),
-            ui.setting("Bring your words", "From Gboard, SwiftKey and other keyboards", chevron()) { sub = Sub.BRING_WORDS; render() },
+            ui.setting("Bring your words", "From your old keyboard or WhatsApp", chevron()) { sub = Sub.BRING_WORDS; render() },
             swipeRow(),
         ))
 
@@ -481,44 +477,11 @@ class MainActivity : Activity() {
         return column
     }
 
-    /** Words from the keyboard you used before: from its export file, or from the phone's own dictionary. */
-    private fun buildBringWords(): View {
-        val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
-        column.addView(ui.pageTitle("Bring your words", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { sub = null; render() }))
-        column.addView(ui.text("Myna takes the words you taught your old keyboard, so it suggests them and stops changing them.", 500, 15f,
-            Brand.text(205)), ui.lp(bottom = 14))
-        column.addView(ui.group(
-            ui.setting("From a file", "A Gboard or SwiftKey export, or any list of words", chevron()) {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_WORDS)
-            },
-            ui.setting("From this phone's dictionary", "Words other keyboards saved on this phone", chevron()) {
-                importNote = "Reading the phone's dictionary"; shown = ""; render()
-                Thread({ val r = VocabularyImport.fromPhoneDictionary(applicationContext); runOnUiThread { showImport(r) } }, "myna-import").start()
-            },
-        ))
-        if (importNote.isNotEmpty()) column.addView(ui.column().apply {
-            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.note, 18f)
-            addView(ui.text(importNote, 650, 15.5f, Brand.onNote).apply { setLineSpacing(0f, 1.2f) })
-        }, ui.lp(bottom = 12))
-
-        column.addView(ui.text("How to get your words out", 700, 17f), ui.lp(top = 8, bottom = 10))
-        for ((keyboard, how) in VocabularyImport.HELP) column.addView(ui.column().apply {
-            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.card, 18f)
-            addView(ui.text(keyboard, 700, 15.5f))
-            addView(ui.text(how, 500, 14.5f, Brand.text(205)).apply { setLineSpacing(0f, 1.2f) }, ui.lp(top = 4))
-        }, ui.lp(bottom = 10))
-        return column
-    }
-
-    private fun showImport(r: VocabularyImport.Result) {
-        val found = r.words.size + r.shortcuts.size
-        importNote = r.error ?: when {
-            found == 0 -> "No words found in that."
-            r.added == 0 -> "Myna already knew all $found of them."
-            else -> "${r.added} new ${if (r.added == 1) "word" else "words"} added from ${r.source}. $found found in all."
-        }
-        shown = ""; render()
-    }
+    /** "Bring your words": made when the page opens, dropped when it closes, so each visit starts fresh. */
+    private fun bringWordsPage(): BringWordsPage = bringWords ?: BringWordsPage(ui, object : BringWordsPage.Host {
+        override fun back() { goBack() }
+        override fun pickFile(anyFile: Boolean) = OldKeyboard.pickFile(this@MainActivity, PICK_WORDS, anyFile)
+    }).also { bringWords = it }
 
     /** Android lets an app install its own updates with no prompt once the user allows it as a source of apps. */
     private fun canSelfUpdate() = packageManager.canRequestPackageInstalls()

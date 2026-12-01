@@ -50,7 +50,7 @@ class App : Application() {
         // Myna: hand Myna's own code (module :myna) its way into the keyboard: Hinglish, teaching words, word checks.
         // After the joins above, because it reads the subtypes SubtypeSettings.init loads.
         com.aniket.voicebubble.Keyboard.link = MynaKeyboardLink(this)
-        com.aniket.voicebubble.Look.lightByDefault(this) // Myna: light until the user picks System or Dark
+        com.aniket.voicebubble.Look.defaults(this) // Myna: a light app and a dark keyboard until the user picks otherwise
         com.aniket.voicebubble.Updater.schedule(this) // Myna: the hourly background update check, also for people who never open the app
 
         scope.launch { // do some uncritical work in background for faster startup
