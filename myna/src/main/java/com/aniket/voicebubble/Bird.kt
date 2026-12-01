@@ -37,12 +37,44 @@ class Bird {
      * [open] 0..1 lifts the upper bill and drops the lower one.
      */
     fun draw(c: Canvas, cx: Float, cy: Float, width: Float, color: Int, open: Float = 0f, faceRight: Boolean = false) {
-        val s = width / W
+        paint.style = Paint.Style.FILL
         paint.color = color
         c.save()
+        place(c, cx, cy, width, faceRight)
+        shapes(c, open)
+        c.restore()
+    }
+
+    /**
+     * The bird as a line drawing that fills with ink from the bottom up to [level] 0..1 (the model download in
+     * setup). [stroke] is the line width in design units (the bird is [W] units wide). At 1 it is the solid mark.
+     */
+    fun drawLevel(c: Canvas, cx: Float, cy: Float, width: Float, color: Int, level: Float, stroke: Float = 20f,
+                  open: Float = 0f) {
+        if (level >= 1f) { draw(c, cx, cy, width, color, open); return }
+        paint.color = color
+        c.save()
+        place(c, cx, cy, width, false)
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = stroke; paint.strokeJoin = Paint.Join.ROUND
+        shapes(c, open)
+        paint.style = Paint.Style.FILL
+        if (level > 0f) {
+            c.save()
+            c.clipRect(0f, 700f - level.coerceIn(0f, 1f) * 625f, 1100f, 800f)   // the ink line, bottom (y 700) to top (75)
+            shapes(c, open)
+            c.restore()
+        }
+        c.restore()
+    }
+
+    private fun place(c: Canvas, cx: Float, cy: Float, width: Float, faceRight: Boolean) {
+        val s = width / W
         c.translate(cx, cy)
         c.scale(if (faceRight) s else -s, s)
         c.translate(-CX, -CY)
+    }
+
+    private fun shapes(c: Canvas, open: Float) {
         c.drawPath(head, paint)
         c.save(); c.rotate(-17f * open, 705f, 300f); c.drawPath(upperBill, paint); c.restore()
         if (open > 0.04f) {
@@ -52,7 +84,6 @@ class Bird {
             c.drawPath(lowerBill, paint)
             c.restore()
         }
-        c.restore()
     }
 
     companion object {

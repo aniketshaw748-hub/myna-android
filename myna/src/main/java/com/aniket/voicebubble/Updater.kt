@@ -65,6 +65,12 @@ object Updater {
         return if (code > BuildConfig.VERSION_CODE && f.exists()) f else null
     }
 
+    /** The user asked for the speech model (setup's Download): from now on it downloads by itself, see [run]. */
+    fun wantModel(c: Context) = prefs(c).edit().putBoolean("model_wanted", true).apply()
+
+    /** The user asked for the speech model, or has one. */
+    fun modelWanted(c: Context) = modelFile(c) != null || prefs(c).getBoolean("model_wanted", false)
+
     fun isUnmetered(c: Context): Boolean {
         val cm = c.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -112,7 +118,10 @@ object Updater {
                 set(state.copy(liveModelVersion = liveModel, liveAppVersion = liveApp))
 
                 val bigDownloadOk = force || isUnmetered(app) || Prefs(app).modelOnMobileData
-                if ((liveModel > modelVersion(app) || modelFile(app) == null) && bigDownloadOk) {
+                // The first model waits for the user's tap on Download in setup ([wantModel]); updates to it don't.
+                val wanted = force || modelFile(app) != null || prefs(app).getBoolean("model_wanted", false)
+                if (force) wantModel(app)
+                if ((liveModel > modelVersion(app) || modelFile(app) == null) && bigDownloadOk && wanted) {
                     val target = File(app.filesDir, "model-v$liveModel.gguf")
                     download(m.getString("model_file"), target, m.optString("model_sha256"), Phase.DOWNLOADING_MODEL,
                         "Downloading speech model v$liveModel")
@@ -131,7 +140,7 @@ object Updater {
                 // The polish model (punctuation and paragraphs): 63 MB, so the same rule as the speech model.
                 val livePolish = m.optInt("polish_version", 0)
                 val files = m.optJSONObject("polish_files")
-                if (files != null && (livePolish > polishVersion(app) || polishDir(app) == null) && bigDownloadOk) {
+                if (files != null && (livePolish > polishVersion(app) || polishDir(app) == null) && bigDownloadOk && wanted) {
                     val dir = File(app.filesDir, "polish-v$livePolish").apply { mkdirs() }
                     for (name in files.keys()) {
                         val f = files.getJSONObject(name)

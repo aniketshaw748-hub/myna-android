@@ -32,9 +32,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The app. Until everything is set up it is one setup screen (three steps, one button for the next,
- * and the optional "help make Myna better" choice). After that: Home, History and Words tabs, with
- * Settings behind the gear on Home.
+ * The app. The first time it is the first-run [Onboarding] (download, microphone, keyboard, words, swipe,
+ * screenshots, sharing). After that: Home, History and Words tabs, with Settings behind the gear on Home.
  *
  * Myna types in one of two ways: its own keyboard (the bird key), or the floating bird over another
  * keyboard. Setup leads to the keyboard; someone who already uses the floating bird counts as set up.
@@ -56,12 +55,12 @@ class MainActivity : Activity() {
     private var footer: TextView? = null        // the versions line in Settings, updated in place
     private var historyPage: HistoryPage? = null
     private val onUpdate: (Updater.State) -> Unit = { runOnUiThread { render() } }
-
-    private enum class Step { MODEL, MIC, KEYBOARD }
+    private var onboarding: Onboarding? = null  // the first run, while it is on screen
 
     private companion object {
         const val ASK_PHOTOS = 2                // permission request: photos, for pasting screenshots
         const val PICK_WORDS = 7                // file picker: a word list to import
+        // 1 (microphone) and 8 (the words zip) belong to Onboarding
 
         /**
          * Google's swipe library, per ABI, at the commit HeliBoard's README points to. Myna does not ship it (closed
@@ -99,6 +98,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this)
+        Onboarding.rememberPreviousKeyboard(this)
         content = FrameLayout(this)
         tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Brand.OAT)
@@ -109,11 +109,41 @@ class MainActivity : Activity() {
             addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(tabBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
+        receiveShared(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        receiveShared(intent)
+    }
+
+    /** A word list shared to Myna (Gboard: Export, then Myna). During setup it lands on the words page; later it imports quietly. */
+    private fun receiveShared(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        @Suppress("DEPRECATION")
+        val uri = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri) ?: return
+        intent.action = null                                // handled once, not again on rotation
+        onboarding?.let { if (it.onSharedWords(uri)) return }
+        Thread({
+            val r = VocabularyImport.read(applicationContext, uri)
+            runOnUiThread {
+                val found = r.words.size + r.shortcuts.size
+                Toast.makeText(this, r.error ?: when {
+                    found == 0 -> "No words in that file"
+                    r.added == 0 -> "Myna already knew all $found"
+                    else -> "${r.added} words moved in"
+                }, Toast.LENGTH_LONG).show()
+            }
+        }, "myna-import").start()
     }
 
     override fun onResume() {
         super.onResume()
         Updater.listen(onUpdate)
+        onboarding?.resumed()
+        // Without a model this only reads which model is live (the first one waits for Download in the onboarding).
         if (Updater.modelFile(this) == null && Updater.isUnmetered(this)) Updater.run(this, force = false)
         else Updater.maybeCheck(this)
         Donor.flush(this)                        // anything queued while off Wi-Fi
@@ -123,7 +153,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    override fun onPause() { Updater.unlisten(onUpdate); historyPage?.stop(); super.onPause() }
+    override fun onPause() { Updater.unlisten(onUpdate); historyPage?.stop(); onboarding?.paused(); super.onPause() }
 
     override fun onStart() { super.onStart(); main.removeCallbacks(restartWhenIdle) }
 
@@ -145,6 +175,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        onboarding?.let { it.onPermissions(requestCode); render(); return }
         if (requestCode == ASK_PHOTOS && !ScreenshotAccess.granted(this)) {
             // Refused, or only "selected photos": Android will not ask again by itself, so open the app's permissions.
             if (!shouldShowRequestPermissionRationale(ScreenshotAccess.permission)) {
@@ -158,6 +189,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Onboarding.PICK_ZIP) { onboarding?.onWordsFile(if (resultCode == RESULT_OK) data?.data else null); return }
         val uri = data?.data
         if (requestCode != PICK_WORDS || resultCode != RESULT_OK || uri == null) return
         importNote = "Reading the file"; shown = ""; render()
@@ -166,10 +198,11 @@ class MainActivity : Activity() {
 
     /** Back inside the app: Settings closes, History and Words go to Home. True if there was somewhere to go back to. */
     private fun goBack(): Boolean {
+        onboarding?.let { return it.back() }
         when {
             sub != null -> sub = null
             settingsOpen -> settingsOpen = false
-            tab != Tab.HOME && ready() -> tab = Tab.HOME
+            tab != Tab.HOME -> tab = Tab.HOME
             else -> return false
         }
         render()
@@ -195,7 +228,6 @@ class MainActivity : Activity() {
 
     // ---- what to show --------------------------------------------------------------------
 
-    private fun ready() = Updater.modelFile(this) != null && micAllowed() && (keyboardChosen() || bubbleEnabled())
     private fun micAllowed() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun render() {
@@ -207,8 +239,21 @@ class MainActivity : Activity() {
         val update = Updater.pendingApk(this) != null
         val ready = hasModel && mic && (keyboardChosen() || bubble)
 
+        if (onboarding == null && Onboarding.needed(this, ready)) onboarding = Onboarding(ui, onboardingHost)
+        onboarding?.let { ob ->
+            if (ob.view.parent !== content) {
+                historyPage?.stop(); historyPage = null
+                content.removeAllViews(); content.addView(ob.view)
+                buildTabs(visible = false)
+            }
+            shown = "onboarding"
+            ob.start()
+            ob.refresh()
+            claimBack(ob.canGoBack())
+            return
+        }
+
         val key = when {
-            !ready -> "setup|$hasModel|$mic|$keyboard|$update|${st.phase}|${st.message}|${st.liveModelVersion}"
             sub != null -> "sub|$sub|$importNote"
             settingsOpen -> "settings|$update|$bubble|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
             else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
@@ -218,7 +263,6 @@ class MainActivity : Activity() {
             historyPage?.stop(); historyPage = null
             content.removeAllViews()
             when {
-                !ready -> content.addView(scroll(buildSetup(st, hasModel, mic)))
                 sub == Sub.WORKING_WORDS -> content.addView(scroll(buildWorkingWords()))
                 sub == Sub.BRING_WORDS -> content.addView(scroll(buildBringWords()))
                 settingsOpen -> content.addView(scroll(buildSettings()))
@@ -226,10 +270,10 @@ class MainActivity : Activity() {
                 tab == Tab.HISTORY -> content.addView(HistoryPage(ui).also { historyPage = it }.view())
                 tab == Tab.WORDS -> content.addView(scroll(WordsPage(ui).view()))
             }
-            buildTabs(visible = ready && !settingsOpen && sub == null)
+            buildTabs(visible = !settingsOpen && sub == null)
         }
-        if (ready && settingsOpen && sub == null) showFooter(st)
-        claimBack(sub != null || settingsOpen || (tab != Tab.HOME && ready))
+        if (settingsOpen && sub == null) showFooter(st)
+        claimBack(sub != null || settingsOpen || tab != Tab.HOME)
     }
 
     private fun scroll(v: View) = ScrollView(this).apply {
@@ -258,41 +302,18 @@ class MainActivity : Activity() {
         }
     }
 
-    // ---- setup ---------------------------------------------------------------------------
+    // ---- the first run -------------------------------------------------------------------
 
-    private fun buildSetup(st: Updater.State, hasModel: Boolean, mic: Boolean): View {
-        val column = ui.column(22).apply { setPadding(ui.px(22), 0, ui.px(22), ui.px(26)) }
-        val step = when { !hasModel -> Step.MODEL; !mic -> Step.MIC; else -> Step.KEYBOARD }
-        val downloading = st.phase == Updater.Phase.DOWNLOADING_MODEL
-        val checking = st.phase == Updater.Phase.CHECKING
-        val failed = st.phase == Updater.Phase.ERROR
-        val name = modelName(if (hasModel) Updater.modelVersion(this) else st.liveModelVersion)
-
-        ui.header(column, "Set up Myna")
-        addUpdateCard(column)
-        if (step != Step.MODEL) column.addView(row(name, done = true))
-        else column.addView(row(name, note = when {
-            downloading -> st.message.substringAfterLast(" · ")
-            checking -> "Checking"
-            failed -> "Download stopped"
-            else -> "700 MB"
-        }, progress = if (downloading) st.progress else null))
-        column.addView(row("Microphone", done = step == Step.KEYBOARD, waiting = step == Step.MODEL,
-            onTap = if (step == Step.MIC) ::askMic else null))
-        column.addView(row("Keyboard", waiting = step != Step.KEYBOARD, onTap = if (step == Step.KEYBOARD) ::nextKeyboardStep else null))
-        column.addView(ui.donateBox())
-
-        column.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8) })
-        when (step) {
-            Step.MODEL -> if (!downloading && !checking) {
-                if (failed) column.addView(ui.smallText("The connection dropped. Try again picks up where it stopped.")
-                    .apply { setPadding(0, 0, 0, ui.px(12)) })
-                column.addView(ui.mainButton(if (failed) "Try again" else "Download $name") { Updater.run(this, force = true) })
-            }
-            Step.MIC -> column.addView(ui.mainButton("Allow microphone", ::askMic))
-            Step.KEYBOARD -> column.addView(ui.mainButton(if (keyboardOn()) "Switch to Myna keyboard" else "Turn on Myna keyboard", ::nextKeyboardStep))
-        }
-        return column
+    private val onboardingHost = object : Onboarding.Host {
+        override fun keyboardOn() = this@MainActivity.keyboardOn()
+        override fun keyboardChosen() = this@MainActivity.keyboardChosen()
+        override fun bubbleEnabled() = this@MainActivity.bubbleEnabled()
+        override fun askMic() = this@MainActivity.askMic()
+        override fun openKeyboardList() = nextKeyboardStep()
+        override fun showKeyboardPicker() = imm.showInputMethodPicker()
+        override fun swipeAvailable() = swipeState() == "off" && (Build.SUPPORTED_ABIS.firstOrNull() ?: "") in SWIPE_ABIS
+        override fun downloadSwipe() = this@MainActivity.downloadSwipe(quiet = true)
+        override fun finished() { onboarding = null; tab = Tab.HOME; shown = ""; render() }
     }
 
     // ---- home ----------------------------------------------------------------------------
@@ -549,7 +570,8 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun downloadSwipe() {
+    /** [quiet]: only a failure is said out loud (the onboarding moves on while it downloads). */
+    private fun downloadSwipe(quiet: Boolean = false) {
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""   // the same ABI the keyboard checks the file for
         if (abi !in SWIPE_ABIS) {
             Toast.makeText(this, "Swipe typing isn't available for this phone's processor", Toast.LENGTH_LONG).show()
@@ -579,7 +601,7 @@ class MainActivity : Activity() {
                     Keyboard.link?.swipeReady == true -> "Swipe typing is on"   // the library was already loaded
                     else -> { swipeRestartPending = true; "Swipe typing is on. It starts working once you leave Myna" }
                 }
-                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+                if (!quiet || error != null) Toast.makeText(app, message, Toast.LENGTH_LONG).show()
                 shown = ""; render()
             }
         }, "myna-swipe").start()
@@ -704,37 +726,5 @@ class MainActivity : Activity() {
                 Brand.pressable(this); setOnClickListener { installUpdate() }
             })
         }, ui.lp(bottom = 10))
-    }
-
-    /**
-     * One setup row. [done] shows a tick, [onTap] makes it the current step (chevron, tappable),
-     * [waiting] fades a step whose turn has not come, [note] is the small text on the right and
-     * [progress] 0..1 draws the download bar under it.
-     */
-    private fun row(label: String, done: Boolean = false, waiting: Boolean = false, note: String? = null,
-                    progress: Float? = null, onTap: (() -> Unit)? = null): View {
-        val line = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = ui.px(58)
-            addView(ui.text(label, 650, 18f), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            when {
-                done -> addView(View(this@MainActivity).apply { background = Mark(Mark.Kind.TICK, ui.dp) }, LinearLayout.LayoutParams(ui.px(26), ui.px(26)))
-                onTap != null -> addView(View(this@MainActivity).apply { background = Mark(Mark.Kind.CHEVRON, ui.dp) }, LinearLayout.LayoutParams(ui.px(26), ui.px(26)))
-                note != null -> addView(ui.text(note, 500, 15f, Brand.MUTED))
-            }
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ui.px(18), 0, ui.px(18), 0)
-            background = ui.rounded(if (waiting) android.graphics.Color.argb(115, 247, 243, 235) else Brand.OAT, 18f)
-            addView(line)
-            if (progress != null) addView(LinearLayout(this@MainActivity).apply {
-                background = ui.rounded(android.graphics.Color.argb(36, 41, 35, 31), 3f)
-                val p = progress.coerceIn(0.01f, 1f)
-                addView(View(this@MainActivity).apply { background = ui.rounded(Brand.INK, 3f) }, LinearLayout.LayoutParams(0, MATCH_PARENT, p))
-                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f - p))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, ui.px(5)).apply { bottomMargin = ui.px(12) })
-            if (onTap != null) { Brand.pressable(this, 0.985f); setOnClickListener { onTap() } }
-            layoutParams = ui.lp(bottom = 10)
-        }
     }
 }
