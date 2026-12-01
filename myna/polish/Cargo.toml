@@ -20,8 +20,9 @@ crate-type = ["cdylib"]
 anyhow = "1"
 jni = { version = "0.21", default-features = false }
 log = "0.4"
-# "threading": the matrix products use the phone's big cores together.
-matrixmultiply = { version = "0.3", features = ["threading"] }
+# One thread on purpose: with several, a phone that puts some of them on its small cores gets slower, not faster
+# (120 words take about 0.15 s on one emulator core either way).
+matrixmultiply = "0.3"
 once_cell = "1"
 regex = "1"
 serde = { version = "1", features = ["derive"] }

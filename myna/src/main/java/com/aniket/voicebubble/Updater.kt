@@ -135,12 +135,16 @@ object Updater {
                     val dir = File(app.filesDir, "polish-v$livePolish").apply { mkdirs() }
                     for (name in files.keys()) {
                         val f = files.getJSONObject(name)
-                        download(f.getString("file"), File(dir, name), f.optString("sha256"), Phase.DOWNLOADING_MODEL,
-                            "Downloading punctuation model")
+                        val target = File(dir, name)
+                        val sha = f.optString("sha256")
+                        // A file that arrived in an earlier, interrupted run is not fetched again.
+                        if (target.exists() && sha.isNotEmpty() && sha256(target) == sha) continue
+                        download(f.getString("file"), target, sha, Phase.DOWNLOADING_MODEL, "Downloading punctuation model")
                     }
-                    val old = polishDir(app)
                     prefs(app).edit().putString("polish_path", dir.path).putInt("polish_version", livePolish).apply()
-                    if (old != null && old != dir) { Polish.close(); old.deleteRecursively() }
+                    // Older versions, and folders an interrupted download of one left behind.
+                    val stale = app.filesDir.listFiles { x -> x.isDirectory && x.name.startsWith("polish-v") && x != dir }
+                    if (!stale.isNullOrEmpty()) { Polish.close(); stale.forEach { it.deleteRecursively() } }
                     Log.i(TAG, "polish v$livePolish installed")
                 }
                 set(state.copy(phase = Phase.IDLE, progress = 0f, message = ""))
@@ -159,9 +163,12 @@ object Updater {
         var have = if (part.exists()) part.length() else 0L
         val conn = open(BASE + path, rangeFrom = have)
         val code = conn.responseCode
-        if (code == 200) have = 0L else if (code != 206) throw IllegalStateException("Download failed ($code)")
+        // 416 with a part on disk: the part already holds the whole file (the app was stopped between the
+        // last byte and the rename), so there is nothing left to ask for. The checksum below settles it.
+        val complete = code == 416 && have > 0
+        if (code == 200) have = 0L else if (code != 206 && !complete) throw IllegalStateException("Download failed ($code)")
         val total = have + conn.contentLengthLong.coerceAtLeast(0)
-        conn.inputStream.use { input ->
+        if (complete) conn.disconnect() else conn.inputStream.use { input ->
             FileOutputStream(part, have > 0).use { out ->
                 val buf = ByteArray(1 shl 16)
                 var done = have

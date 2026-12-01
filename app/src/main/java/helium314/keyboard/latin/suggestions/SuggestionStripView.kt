@@ -135,6 +135,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val mynaTools = MynaToolRow(context) { if (::listener.isInitialized) listener as? LatinIME else null }
         .also { it.visibility = GONE; addView(it, LayoutParams(0, 0)) }
     private var mynaToolsShown = false
+    // Myna: the clipboard's toggle while the clipboard is open (see showClipboardTabs)
+    private var clipboardTabs: View? = null
 
     private val toolbarKeyLayoutParams = LinearLayout.LayoutParams(
         resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width),
@@ -296,6 +298,40 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         updateMynaTools() // Myna: a clipboard or screenshot chip shows instead of the tools
     }
 
+    /**
+     * Myna: while the clipboard is open its toggle (Text | Shots | Dictations) takes the top row, where the tools and
+     * the suggestions are, and the menu key becomes an X that goes back to the letters; the bird stays. Only in the
+     * default mode (menu key + suggestions + bird): false when the row can't take it, then the panel keeps the toggle.
+     */
+    fun showClipboardTabs(tabs: View): Boolean {
+        if (!leftKeyIsMenu || !isVisible || !suggestionsStrip.isVisible || toolbarContainer.isVisible) return false
+        if (clipboardTabs !== tabs) {
+            clipboardTabs?.let { removeView(it) }
+            (tabs.parent as? ViewGroup)?.removeView(tabs)
+            clipboardTabs = tabs
+            addView(tabs, LayoutParams(0, 0))
+        }
+        MynaMenu.hide()
+        dismissMoreSuggestionsPanel()
+        mynaTools.animate().cancel()
+        suggestionsStrip.animate().cancel()
+        mynaTools.visibility = GONE
+        mynaToolsShown = false
+        suggestionsStrip.alpha = 0f
+        updateMenuKey()
+        return true
+    }
+
+    /** Myna: the clipboard closed; the row shows the tools or the suggestions again. */
+    fun hideClipboardTabs() {
+        val tabs = clipboardTabs ?: return
+        clipboardTabs = null
+        removeView(tabs)
+        suggestionsStrip.alpha = 1f
+        if (leftKeyIsMenu) updateMenuKey()
+        updateMynaTools()
+    }
+
     fun setMoreSuggestionsHeight(remainingHeight: Int) {
         layoutHelper.setMoreSuggestionsHeight(remainingHeight)
     }
@@ -332,6 +368,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         mynaTools.measure(MeasureSpec.makeMeasureSpec(suggestionsStrip.measuredWidth, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(suggestionsStrip.measuredHeight, MeasureSpec.EXACTLY))
+        clipboardTabs?.measure(MeasureSpec.makeMeasureSpec(suggestionsStrip.measuredWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(suggestionsStrip.measuredHeight, MeasureSpec.EXACTLY))
     }
 
     // Myna: see onMeasure
@@ -345,6 +383,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         if (mynaTools.measuredWidth != w || mynaTools.measuredHeight != h)
             mynaTools.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         mynaTools.layout(x, y, x + w, y + h)
+        clipboardTabs?.let {
+            if (it.measuredWidth != w || it.measuredHeight != h)
+                it.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            it.layout(x, y, x + w, y + h)
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -359,6 +402,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     override fun onInterceptTouchEvent(motionEvent: MotionEvent): Boolean {
         // Detecting sliding up finger to show MoreSuggestionsView.
+        if (clipboardTabs != null) return false // Myna: the toggle takes the touches, there are no suggestions to slide up
         return moreSuggestionsView.shouldInterceptTouchEvent(motionEvent)
     }
 
@@ -377,7 +421,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
         if (view === toolbarExpandKey) {
-            if (leftKeyIsMenu) (listener as? LatinIME)?.let { MynaMenu.toggle(it) } // Myna: the menu key opens Myna's menu
+            if (clipboardTabs != null) // Myna: the X while the clipboard is open goes back to the letters
+                listener.onCodeInput(KeyCode.ALPHA, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false)
+            else if (leftKeyIsMenu) (listener as? LatinIME)?.let { MynaMenu.toggle(it) } // Myna: the menu key opens Myna's menu
             else setToolbarVisibility(toolbarContainer.visibility != VISIBLE)
         }
 
@@ -595,12 +641,14 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     // Myna: open = an X (tap it to close, as in Gboard); incognito = a melon disc (HeliBoard showed an incognito icon on this key)
     private fun updateMenuKey() {
         val sv = Settings.getValues()
-        val open = MynaMenu.isShowing
+        val clipboard = clipboardTabs != null // the clipboard is open: an X back to the letters
+        val open = MynaMenu.isShowing || clipboard
         val incognito = sv.mIncognitoModeEnabled && !open
         val disc = if (incognito) Brand.MELON else Color.TRANSPARENT
         val ink = if (incognito) Brand.INK else sv.mColors.get(ColorType.TOOL_BAR_KEY)
         toolbarExpandKey.setImageDrawable(MynaMenuKeyDrawable(context, ink, disc, close = open))
         toolbarExpandKey.contentDescription = when {
+            clipboard -> "Close clipboard"
             open -> "Close menu"
             incognito -> "Menu, incognito is on"
             else -> "Menu"
@@ -612,6 +660,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     // the menu is open, the tools fill the space between the menu key and the bird; suggestions replace them as they
     // come, with a 120 ms crossfade and nothing moving. Only in the default mode (menu key + suggestions + bird).
     private fun updateMynaTools() {
+        if (clipboardTabs != null) return // the clipboard's toggle holds the row (showClipboardTabs)
         val words: SuggestedWords? = suggestedWords        // null while the view is still being built
         val show = leftKeyIsMenu && suggestionsStrip.isVisible && !toolbarContainer.isVisible &&
             (MynaMenu.isShowing || (!isExternalSuggestionVisible && (words == null || words.isEmpty())))

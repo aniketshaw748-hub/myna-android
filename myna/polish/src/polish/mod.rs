@@ -144,8 +144,12 @@ impl Polisher {
 
     /// `text` with punctuation and capitals set, and `//` / `*` where a
     /// paragraph or list item starts. Marker tokens already in `text` are not
-    /// words and are left out.
+    /// words and are left out. Text the (English) model should not touch
+    /// comes back as it is.
     pub fn mark(&self, text: &str) -> String {
+        if !is_polishable(text) {
+            return text.to_string();
+        }
         let words: Vec<&str> = text
             .split_whitespace()
             .filter(|word| *word != "//" && *word != "*")
@@ -176,7 +180,8 @@ pub fn init(models_dir: PathBuf) {
     });
 }
 
-/// Is `text` something the (English) model should touch?
+/// Is `text` something the (English) model should touch: are its letters
+/// mostly Latin ones?
 fn is_polishable(text: &str) -> bool {
     let letters = text.chars().filter(|c| c.is_alphabetic()).count();
     let ascii = text.chars().filter(|c| c.is_ascii_alphabetic()).count();
@@ -190,9 +195,6 @@ pub fn polish(text: &str) -> String {
     let Some(polisher) = polisher else {
         return text.to_string();
     };
-    if !is_polishable(text) {
-        return text.to_string();
-    }
     let started = Instant::now();
     let out = polisher.mark(text);
     debug!("Polished {} words in {:?}", text.split_whitespace().count(), started.elapsed());

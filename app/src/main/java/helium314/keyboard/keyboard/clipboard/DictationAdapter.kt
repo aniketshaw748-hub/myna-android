@@ -13,7 +13,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 /**
- * Myna: the clipboard's Dictations page, your last dictations newest first, two lines each. Tapping one hands its
+ * Myna: the clipboard's Dictations page, your last dictations newest first, in two columns, two lines each. Tapping one hands its
  * text to [onPick] (which types it; the panel stays open). Cards look like the text clips beside them.
  */
 class DictationAdapter(
@@ -24,6 +24,8 @@ class DictationAdapter(
     var itemTypeFace: Typeface? = null
     var itemTextColor = 0
     var itemTextSize = 0f
+    /** Sets a card's margins, so the gaps match the clip cards' (ClipboardLayoutParams.setItemProperties). */
+    var layoutItem: ((View) -> Unit)? = null
 
     var items: List<String> = emptyList()
         @SuppressLint("NotifyDataSetChanged") // a whole new list each time, read from the history file
@@ -37,19 +39,17 @@ class DictationAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val dp = parent.resources.displayMetrics.density
         val view = TextView(parent.context).apply {
-            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (4 * dp).toInt()
-                bottomMargin = (4 * dp).toInt()
-            }
-            minHeight = (48 * dp).toInt()
+            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutItem?.invoke(this)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+            // the text clip card's insets (clipboard_entry_key.xml), so both pages' cards are the same size
+            setPadding((8 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt(), (6 * dp).toInt())
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             background = ClipboardLook.card(context, itemCardColor)
             setTextColor(itemTextColor)
             itemTypeFace?.let { typeface = it }
-            if (itemTextSize > 0f) setTextSize(TypedValue.COMPLEX_UNIT_PX, itemTextSize)
+            if (itemTextSize > 0f) setTextSize(TypedValue.COMPLEX_UNIT_PX, itemTextSize * 0.8f) // same size as the text clips
             isHapticFeedbackEnabled = false // the keyboard's own feedback is played on a tap
             isSoundEffectsEnabled = false
         }

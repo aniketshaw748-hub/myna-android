@@ -31,7 +31,7 @@ class Session(
     private val main = Handler(Looper.getMainLooper())
     private var dictation: Dictation? = null
     private var audio: FloatArray? = null
-    private var cancelled = false
+    @Volatile private var cancelled = false        // also read by the thread that polishes the text
     private var ended = false
     private var testAudio: FloatArray? = null      // debug builds only: a file stands in for the mic, see TestAudio
 
@@ -65,12 +65,13 @@ class Session(
         ended = true
         dictation = null
         val pcm = audio; audio = null
-        if (cancelled || heard.isBlank()) { live.decrementAndGet(); onResult(""); afterwards(); return }
+        if (cancelled || heard.isBlank()) { Polish.rest(); live.decrementAndGet(); onResult(""); afterwards(); return }
         // Cleaning and polishing take a moment (the polish model reads the whole text), so off the main thread.
         Thread({
             val text = Polish.finish(app, Words.clean(app, heard, Prefs(app)))
-            main.post { live.decrementAndGet(); onResult(text); afterwards() }
-            if (keep) {
+            // Cancel can still arrive while this runs: then nothing is typed and nothing is kept.
+            main.post { live.decrementAndGet(); onResult(if (cancelled) "" else text); afterwards() }
+            if (keep && !cancelled) {
                 Donor.queue(app, History.add(app, text, heard, pcm, Updater.modelVersion(app)))
                 Vocabulary.sync(app)
             }

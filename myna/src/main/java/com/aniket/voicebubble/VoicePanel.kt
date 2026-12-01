@@ -97,10 +97,11 @@ class VoicePanel(
             addView(title)
             addView(hint, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(3); marginStart = px(24); marginEnd = px(24) })
         }, LayoutParams(MATCH_PARENT, px(50), Gravity.BOTTOM).apply { bottomMargin = px(14) })
-        addView(leave, LayoutParams(WRAP_CONTENT, px(36), Gravity.TOP or Gravity.START)
-            .apply { topMargin = px(12); marginStart = px(12) })
-        addView(timer, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END)
-            .apply { topMargin = px(20); marginEnd = px(18) })
+        // timer on the left, Cancel on the right (where the thumb is)
+        addView(timer, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START)
+            .apply { topMargin = px(20); marginStart = px(18) })
+        addView(leave, LayoutParams(WRAP_CONTENT, px(36), Gravity.TOP or Gravity.END)
+            .apply { topMargin = px(12); marginEnd = px(12) })
     }
 
     private fun startTalking() {
@@ -168,7 +169,7 @@ class VoicePanel(
         addView(pill("Open Myna", filled = true) {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             close()
-        }, LayoutParams(WRAP_CONTENT, px(40), Gravity.TOP or Gravity.END).apply { topMargin = px(10); marginEnd = px(12) })
+        }, LayoutParams(WRAP_CONTENT, px(40), Gravity.TOP or Gravity.START).apply { topMargin = px(10); marginStart = px(12) })
     }
 
     // ---- parts ---------------------------------------------------------------------------

@@ -150,9 +150,12 @@ object Defaults {
     const val PREF_LOCALIZED_NUMBER_ROW = true
     const val PREF_SHOW_NUMBER_ROW_HINTS = false
     const val PREF_CUSTOM_CURRENCY_KEY = ""
-    const val PREF_SHOW_HINTS = false // Myna: no small symbols in the corners of the keys (long-press still opens them)
+    const val PREF_SHOW_HINTS = true // Myna: hints on, but see PREF_POPUP_KEYS_HINT_ORDER: only the numbers on the top row, like Gboard
     const val PREF_POPUP_KEYS_ORDER = POPUP_KEYS_ORDER_DEFAULT
-    const val PREF_POPUP_KEYS_HINT_ORDER = POPUP_KEYS_LABEL_DEFAULT
+    // Myna: the only corner hints are the numbers on the top letter row (no symbols); long-press still opens everything
+    val PREF_POPUP_KEYS_HINT_ORDER = POPUP_KEYS_LABEL_DEFAULT
+        .replace("layout" + Separators.KV + true, "layout" + Separators.KV + false)
+        .replace("symbols" + Separators.KV + true, "symbols" + Separators.KV + false)
     const val PREF_SHOW_POPUP_HINTS = false
     const val PREF_SHOW_TLD_POPUP_KEYS = true
     const val PREF_MORE_POPUP_KEYS = "main"

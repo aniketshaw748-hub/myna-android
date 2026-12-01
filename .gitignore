@@ -21,3 +21,5 @@ build.log
 myna/polish/target
 myna/polish/build.log
 myna/src/main/jniLibs
+emulator.log
+shot*.png

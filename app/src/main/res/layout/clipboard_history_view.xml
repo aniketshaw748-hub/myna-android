@@ -12,20 +12,15 @@
     android:background="@android:color/transparent"
     style="?attr/clipboardHistoryViewStyle">
 
-    <!-- Myna: a toggle (Text | Screenshots | Dictations) over three pages side by side; tap a tab or swipe sideways.
-         The whole area gets the height the clip list had (ClipboardLayoutParams.setListProperties).
-         The empty texts are set in ClipboardHistoryView. -->
+    <!-- Myna: three pages side by side (Text | Shots | Dictations); tap the toggle or swipe sideways. The toggle sits
+         on the top row in place of the tools (SuggestionStripView.showClipboardTabs), or first in this area when the
+         top row can't take it (ClipboardHistoryView.placeTabs). The whole area gets the height the clip list had
+         (ClipboardLayoutParams.setListProperties). The empty texts are set in ClipboardHistoryView. -->
     <LinearLayout
         android:id="@+id/clipboard_pages"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
-
-        <helium314.keyboard.keyboard.clipboard.ClipboardTabs
-            android:id="@+id/clipboard_tabs"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginHorizontal="12dp" />
 
         <helium314.keyboard.keyboard.clipboard.ClipboardPager
             android:id="@+id/clipboard_pager"

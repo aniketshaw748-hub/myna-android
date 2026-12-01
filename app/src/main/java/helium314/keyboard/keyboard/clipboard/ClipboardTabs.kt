@@ -16,9 +16,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Myna: the toggle over the clipboard's pages, Text | Screenshots | Dictations. One pill-shaped track with equal
- * segments; the chosen one is a filled pill that slides with the pages while they are swiped. 44dp tall to touch,
- * the track drawn 36dp tall inside it. Colours are handed in from the keyboard theme, so night looks right too.
+ * Myna: the toggle for the clipboard's pages, Text | Shots | Dictations, on the keyboard's top row while the clipboard
+ * is open. One pill-shaped track with equal segments; the chosen one is a filled pill that slides with the pages while
+ * they are swiped. The whole row's height takes taps; the track is drawn up to 36dp tall inside it, with room above
+ * and below. Colours are handed in from the keyboard theme, so night looks right too.
  */
 class ClipboardTabs @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
 
@@ -85,14 +86,15 @@ class ClipboardTabs @JvmOverloads constructor(context: Context, attrs: Attribute
         super.onDraw(canvas)
         val n = childCount
         if (n == 0) return
-        val top = (height - trackHeight) / 2
-        trackRect.set(0f, top, width.toFloat(), top + trackHeight)
+        val track = minOf(trackHeight, height - 8 * dp)
+        val top = (height - track) / 2
+        trackRect.set(0f, top, width.toFloat(), top + track)
         paint.color = trackColor
-        canvas.drawRoundRect(trackRect, trackHeight / 2, trackHeight / 2, paint)
+        canvas.drawRoundRect(trackRect, track / 2, track / 2, paint)
         val segment = (width - 2 * inset) / n
         val left = inset + position * segment
-        pillRect.set(left, top + inset, left + segment, top + trackHeight - inset)
-        val radius = (trackHeight - 2 * inset) / 2
+        pillRect.set(left, top + inset, left + segment, top + track - inset)
+        val radius = (track - 2 * inset) / 2
         paint.color = pillColor
         canvas.drawRoundRect(pillRect, radius, radius, paint)
     }

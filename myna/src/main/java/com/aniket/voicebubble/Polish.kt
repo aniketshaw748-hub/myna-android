@@ -33,10 +33,20 @@ object Polish {
     private val main = Handler(Looper.getMainLooper())
     private val unload = Runnable { Thread({ close() }, "myna-polish-unload").start() }
 
-    /** Start loading the model in the background, so it is ready when the dictation ends. */
+    /**
+     * A dictation starts: load the model in the background, so it is ready when the talking ends,
+     * and keep it loaded until [rest] or [finish].
+     */
     fun warm(c: Context) {
         val app = c.applicationContext
+        main.removeCallbacks(unload)
         Thread({ synchronized(lock) { ensureLoaded(app) } }, "myna-polish-load").start()
+    }
+
+    /** A dictation is over (also one that was cancelled or heard nothing): start the idle countdown. */
+    fun rest() {
+        main.removeCallbacks(unload)
+        main.postDelayed(unload, IDLE_UNLOAD_MS)
     }
 
     /**
@@ -44,7 +54,7 @@ object Polish {
      * fraction of a second for a normal dictation; call off the main thread.
      */
     fun finish(c: Context, text: String): String {
-        if (text.isBlank()) return text
+        if (text.isBlank()) { rest(); return text }
         val marked = synchronized(lock) {
             if (!ensureLoaded(c.applicationContext)) return@synchronized text
             val t0 = System.currentTimeMillis()
@@ -52,8 +62,7 @@ object Polish {
                 Log.i(TAG, "polished ${text.count { ch -> ch == ' ' } + 1} words in ${System.currentTimeMillis() - t0} ms")
             }
         }
-        main.removeCallbacks(unload)
-        main.postDelayed(unload, IDLE_UNLOAD_MS)
+        rest()
         return Layout.apply(marked)
     }
 

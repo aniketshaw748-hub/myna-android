@@ -14,9 +14,10 @@ import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.graphics.Color
+import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.aniket.voicebubble.Brand
 import com.aniket.voicebubble.History
@@ -61,7 +62,7 @@ class ClipboardHistoryView @JvmOverloads constructor(
     /** Myna: the panel's pages, in the order they sit side by side, with their tab word and what an empty one says. */
     enum class Page(val label: String, val empty: String) {
         TEXT("Text", "Nothing copied yet"),
-        SCREENSHOTS("Screenshots", "No screenshots yet"),
+        SCREENSHOTS("Shots", "No screenshots yet"),
         DICTATIONS("Dictations", "Nothing dictated yet. Tap the bird and talk."),
     }
 
@@ -73,8 +74,9 @@ class ClipboardHistoryView @JvmOverloads constructor(
     private val toolbarKeys = mutableListOf<ImageButton>()
     private lateinit var clipboardAdapter: ClipboardAdapter
 
-    // Myna: the toggle, the pages under it, and the two other pages' lists
+    // Myna: the toggle (on the top row, see placeTabs), the pages, and the two other pages' lists
     private lateinit var tabs: ClipboardTabs
+    private lateinit var pagesView: LinearLayout
     private lateinit var pager: ClipboardPager
     private lateinit var imageRecyclerView: ClipboardHistoryRecyclerView
     private lateinit var imagePlaceholderView: TextView
@@ -121,8 +123,10 @@ class ClipboardHistoryView @JvmOverloads constructor(
             pinnedIconResId = pinIconId
         }
         dictationAdapter = DictationAdapter { view, text -> onDictationPicked(view, text) }
-        clipboardLayoutParams.setListProperties(findViewById(R.id.clipboard_pages))
-        tabs = findViewById(R.id.clipboard_tabs)
+        dictationAdapter.layoutItem = { clipboardLayoutParams.setItemProperties(it) } // the same gaps as the clips
+        pagesView = findViewById(R.id.clipboard_pages)
+        clipboardLayoutParams.setListProperties(pagesView)
+        tabs = ClipboardTabs(context)
         pager = findViewById(R.id.clipboard_pager)
         tabs.onTabClicked = { index ->
             feedback(tabs)
@@ -133,8 +137,8 @@ class ClipboardHistoryView @JvmOverloads constructor(
         placeholderView = findViewById(R.id.clipboard_empty_view)
         imagePlaceholderView = findViewById(R.id.clipboard_images_empty_view)
         dictationPlaceholderView = findViewById(R.id.clipboard_dictations_empty_view)
+        val colCount = resources.getInteger(R.integer.config_clipboard_keyboard_col_count) // Myna: Dictations too
         clipboardRecyclerView = findViewById<ClipboardHistoryRecyclerView>(R.id.clipboard_list).apply {
-            val colCount = resources.getInteger(R.integer.config_clipboard_keyboard_col_count)
             layoutManager = StaggeredGridLayoutManager(colCount, StaggeredGridLayoutManager.VERTICAL)
             @Suppress("deprecation") // "no cache" should be fine according to warning in https://developer.android.com/reference/android/view/ViewGroup#setPersistentDrawingCache(int)
             persistentDrawingCache = PERSISTENT_NO_CACHE
@@ -145,14 +149,14 @@ class ClipboardHistoryView @JvmOverloads constructor(
             placeholderView = this@ClipboardHistoryView.imagePlaceholderView
         }
         dictationRecyclerView = findViewById<ClipboardHistoryRecyclerView>(R.id.clipboard_dictations_list).apply {
-            layoutManager = LinearLayoutManager(context)
+            layoutManager = StaggeredGridLayoutManager(colCount, StaggeredGridLayoutManager.VERTICAL)
             placeholderView = this@ClipboardHistoryView.dictationPlaceholderView
         }
         // Myna: a "Clear all" pill at the bottom of the Text and Screenshots pages (it removes everything not pinned)
         for (list in listOf(clipboardRecyclerView, imageRecyclerView)) {
             val dp = resources.displayMetrics.density
             list.clipToPadding = false
-            list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, (52 * dp).toInt())
+            list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, (60 * dp).toInt()) // room to scroll the last clips above "Clear all"
             val clear = TextView(context).apply {
                 text = "Clear all"
                 Brand.type(this, 650, 13f)
@@ -220,9 +224,11 @@ class ClipboardHistoryView @JvmOverloads constructor(
         // password and other no-microphone fields have no bird key, and no Dictations page
         pages = if (settings.mShowsVoiceInputKey) Page.entries.toList() else listOf(Page.TEXT, Page.SCREENSHOTS)
         pager.pageCount = pages.size
+        // the toggle sits on the top row: its track stands out from the row's own background
+        val rowFill = colors.get(ColorType.STRIP_BACKGROUND).takeIf { Color.alpha(it) == 255 } ?: fill
         tabs.setTabs(pages.map { it.label },
-            track = ClipboardLook.visibleOn(fill, colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND), ink),
-            pill = ink, text = ink, selectedText = ClipboardLook.onInk(fill, ink))
+            track = ClipboardLook.visibleOn(rowFill, colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND), ink),
+            pill = ink, text = ink, selectedText = ClipboardLook.onInk(rowFill, ink))
         val pad = (24 * resources.displayMetrics.density).toInt()
         listOf(placeholderView to Page.TEXT, imagePlaceholderView to Page.SCREENSHOTS, dictationPlaceholderView to Page.DICTATIONS)
             .forEach { (view, page) ->
@@ -278,6 +284,7 @@ class ClipboardHistoryView @JvmOverloads constructor(
         setupClipKey(params)
         setupBottomRowKeyboard(editorInfo, keyboardActionListener)
         setupPages() // Myna: replaces the old "¯\_(ツ)_/¯" placeholder styling, each page says in words what is missing
+        placeTabs() // Myna
 
         val keyboardWidth = ResourceUtils.getKeyboardWidth(context, settings.current)
         // new ClipboardLayoutParams means ClipboardAdapter has wrong gaps, but that's ok (only relevant when resizing floating keyboard)
@@ -293,17 +300,13 @@ class ClipboardHistoryView @JvmOverloads constructor(
             keyboardWidth, keyboardWidth, 0f)
                 * settings.current.mSidePaddingScale).toInt()
         keyboardAttr.recycle()
-        // Myna: the lists line up with the toggle's 12dp margin, unless the keyboard's own side padding is wider
-        val toggleSide = (12 * resources.displayMetrics.density).toInt()
-        val clipSide = (toggleSide - clipboardLayoutParams.itemSideMargin).coerceAtLeast(0)
-        listOf(clipboardRecyclerView, imageRecyclerView).forEach {
-            it.setPadding(maxOf(leftPadding, clipSide), it.paddingTop, maxOf(rightPadding, clipSide), it.paddingBottom)
+        // Myna: the cards sit 12dp in from the sides, unless the keyboard's own side padding is wider
+        val dp = resources.displayMetrics.density
+        val clipSide = ((12 * dp).toInt() - clipboardLayoutParams.itemSideMargin).coerceAtLeast(0)
+        listOf(clipboardRecyclerView, imageRecyclerView, dictationRecyclerView).forEach {
+            it.setPadding(maxOf(leftPadding, clipSide), (4 * dp).toInt(), maxOf(rightPadding, clipSide), it.paddingBottom)
         }
-        dictationRecyclerView.apply {
-            setPadding(maxOf(leftPadding, toggleSide), (4 * resources.displayMetrics.density).toInt(),
-                maxOf(rightPadding, toggleSide), paddingBottom)
-            clipToPadding = false
-        }
+        dictationRecyclerView.clipToPadding = false
         clipboardRecyclerView.adapter = clipboardAdapter
         imageRecyclerView.adapter = imageAdapter
         dictationRecyclerView.adapter = dictationAdapter
@@ -330,6 +333,24 @@ class ClipboardHistoryView @JvmOverloads constructor(
         clipboardHistoryManager.setHistoryChangeListener(null)
         clipboardAdapter.clipboardHistoryManager = null
         imageAdapter.clipboardHistoryManager = null
+        KeyboardSwitcher.getInstance().suggestionStrip?.hideClipboardTabs() // Myna: the top row gets its tools back
+        (tabs.parent as? ViewGroup)?.removeView(tabs)
+    }
+
+    /**
+     * Myna: the toggle goes on the keyboard's top row (an X back to the letters, the toggle, the bird), so the pages
+     * get the whole height. When the top row can't take it (hidden, or HeliBoard's toolbar modes) it stays first in
+     * the pages area, as before.
+     */
+    private fun placeTabs() {
+        if (KeyboardSwitcher.getInstance().suggestionStrip?.showClipboardTabs(tabs) == true) return
+        if (tabs.parent === pagesView) return
+        (tabs.parent as? ViewGroup)?.removeView(tabs)
+        val dp = resources.displayMetrics.density
+        pagesView.addView(tabs, 0, LayoutParams(LayoutParams.MATCH_PARENT, (44 * dp).toInt()).apply {
+            marginStart = (12 * dp).toInt()
+            marginEnd = (12 * dp).toInt()
+        })
     }
 
     /** Myna: moves to [page] (sliding when [animate]); a page this field doesn't have (Dictations in a password) shows Text. */

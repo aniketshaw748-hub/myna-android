@@ -125,7 +125,8 @@ class ClipboardAdapter(
             contentTextView = view.findViewById<TextView>(R.id.clipboard_entry_text_content).apply {
                 typeface = itemTypeFace
                 setTextColor(itemTextColor)
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, itemTextSize)
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, itemTextSize * 0.8f) // Myna: smaller text, more of each clip shows
+                if (!images) maxLines = 2 // Myna: two lines a card (was 4), so more clips fit in the two columns
             }
             contentImageView = view.findViewById(R.id.clipboard_entry_image_content)
             clipboardLayoutParams.setItemProperties(view)
