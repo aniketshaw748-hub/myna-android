@@ -189,7 +189,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onDestroy() { content.removeCallbacks(watchKeyboard); super.onDestroy() }
+    override fun onDestroy() { content.removeCallbacks(watchKeyboard); content.removeCallbacks(watchSpellCheck); super.onDestroy() }
 
     /** The keyboard chooser is a system dialog over this screen: when it closes, look again. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -275,7 +275,7 @@ class MainActivity : Activity() {
 
         val key = when {
             sub != null -> "sub|$sub"
-            tab == Tab.SETTINGS -> "settings|$update|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
+            tab == Tab.SETTINGS -> "settings|$update|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}|${keyboardChosen()}|${SpellCheck.isMynas(this)}"
             else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
         }
         if (key != shown) {
@@ -392,17 +392,18 @@ class MainActivity : Activity() {
             .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(24), ui.px(24)) }) { confirmForget() }
         column.addView(ui.group(*shareRows.toTypedArray()))
 
-        column.addView(ui.group(
+        column.addView(ui.group(*listOfNotNull(
             ui.setting("Keyboard", when {
                 keyboardChosen() -> "On. Keys, look, typing and clipboard"
                 keyboardOn() -> "Tap to switch to the Myna keyboard"
                 else -> "Off. Tap to turn on the Myna keyboard"
             }, chevron()) { if (keyboardChosen()) openKeyboardSettings() else nextKeyboardStep() },
+            spellCheckRow(),
             ui.setting("Look", "This app",
                 ui.segments(listOf("System", "Light", "Dark"), prefs.look.coerceIn(Look.SYSTEM, Look.DARK)) { Look.set(this, it) }),
             ui.setting("Keyboard look", "Also in its menu",
                 ui.segments(listOf("System", "Light", "Dark"), Look.keyboard()) { Look.setKeyboard(it) }),
-        ))
+        ).toTypedArray()))
 
         val photos = ScreenshotAccess.granted(this)
         column.addView(ui.group(
@@ -657,6 +658,36 @@ class MainActivity : Activity() {
                 keyboardOn() -> startActivity(Intent(this@MainActivity, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 SystemClock.uptimeMillis() < watchUntil -> content.postDelayed(this, 500)
+            }
+        }
+    }
+
+    /**
+     * Only while Myna is the keyboard in use: whether the red underline comes from Myna's spell checker (which knows
+     * your words) or another one (usually Gboard's, which marks them wrong). One tap opens the system page to switch.
+     */
+    private fun spellCheckRow(): View? {
+        if (!keyboardChosen()) return null
+        return if (SpellCheck.isMynas(this)) ui.setting("Spell check", "Myna's. Your words aren't marked wrong")
+        else ui.setting("Spell check", "Use Myna's, so your words aren't marked wrong", chevron(), ::openSpellCheck)
+    }
+
+    /** Opens the phone's spell checker page; the moment Myna's is picked there, come straight back here. */
+    private fun openSpellCheck() {
+        SpellCheck.open(this)
+        Toast.makeText(this, "Pick Myna as the spell checker", Toast.LENGTH_LONG).show()
+        spellWatchUntil = SystemClock.uptimeMillis() + 120_000
+        content.removeCallbacks(watchSpellCheck)
+        content.postDelayed(watchSpellCheck, 500)
+    }
+
+    private var spellWatchUntil = 0L
+    private val watchSpellCheck = object : Runnable {
+        override fun run() {
+            when {
+                SpellCheck.isMynas(this@MainActivity) -> startActivity(Intent(this@MainActivity, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                SystemClock.uptimeMillis() < spellWatchUntil -> content.postDelayed(this, 500)
             }
         }
     }

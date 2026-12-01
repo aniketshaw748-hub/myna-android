@@ -27,6 +27,7 @@ import helium314.keyboard.latin.dictionary.ExpandableBinaryDictionary
 import helium314.keyboard.latin.dictionary.UserBinaryDictionary
 import helium314.keyboard.latin.permissions.PermissionsUtil
 import helium314.keyboard.latin.dictionary.history.UserHistoryDictionary
+import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
 import helium314.keyboard.latin.suggestions.SuggestedWords
@@ -228,7 +229,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         mLatchForWaitingLoadingMainDictionaries = latchForWaitingLoadingMainDictionary
         scope.launch {
             try {
-                val useEmojiDict = Settings.getValues().mSuggestEmojis
+                // Myna: the spell checker can run in a process where the keyboard never started (another keyboard is
+                // in use), so SettingsValues may not exist yet. Read the pref directly then, or no main dictionary
+                // ever loads and the spell checker accepts every word.
+                val useEmojiDict = Settings.getValues()?.mSuggestEmojis
+                    ?: context.prefs().getBoolean(Settings.PREF_SUGGEST_EMOJIS, Defaults.PREF_SUGGEST_EMOJIS)
                 val dictGroupsWithNewMainDict = locales.mapNotNull {
                     val dictionaryGroup = findDictionaryGroupWithLocale(dictionaryGroups, it)
                     if (dictionaryGroup == null) {
@@ -248,6 +253,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 latchForWaitingLoadingMainDictionary.countDown()
             } catch (e: Throwable) {
                 Log.e(TAG, "could not initialize main dictionaries for $locales", e)
+                latchForWaitingLoadingMainDictionary.countDown() // Myna: don't leave every lookup waiting a second
             }
         }
     }

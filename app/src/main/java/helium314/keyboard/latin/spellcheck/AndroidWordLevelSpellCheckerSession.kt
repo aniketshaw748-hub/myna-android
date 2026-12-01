@@ -23,6 +23,8 @@ import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.common.StringUtils
 import helium314.keyboard.latin.define.DebugFlags
+import helium314.keyboard.latin.dictionary.ExpandableDictionaryUtils
+import helium314.keyboard.latin.dictionary.UserBinaryDictionary
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.suggestions.SuggestionResults
@@ -46,6 +48,8 @@ abstract class AndroidWordLevelSpellCheckerSession(private val mService: Android
     private val observer = object : ContentObserver(null) {
         override fun onChange(self: Boolean) {
             suggestionsCache.clearCache()
+            // Myna: reload the spell checker's copy of the personal dictionary too (words added by Myna or by hand)
+            ExpandableDictionaryUtils.setNeedsUpdate(UserBinaryDictionary.NAME)
         }
     }
 

@@ -25,7 +25,9 @@ object ExpandableDictionaryUtils {
             files.forEach { if (it.name.startsWith(UserBinaryDictionary.NAME)) it.deleteRecursively() }
         if (!prefs.getBoolean(Settings.PREF_USE_APPS, Defaults.PREF_USE_APPS))
             files.forEach { if (it.name.startsWith(AppsBinaryDictionary.NAME)) it.deleteRecursively() }
-        upToDateDicts.addAll(files.map { it.nameWithoutExtension })
+        // Myna: the spell checker's copies ("spellcheck_...") are rebuilt once per process start. They used to miss
+        // updates (see setNeedsUpdate), so an old copy on disk may lack words Myna taught; rebuilding is cheap.
+        upToDateDicts.addAll(files.map { it.nameWithoutExtension }.filterNot { it.startsWith("spellcheck_") })
     }
 
     @JvmStatic
@@ -40,6 +42,8 @@ object ExpandableDictionaryUtils {
     fun setNeedsUpdate(typeName: String) {
         if (DebugFlags.DEBUG_ENABLED)
             Log.d("ExpandableDictionaryUtils", "Dictionary \"$typeName\" needs update")
-        upToDateDicts.removeAll { it.startsWith(typeName) }
+        // Myna: also the spell checker's copies, named "spellcheck_<type>.<locale>", so a word just added to the
+        // personal dictionary stops being underlined without waiting for a restart.
+        upToDateDicts.removeAll { it.startsWith(typeName) || it.contains("_$typeName.") }
     }
 }
