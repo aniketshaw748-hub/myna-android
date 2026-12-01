@@ -17,7 +17,7 @@ import java.security.MessageDigest
 
 /**
  * Over-the-air updates from the private Hugging Face repo.
- * manifest.json says which model version and app version are live; this downloads
+ * manifest.json says which speech model, polish model and app version are live; this downloads
  * anything newer (resumable, checked by SHA-256) and swaps it in.
  */
 object Updater {
@@ -50,6 +50,12 @@ object Updater {
         prefs(c).getString("model_path", null)?.let(::File)?.takeIf { it.exists() }
 
     fun modelVersion(c: Context) = prefs(c).getInt("model_version", 0)
+
+    /** The folder with the polish model's files ([Polish]), or null before they are downloaded. */
+    fun polishDir(c: Context): File? =
+        prefs(c).getString("polish_path", null)?.let(::File)?.takeIf { File(it, "polish.bin").exists() }
+
+    fun polishVersion(c: Context) = prefs(c).getInt("polish_version", 0)
 
     /** A downloaded, checked APK that is newer than this app, ready to install. */
     fun pendingApk(c: Context): File? {
@@ -121,6 +127,21 @@ object Updater {
                         "Downloading app update")
                     prefs(app).edit().putInt("apk_code", liveApp).apply()
                     InstallReceiver.installQuietly(app)   // silent self-update; falls back to the notification
+                }
+                // The polish model (punctuation and paragraphs): 63 MB, so the same rule as the speech model.
+                val livePolish = m.optInt("polish_version", 0)
+                val files = m.optJSONObject("polish_files")
+                if (files != null && (livePolish > polishVersion(app) || polishDir(app) == null) && bigDownloadOk) {
+                    val dir = File(app.filesDir, "polish-v$livePolish").apply { mkdirs() }
+                    for (name in files.keys()) {
+                        val f = files.getJSONObject(name)
+                        download(f.getString("file"), File(dir, name), f.optString("sha256"), Phase.DOWNLOADING_MODEL,
+                            "Downloading punctuation model")
+                    }
+                    val old = polishDir(app)
+                    prefs(app).edit().putString("polish_path", dir.path).putInt("polish_version", livePolish).apply()
+                    if (old != null && old != dir) { Polish.close(); old.deleteRecursively() }
+                    Log.i(TAG, "polish v$livePolish installed")
                 }
                 set(state.copy(phase = Phase.IDLE, progress = 0f, message = ""))
             } catch (e: Exception) {

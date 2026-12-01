@@ -311,7 +311,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         setToolbarButtonsActivatedStateOnPrefChange(toolbar, key)
         if (key == Settings.PREF_ALWAYS_INCOGNITO_MODE)
             GlobalScope.launch { delay(10); withContext(Dispatchers.Main) { updateKeys() } }
-        // Myna: a new choice of top-row tools, or a switch turned on or off (once the settings are re-read)
+        // Myna: the top row follows changed settings (colours), once they are re-read
         postDelayed({ if (mynaToolsShown) mynaTools.update() }, 20)
     }
 

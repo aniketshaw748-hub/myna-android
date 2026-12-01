@@ -3,12 +3,15 @@ package com.aniket.voicebubble
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
@@ -24,6 +27,9 @@ import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * The app. Until everything is set up it is one setup screen (three steps, one button for the next,
@@ -56,6 +62,38 @@ class MainActivity : Activity() {
     private companion object {
         const val ASK_PHOTOS = 2                // permission request: photos, for pasting screenshots
         const val PICK_WORDS = 7                // file picker: a word list to import
+
+        /**
+         * Google's swipe library, per ABI, at the commit HeliBoard's README points to. Myna does not ship it (closed
+         * source); the keyboard checks the download against the known SHA-256 for this ABI before using it.
+         */
+        const val SWIPE_LIB_URL = "https://github.com/erkserkserks/openboard/raw/46fdf2b550035ca69299ce312fa158e7ade36967/app/src/main/jniLibs/%s/libjni_latinimegoogle.so"
+        val SWIPE_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        const val SWIPE_LIB_MAX_BYTES = 8L shl 20   // the real files are about 1 MB
+
+        /**
+         * The swipe library is installed but loads only when this process starts again. Kept for the process (not the
+         * screen), so a rotation doesn't lose it; the restart clears it.
+         */
+        @Volatile var swipeRestartPending = false
+        @Volatile var swipeDownloading = false  // the library is downloading (kept across a rotation, like the above)
+        val main = Handler(Looper.getMainLooper())
+
+        /**
+         * Ends the process once nobody would notice: no Myna screen in front, the keyboard not on screen, no dictation
+         * and no app or model download running. Android starts the keyboard (and the floating bird) again by itself
+         * the next time they are needed, and the keyboard then loads the swipe library. Checks every few seconds.
+         */
+        val restartWhenIdle: Runnable = object : Runnable {
+            override fun run() {
+                if (!swipeRestartPending) return
+                val me = ActivityManager.RunningAppProcessInfo().also { ActivityManager.getMyMemoryState(it) }
+                val busy = me.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                    || Keyboard.link?.keyboardShowing == true || Session.active
+                    || Updater.state.phase == Updater.Phase.DOWNLOADING_MODEL || Updater.state.phase == Updater.Phase.DOWNLOADING_APP
+                if (busy) main.postDelayed(this, 3_000) else Runtime.getRuntime().exit(0)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +124,17 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() { Updater.unlisten(onUpdate); historyPage?.stop(); super.onPause() }
+
+    override fun onStart() { super.onStart(); main.removeCallbacks(restartWhenIdle) }
+
+    /** Leaving Myna with a freshly installed swipe library: restart once it's safe, so the keyboard loads it. */
+    override fun onStop() {
+        super.onStop()
+        if (swipeRestartPending && !isChangingConfigurations) {
+            main.removeCallbacks(restartWhenIdle)
+            main.postDelayed(restartWhenIdle, 1_000)
+        }
+    }
 
     override fun onDestroy() { content.removeCallbacks(watchKeyboard); super.onDestroy() }
 
@@ -161,7 +210,7 @@ class MainActivity : Activity() {
         val key = when {
             !ready -> "setup|$hasModel|$mic|$keyboard|$update|${st.phase}|${st.message}|${st.liveModelVersion}"
             sub != null -> "sub|$sub|$importNote"
-            settingsOpen -> "settings|$update|$bubble|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}"
+            settingsOpen -> "settings|$update|$bubble|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
             else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
         }
         if (key != shown) {
@@ -326,6 +375,7 @@ class MainActivity : Activity() {
             ui.setting("Hinglish too", "Suggest and correct Hinglish alongside English",
                 ui.switch(Keyboard.link?.hinglish == true) { Keyboard.link?.hinglish = it }),
             ui.setting("Bring your words", "From Gboard, SwiftKey and other keyboards", chevron()) { sub = Sub.BRING_WORDS; render() },
+            swipeRow(),
         ))
 
         if (bubble) {                            // these only matter to the floating bird
@@ -469,6 +519,92 @@ class MainActivity : Activity() {
             .setPositiveButton("Clear") { _, _ -> History.clear(this); shown = ""; render() }
             .setNegativeButton("Keep", null)
             .show()
+    }
+
+    // ---- swipe typing --------------------------------------------------------------------
+
+    private fun swipeState() = when {
+        swipeDownloading -> "downloading"
+        swipeRestartPending -> "waiting"
+        Keyboard.link?.swipeReady == true -> "on"
+        else -> "off"
+    }
+
+    /** "Swipe typing" in Settings: on, downloading, installed but waiting for a restart, or off (tap to get it). */
+    private fun swipeRow(): View = when (swipeState()) {
+        "on" -> ui.setting("Swipe typing", "On. Glide your finger over the letters",
+            View(this).apply { background = Mark(Mark.Kind.TICK, ui.dp) }.also { it.layoutParams = LinearLayout.LayoutParams(ui.px(26), ui.px(26)) })
+        "downloading" -> ui.setting("Swipe typing", "Downloading…")
+        "waiting" -> ui.setting("Swipe typing", "On. Starts working once you leave Myna")
+        else -> ui.setting("Swipe typing", "Off. Tap to turn on (downloads Google's swipe library)", chevron(), ::confirmSwipe)
+    }
+
+    private fun confirmSwipe() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Turn on swipe typing?")
+            .setMessage("Swipe typing in Myna uses Google's swipe library. It is closed source and not part of Myna.\n\n" +
+                "Myna downloads it from GitHub (about 1 MB), checks it against a known fingerprint, and turns swipe typing on.")
+            .setPositiveButton("Download and turn on") { _, _ -> downloadSwipe() }
+            .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    private fun downloadSwipe() {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""   // the same ABI the keyboard checks the file for
+        if (abi !in SWIPE_ABIS) {
+            Toast.makeText(this, "Swipe typing isn't available for this phone's processor", Toast.LENGTH_LONG).show()
+            return
+        }
+        swipeDownloading = true; shown = ""; render()
+        val app = applicationContext
+        Thread({
+            val temp = File(app.cacheDir, "swipe-library.so")
+            val error = try {
+                fetchSwipeLibrary(SWIPE_LIB_URL.format(abi), temp)
+                val link = Keyboard.link
+                when {
+                    link == null -> "The keyboard isn't ready yet. Try again in a moment"
+                    !link.installSwipeLibrary(temp) -> "The download didn't match Google's swipe library, so Myna didn't use it"
+                    else -> null
+                }
+            } catch (e: Exception) {
+                "Couldn't download the swipe library. Check the internet and try again"
+            } finally {
+                temp.delete()
+            }
+            runOnUiThread {
+                swipeDownloading = false
+                val message = when {
+                    error != null -> error
+                    Keyboard.link?.swipeReady == true -> "Swipe typing is on"   // the library was already loaded
+                    else -> { swipeRestartPending = true; "Swipe typing is on. It starts working once you leave Myna" }
+                }
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+                shown = ""; render()
+            }
+        }, "myna-swipe").start()
+    }
+
+    /** Downloads [url] to [to], following GitHub's redirect to its file server. Throws on anything but a whole file. */
+    private fun fetchSwipeLibrary(url: String, to: File) {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.instanceFollowRedirects = true   // github.com -> raw.githubusercontent.com, both https
+            conn.connectTimeout = 15_000; conn.readTimeout = 30_000
+            conn.setRequestProperty("User-Agent", "Myna/${BuildConfig.VERSION_NAME} (Android keyboard)")
+            if (conn.responseCode != 200) throw IllegalStateException("GitHub said ${conn.responseCode}")
+            conn.inputStream.use { input ->
+                to.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 16); var total = 0L
+                    while (true) {
+                        val n = input.read(buf); if (n < 0) break
+                        total += n
+                        if (total > SWIPE_LIB_MAX_BYTES) throw IllegalStateException("too big")
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+        } finally { conn.disconnect() }
     }
 
     /** The versions line at the bottom of Settings. Updated in place during update checks. */

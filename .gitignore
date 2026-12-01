@@ -18,3 +18,6 @@ tools/*.txt
 myna/build
 myna/.cxx
 build.log
+myna/polish/target
+myna/polish/build.log
+myna/src/main/jniLibs

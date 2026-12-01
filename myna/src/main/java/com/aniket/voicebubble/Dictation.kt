@@ -157,12 +157,12 @@ class Dictation(
             if (t.isNotEmpty()) {
                 if (text.isNotEmpty()) text.append(' ')
                 text.append(t)
-                val snapshot = Layout.apply(text.toString())
+                val snapshot = text.toString()
                 main.post { onPartial(snapshot) }
             }
         }
         Engine.scheduleUnload()
-        val final = Layout.apply(text.toString())
+        val final = text.toString()                    // as the speech model wrote it; Session polishes it
         val audio = FloatArray(heard.sumOf { it.size }).also { a -> var o = 0; for (p in heard) { p.copyInto(a, o); o += p.size } }
         main.post { onAudio(audio); onDone(final) }
     }

@@ -27,7 +27,8 @@ SIL Open Font License.
    (`RichInputMethodManager.isShortcutImeReady`) and is pinned beside the suggestions (`ToolbarUtils`).
 2. Look: colour sets `myna`, `myna_night`, `myna_melon` (`KeyboardTheme`), rounded keys with borders and Bricolage
    Grotesque by default (`Defaults`, `KeyboardTypeface`), settings screens in Myna's colours (`utils/Theme.kt`).
-3. Defaults closer to what people expect from a phone keyboard: emoji key, key vibration, clipboard kept 60 minutes.
+3. Defaults closer to what people expect from a phone keyboard: emoji key, key vibration, clipboard kept 60 minutes,
+   no hint symbols on the keys and no D-pad key on the symbols layout.
 4. App shell: Myna's `MainActivity` is the launcher entry and does the setup (HeliBoard's welcome wizard is off, its
    settings open from Myna's Settings). The app is **not** direct-boot aware and `allowBackup` is off: Myna's model,
    history and settings stay in normal app storage, voice history never goes to a cloud backup, and before the first

@@ -21,6 +21,24 @@ interface KeyboardLink {
      * like the shortcuts in Gboard's personal dictionary. Returns how many were new.
      */
     fun addShortcuts(shortcuts: Map<String, String>): Int = 0
+
+    /**
+     * Swipe (glide) typing works right now: Google's swipe library is loaded in this process and the keyboard's
+     * gesture input is on. False after [installSwipeLibrary] until the process restarts and loads the new file.
+     */
+    val swipeReady: Boolean get() = false
+
+    /**
+     * Installs Google's swipe library from [file] (a downloaded `libjni_latinimegoogle.so` for this phone's ABI) the
+     * way the keyboard's own "Load gesture typing library" does, and switches gesture input on. Refuses (false) a file
+     * whose SHA-256 is not the known one for this ABI. Does not restart anything: the library is loaded the next time
+     * this process starts, so the caller ends the process when that is safe. Leaves [file] in place. Call off the
+     * main thread.
+     */
+    fun installSwipeLibrary(file: java.io.File): Boolean = false
+
+    /** The keyboard is on screen right now (so ending the process would close it under the user). Main thread. */
+    val keyboardShowing: Boolean get() = false
 }
 
 object Keyboard {

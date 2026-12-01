@@ -6,7 +6,9 @@ import android.content.Context
 import android.os.SystemClock
 import android.provider.UserDictionary
 import android.view.inputmethod.InputMethodManager
+import androidx.core.content.edit
 import com.aniket.voicebubble.KeyboardLink
+import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.common.Constants.Separators
 import helium314.keyboard.latin.common.Constants.Subtype.ExtraValue
 import helium314.keyboard.latin.define.DecoderSpecificConstants
@@ -18,17 +20,21 @@ import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsSubtype
 import helium314.keyboard.latin.settings.SettingsSubtype.Companion.toSettingsSubtype
+import helium314.keyboard.latin.utils.ChecksumCalculator
+import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.SubtypeUtilsAdditional
 import helium314.keyboard.latin.utils.getSecondaryLocales
 import helium314.keyboard.latin.utils.locale
 import helium314.keyboard.latin.utils.prefs
+import helium314.keyboard.latin.utils.protectedPrefs
+import java.io.File
 import java.util.Locale
 
 /**
  * The keyboard's side of Myna's [KeyboardLink]: Hinglish as a second language on English, teaching words, and asking
- * whether a word is an ordinary dictionary word. Registered once in [App].
+ * whether a word is an ordinary dictionary word, and installing Google's swipe library. Registered once in [App].
  *
  * Words are written to Android's own personal dictionary (UserDictionary), the store HeliBoard's
  * [UserBinaryDictionary] already reads and its "Personal dictionary" screen edits. So taught words show up there
@@ -204,6 +210,51 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         val selected = SubtypeSettings.getSelectedSubtype(context.prefs())
         return (listOf(selected.locale()) + getSecondaryLocales(selected.extraValue)).distinct()
     }
+
+    // ---- swipe typing ---------------------------------------------------------------------------------------------
+
+    /** Google's swipe library was loaded when this process started ([JniUtils]) and gesture input is switched on. */
+    override val swipeReady: Boolean
+        get() = JniUtils.sHaveGestureLib &&
+            context.prefs().getBoolean(Settings.PREF_GESTURE_INPUT, Defaults.PREF_GESTURE_INPUT)
+
+    /**
+     * The same steps as HeliBoard's LoadGestureLibPreference (Keyboard settings > Advanced > Load gesture typing
+     * library), minus its "use it anyway" path for an unknown file and minus its exit: the checksum goes to
+     * [protectedPrefs] (JniUtils reads it there at start-up), the file is copied to `filesDir/libjni_latinime.so` and
+     * made read-only. [JniUtils] loads it when the process next starts. Gesture input is switched on too, in case the
+     * user had turned it off.
+     */
+    override fun installSwipeLibrary(file: File): Boolean {
+        val expected = JniUtils.expectedDefaultChecksum()
+        val checksum = ChecksumCalculator.checksum(file)
+        if (checksum != expected) {
+            Log.w(TAG, "swipe library refused: checksum does not match the known one for this ABI")
+            return false
+        }
+        val libFile = File(context.filesDir, JniUtils.JNI_LIB_IMPORT_FILE_NAME)
+        val prefs = context.protectedPrefs()
+        return runCatching {
+            libFile.setWritable(true)
+            libFile.delete()
+            prefs.edit(commit = true) { putString(Settings.PREF_LIBRARY_CHECKSUM, checksum) }
+            file.copyTo(libFile)
+            libFile.setReadOnly()
+            // What JniUtils will load must be the file that was checked, byte for byte.
+            check(ChecksumCalculator.checksum(libFile) == expected) { "copied library does not match" }
+            context.prefs().edit(commit = true) { putBoolean(Settings.PREF_GESTURE_INPUT, true) }
+            true
+        }.getOrElse {
+            Log.w(TAG, "could not install the swipe library", it)
+            libFile.setWritable(true)
+            libFile.delete()
+            prefs.edit(commit = true) { remove(Settings.PREF_LIBRARY_CHECKSUM) }
+            false
+        }
+    }
+
+    override val keyboardShowing: Boolean
+        get() = KeyboardSwitcher.getInstance().mainKeyboardView?.isShown == true
 
     companion object {
         private const val TAG = "MynaKeyboardLink"

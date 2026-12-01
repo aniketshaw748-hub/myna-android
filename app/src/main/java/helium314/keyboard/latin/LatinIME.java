@@ -786,6 +786,7 @@ public class LatinIME extends InputMethodService implements
         SettingsValues currentSettingsValues = mSettings.getCurrent();
         boolean inputTypeChanged = !currentSettingsValues.isSameInputType(editorInfo);
         boolean isDifferentTextField = !restarting || inputTypeChanged;
+        if (isDifferentTextField) MynaUndo.reset(); // Myna: Undo / Redo on the top row start hidden in a new field
 
         // we want to reload the settings before calling updateKeyboardTheme, because updateKeyboardTheme reads SettingsValues.mToolbarMode
         if (isDifferentTextField || !currentSettingsValues.hasSameOrientation(getResources().getConfiguration())) {
@@ -1250,6 +1251,7 @@ public class LatinIME extends InputMethodService implements
     // This method is public for testability of LatinIME, but also in the future it should
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
+        MynaUndo.onKey(event.getCodePoint(), event.getKeyCode()); // Myna: typing shows Undo on the top row, Undo shows Redo
         // Myna: the bird key talks to Myna's own speech model instead of switching to another voice keyboard.
         if (KeyCode.VOICE_INPUT == event.getKeyCode()) {
             MynaVoice.INSTANCE.show(this);
@@ -1264,6 +1266,7 @@ public class LatinIME extends InputMethodService implements
 
     public void onTextInput(@Nullable String rawText) {
         if (rawText == null) return;
+        MynaUndo.edited(); // Myna: pasted or inserted text can be undone
         // TODO: have the keyboard pass the correct key code when we need it.
         Event event = Event.createSoftwareTextEvent(rawText, KeyCode.MULTIPLE_CODE_POINTS, null);
         InputTransaction completeInputTransaction = mInputLogic.onTextInput(mSettings.getCurrent(),
@@ -1279,6 +1282,7 @@ public class LatinIME extends InputMethodService implements
      */
     public void onDictatedText(final String dictated) {
         if (dictated.isEmpty()) return;
+        MynaUndo.edited(); // Myna: dictated text can be undone
         final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(1, 0);
         final boolean afterWord = before != null && before.length() > 0
                 && !Character.isWhitespace(before.charAt(0)) && "([{/-".indexOf(before.charAt(0)) < 0;
@@ -1302,6 +1306,7 @@ public class LatinIME extends InputMethodService implements
 
     public void onEndBatchInput(final InputPointers batchPointers) {
         mInputLogic.onEndBatchInput(batchPointers);
+        MynaUndo.edited(); // Myna: a swiped word can be undone
         mGestureConsumer.onGestureCompleted(batchPointers);
     }
 
@@ -1390,6 +1395,7 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
+        MynaUndo.edited(); // Myna: a picked suggestion can be undone
         InputTransaction completeInputTransaction = mInputLogic.onPickSuggestionManually(
                 mSettings.getCurrent(), suggestionInfo, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
         updateStateAfterInputTransaction(completeInputTransaction);

@@ -41,6 +41,7 @@ class Session(
         if (problem(app) != null) return false
         buzz(true)
         live.incrementAndGet()
+        Polish.warm(app)                           // ready by the time the talking stops
         testAudio = TestAudio.take(app)
         if (testAudio != null) { onLevel(0.6f); return true }
         dictation = Dictation(model.path,
@@ -63,16 +64,17 @@ class Session(
         if (ended) return
         ended = true
         dictation = null
-        live.decrementAndGet()
         val pcm = audio; audio = null
-        if (cancelled) { onResult(""); afterwards(); return }
-        val text = Words.clean(app, heard, Prefs(app))
-        if (keep && heard.isNotBlank()) {
-            val model = Updater.modelVersion(app)
-            Thread({ Donor.queue(app, History.add(app, text, heard, pcm, model)); Vocabulary.sync(app) }, "myna-history").start()
-        }
-        onResult(text)
-        afterwards()
+        if (cancelled || heard.isBlank()) { live.decrementAndGet(); onResult(""); afterwards(); return }
+        // Cleaning and polishing take a moment (the polish model reads the whole text), so off the main thread.
+        Thread({
+            val text = Polish.finish(app, Words.clean(app, heard, Prefs(app)))
+            main.post { live.decrementAndGet(); onResult(text); afterwards() }
+            if (keep) {
+                Donor.queue(app, History.add(app, text, heard, pcm, Updater.modelVersion(app)))
+                Vocabulary.sync(app)
+            }
+        }, "myna-finish").start()
     }
 
     /** An app update that arrived while you talked installs now (installing restarts the app). */
@@ -85,7 +87,7 @@ class Session(
         Thread({
             val text = if (!Engine.ensureLoaded(model.path)) "" else
                 (pcm.indices step 16_000 * 14).joinToString(" ") { Engine.transcribe(pcm.copyOfRange(it, minOf(it + 16_000 * 14, pcm.size))) }
-            main.post { audio = pcm; finish(Layout.apply(text)) }
+            main.post { audio = pcm; finish(text) }
         }, "myna-test-audio").start()
     }
 

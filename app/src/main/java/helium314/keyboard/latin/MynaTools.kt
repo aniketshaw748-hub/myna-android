@@ -11,13 +11,11 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
-import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
-import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
 import com.aniket.voicebubble.BirdDrawable
 import com.aniket.voicebubble.Brand
 import helium314.keyboard.event.HapticEvent
@@ -31,9 +29,8 @@ import helium314.keyboard.latin.utils.ToolbarKey
 import helium314.keyboard.latin.utils.getCodeForToolbarKey
 import helium314.keyboard.latin.utils.prefs
 
-/** Everything the Myna menu offers. The same tool does the same thing from a menu pill and from the top row. */
+/** Everything the Myna menu offers. Clipboard is also on the top row ([MynaToolRow]) and does the same thing there. */
 enum class MynaTool(val label: String) {
-    TEXT_EDITING("Text editing"),
     CLIPBOARD("Clipboard"),
     ONE_HANDED("One-handed"),
     FLOATING("Floating"),
@@ -44,29 +41,12 @@ enum class MynaTool(val label: String) {
     MYNA("Myna app"),
 }
 
-/**
- * The tools: what each one looks like and does, and which of them sit on the top row (Gboard's row of icons that
- * shows while there are no suggestions). The top row is the user's choice, made on the menu's "customise" page and
- * kept in the keyboard prefs as names in order.
- */
+/** The tools: what each one looks like and does. */
 object MynaTools {
-    const val PREF_TOP_ROW = "myna_top_row_tools"
-    const val MAX_TOP_ROW = 5
-    private val DEFAULT_TOP_ROW = listOf(MynaTool.CLIPBOARD, MynaTool.TEXT_EDITING, MynaTool.ONE_HANDED, MynaTool.RESIZE, MynaTool.SETTINGS)
-
-    /** The tools the user put on the top row, in the order chosen (all of them, available here or not). */
-    fun topRow(context: Context): List<MynaTool> {
-        val saved = context.prefs().getString(PREF_TOP_ROW, null) ?: return DEFAULT_TOP_ROW
-        return saved.split(",").mapNotNull { name -> MynaTool.entries.firstOrNull { it.name == name } }.distinct().take(MAX_TOP_ROW)
-    }
-
-    fun setTopRow(context: Context, tools: List<MynaTool>) =
-        context.prefs().edit { putString(PREF_TOP_ROW, tools.take(MAX_TOP_ROW).joinToString(",") { it.name }) }
-
     /** Recent dictations only where the bird is (password and other no-microphone fields have none). */
     fun isAvailable(tool: MynaTool) = tool != MynaTool.RECENT || Settings.getValues().mShowsVoiceInputKey
 
-    /** Switches that are on: their pill turns melon, their top-row icon gets a melon disc. */
+    /** Switches that are on: their pill turns melon. */
     fun isOn(context: Context, tool: MynaTool): Boolean {
         val settings = Settings.getValues()
         return when (tool) {
@@ -79,7 +59,6 @@ object MynaTools {
     }
 
     fun icon(context: Context, tool: MynaTool, color: Int): Drawable? = when (tool) {
-        MynaTool.TEXT_EDITING -> toolbarIcon(context, ToolbarKey.DPAD, color)
         MynaTool.CLIPBOARD -> toolbarIcon(context, ToolbarKey.CLIPBOARD, color)
         MynaTool.ONE_HANDED -> toolbarIcon(context, ToolbarKey.ONE_HANDED, color)
         MynaTool.FLOATING -> toolbarIcon(context, ToolbarKey.FLOATING, color)
@@ -90,20 +69,18 @@ object MynaTools {
         MynaTool.MYNA -> BirdDrawable(color)
     }
 
-    /** What a tool does, from the menu or the top row. Anything that isn't a page of the menu closes the menu first. */
+    /** What a tool does, from the menu or the top row. Every tool closes the menu first. */
     fun run(ime: LatinIME, tool: MynaTool) {
+        MynaMenu.hide()
         when (tool) {
-            MynaTool.TEXT_EDITING ->
-                if (MynaMenu.page == MynaMenu.Page.EDITING) MynaMenu.hide()
-                else MynaMenu.show(ime, MynaMenu.Page.EDITING, back = if (MynaMenu.isShowing) MynaMenu.Page.MENU else null)
-            MynaTool.CLIPBOARD -> { MynaMenu.hide(); send(ime, ToolbarKey.CLIPBOARD, false) }
-            MynaTool.ONE_HANDED -> { MynaMenu.hide(); send(ime, ToolbarKey.ONE_HANDED, false) }
-            MynaTool.FLOATING -> { MynaMenu.hide(); send(ime, ToolbarKey.FLOATING, false) }
-            MynaTool.RESIZE -> { MynaMenu.hide(); MynaResize.show() }
-            MynaTool.INCOGNITO -> { MynaMenu.hide(); send(ime, ToolbarKey.INCOGNITO, false) }
-            MynaTool.RECENT -> { MynaMenu.hide(); MynaClipboard.showDictations() } // the clipboard's Dictations page
-            MynaTool.SETTINGS -> { MynaMenu.hide(); send(ime, ToolbarKey.SETTINGS, false) }
-            MynaTool.MYNA -> { MynaMenu.hide(); openMyna(ime) }
+            MynaTool.CLIPBOARD -> send(ime, ToolbarKey.CLIPBOARD, false)
+            MynaTool.ONE_HANDED -> send(ime, ToolbarKey.ONE_HANDED, false)
+            MynaTool.FLOATING -> send(ime, ToolbarKey.FLOATING, false)
+            MynaTool.RESIZE -> MynaResize.show()
+            MynaTool.INCOGNITO -> send(ime, ToolbarKey.INCOGNITO, false)
+            MynaTool.RECENT -> MynaClipboard.showDictations() // the clipboard's Dictations page
+            MynaTool.SETTINGS -> send(ime, ToolbarKey.SETTINGS, false)
+            MynaTool.MYNA -> openMyna(ime)
         }
     }
 
@@ -129,51 +106,133 @@ object MynaTools {
 }
 
 /**
- * The top row's tools, as Gboard shows them while there are no suggestions: icons only, evenly spaced, each a full
- * 48dp or more to tap. [SuggestionStripView] lays it over the suggestions and crossfades between the two.
+ * Whether Undo and Redo are worth showing on the top row. Undo: once the text of this field was changed through the
+ * keyboard (typed, deleted, pasted, dictated, a suggestion picked). Redo: only after Undo, until the next change.
+ * LatinIME reports changes ([edited], [onKey]) and a new field ([reset]); the top row listens to [onChanged].
  */
-@SuppressLint("ViewConstructor")
-class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : LinearLayout(context) {
-    private var shown = emptyList<MynaTool>()
+object MynaUndo {
+    var canUndo = false
+        private set
+    var canRedo = false
+        private set
 
-    init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        isClickable = true                  // a tap between icons must not reach the empty suggestions underneath
+    var onChanged: (() -> Unit)? = null
+
+    /** A key from the keys or the top row: Undo, Redo, or one that changes the text (letters, space, enter, delete, cut, paste). */
+    @JvmStatic
+    fun onKey(codePoint: Int, keyCode: Int) {
+        when (keyCode) {
+            KeyCode.UNDO -> set(undo = true, redo = true)
+            KeyCode.REDO -> {}
+            KeyCode.DELETE, KeyCode.DELETE_WORD, KeyCode.CLIPBOARD_CUT, KeyCode.CLIPBOARD_PASTE, KeyCode.SHIFT_ENTER -> edited()
+            else -> if (codePoint > 0) edited()
+        }
     }
 
-    /** Picks up a changed choice of tools, and on/off states (one-handed, floating, incognito). */
+    @JvmStatic
+    fun edited() = set(undo = true, redo = false)
+
+    @JvmStatic
+    fun reset() = set(undo = false, redo = false)
+
+    private fun set(undo: Boolean, redo: Boolean) {
+        if (undo == canUndo && redo == canRedo) return
+        canUndo = undo
+        canRedo = redo
+        onChanged?.invoke()
+    }
+}
+
+/**
+ * The top row while there are no suggestions: Clipboard in the middle of the keyboard, and left of it Undo and Redo,
+ * each only while it is any use ([MynaUndo]). They fade in and out in their own places, so nothing moves. Every icon
+ * is a full 48dp to tap. [SuggestionStripView] lays the row over the suggestions and crossfades between the two.
+ */
+@SuppressLint("ViewConstructor")
+class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : ViewGroup(context) {
+    private val dp = resources.displayMetrics.density
+    private val size = (48 * dp).toInt()
+    private val undo = button("Undo") { ime()?.let { MynaMenu.hide(); MynaTools.send(it, ToolbarKey.UNDO, false) } }
+    private val redo = button("Redo") { ime()?.let { MynaMenu.hide(); MynaTools.send(it, ToolbarKey.REDO, false) } }
+    private val clipboard = button(MynaTool.CLIPBOARD.label) { ime()?.let { MynaTools.run(it, MynaTool.CLIPBOARD) } }
+    private var ink: Int? = null            // the colour the icons are drawn in
+    private var undoOn = false
+    private var redoOn = false
+
+    init {
+        isClickable = true                  // a tap between icons must not reach the empty suggestions underneath
+        for (b in listOf(undo, redo)) { b.alpha = 0f; b.visibility = INVISIBLE }
+        addView(undo); addView(redo); addView(clipboard)
+        MynaUndo.onChanged = { showUndoRedo() }
+    }
+
+    private fun button(label: String, action: () -> Unit) = ImageButton(context).apply {
+        background = null
+        scaleType = ImageView.ScaleType.CENTER
+        contentDescription = label
+        setOnClickListener { v ->
+            AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, v, HapticEvent.KEY_PRESS)
+            action()
+        }
+        Brand.pressable(this, 0.9f)
+    }
+
+    /** Icons in the theme's colour, and Undo / Redo as they should be now. */
     fun update() {
-        val tools = MynaTools.topRow(context).filter { MynaTools.isAvailable(it) }
-        if (tools != shown) {
-            shown = tools
-            removeAllViews()
-            val min = (48 * resources.displayMetrics.density).toInt()
-            for (tool in tools) {
-                val button = ImageButton(context).apply {
-                    background = null
-                    scaleType = ImageView.ScaleType.CENTER
-                    minimumWidth = min
-                    contentDescription = tool.label
-                    tag = tool
-                    setOnClickListener { v ->
-                        AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, v, HapticEvent.KEY_PRESS)
-                        ime()?.let { MynaTools.run(it, tool) }
-                    }
-                }
-                Brand.pressable(button, 0.9f)
-                addView(button, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-            }
-        }
         val ink = Settings.getValues().mColors.get(ColorType.TOOL_BAR_KEY)
-        for (i in 0 until childCount) {
-            val button = getChildAt(i) as ImageButton
-            val tool = button.tag as MynaTool
-            val on = MynaTools.isOn(context, tool)
-            button.setImageDrawable(MynaDiscIcon(context, MynaTools.icon(context, tool, if (on) Brand.INK else ink),
-                if (on) Brand.MELON else Color.TRANSPARENT))
-            button.contentDescription = if (on) "${tool.label}, on" else tool.label
+        if (ink != this.ink) {
+            this.ink = ink
+            undo.setImageDrawable(MynaDiscIcon(context, MynaTools.toolbarIcon(context, ToolbarKey.UNDO, ink), Color.TRANSPARENT))
+            redo.setImageDrawable(MynaDiscIcon(context, MynaTools.toolbarIcon(context, ToolbarKey.REDO, ink), Color.TRANSPARENT))
+            clipboard.setImageDrawable(MynaDiscIcon(context, MynaTools.icon(context, MynaTool.CLIPBOARD, ink), Color.TRANSPARENT))
         }
+        showUndoRedo()
+    }
+
+    private fun showUndoRedo() {
+        if (MynaUndo.canUndo != undoOn) { undoOn = MynaUndo.canUndo; fadeButton(undo, undoOn) }
+        if (MynaUndo.canRedo != redoOn) { redoOn = MynaUndo.canRedo; fadeButton(redo, redoOn) }
+    }
+
+    /** A short fade in its own place; INVISIBLE (not GONE) once out, so it takes no taps and nothing else moves. */
+    private fun fadeButton(b: View, show: Boolean) {
+        b.animate().cancel()
+        b.isEnabled = show
+        if (!isShown) {
+            b.alpha = if (show) 1f else 0f
+            b.visibility = if (show) VISIBLE else INVISIBLE
+        } else if (show) {
+            b.visibility = VISIBLE
+            b.animate().alpha(1f).setDuration(FADE_MS).start()
+        } else {
+            b.animate().alpha(0f).setDuration(FADE_MS).withEndAction { b.visibility = INVISIBLE }.start()
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        for (i in 0 until childCount)
+            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        setMeasuredDimension(w, h)
+    }
+
+    /** Clipboard on the centre of the whole keyboard (not of the space between the menu key and the bird); Redo, then Undo, towards the menu key. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val w = r - l
+        val h = b - t
+        val parentWidth = (parent as? View)?.width ?: 0
+        val centre = (if (parentWidth > 0) parentWidth / 2 - l else w / 2).coerceIn(size / 2, (w - size / 2).coerceAtLeast(size / 2))
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val room = if (rtl) w - centre else centre                  // from the centre to the menu key's side
+        val step = ((room - size / 2) / 2).coerceIn(size, (56 * dp).toInt())
+        fun place(v: View, slot: Int) {
+            val x = if (rtl) centre + slot * step else centre - slot * step
+            v.layout(x - size / 2, 0, x + size / 2, h)
+        }
+        place(clipboard, 0)
+        place(redo, 1)
+        place(undo, 2)
     }
 
     /**
