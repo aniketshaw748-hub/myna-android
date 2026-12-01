@@ -3,14 +3,16 @@ package com.aniket.voicebubble
 
 /**
  * Notices your own fixes after a dictation: compares the words Myna typed with what the text box holds
- * now and returns only clean one-for-one swaps ("happy" became "Hapie"). Pure Kotlin, no Android, so it
- * can be unit-tested.
+ * now and returns only clean swaps: one word for one ("happy" became "Hapie"), or two or three words
+ * in a row for one word that sounds like them together, either way round ("hicks field" became
+ * "Higgsfield", how a name Myna does not know is often heard; "NexGen" became "next gen", taking back
+ * a change Myna made). Pure Kotlin, no Android, so it can be unit-tested.
  *
  * The dictation may sit in the middle of other text, and words may have been added or removed around
  * it. The two word sequences are lined up (longest common subsequence, after trimming the shared start
  * and end), and each stretch between two lined-up words is one edit. Ignored on purpose:
  * - case-only changes and punctuation stuck to a word ("Hapie," is "hapie"),
- * - two words merged into one or one split in two,
+ * - several words changed into several others, and words merged or split into ones that do not sound like them,
  * - swaps to a word that neither looks nor sounds like the old one (a change of mind, not a mishearing),
  * - a rewrite: more than [MAX_EDITS] edits inside the dictation means nothing is learned from it.
  * It cannot know whether a word is still being typed ("Hap" on the way to "Hapie"): the caller asks only
@@ -20,16 +22,20 @@ object Corrections {
     /** Put this at the very start or end of a text (box start, box end) so edge words have an anchor. */
     const val EDGE = "\u0001"
 
-    /** You changed [heard] (what Myna typed) to [typed]. [startsSentence]: [typed] begins a sentence. */
+    /**
+     * You changed [heard] (what Myna typed) to [typed]. One of the two can be two or three words, with a
+     * space between. [startsSentence]: [typed] begins a sentence.
+     */
     class Fix(val heard: String, val typed: String, val startsSentence: Boolean)
 
     /** [there]: the dictation is still recognisably in the box (false once it is sent, cleared or rewritten). */
     class Result(val there: Boolean, val fixes: List<Fix>)
 
     private const val MAX_EDITS = 2
+    private const val MAX_MERGED = 3           // words in a row that one word can stand for
     private const val MAX_CELLS = 600_000L     // biggest comparison table worth building (about 2.4 MB)
 
-    /** The one-for-one swaps between [dictated] and [now], as (heard, typed). See [check]. */
+    /** The fixes between [dictated] and [now], as (heard, typed). See [check]. */
     fun changedWords(dictated: String, now: String, before: String = "", after: String = ""): List<Pair<String, String>> =
         check(dictated, now, before, after).fixes.map { it.heard to it.typed }
 
@@ -51,6 +57,7 @@ object Corrections {
         var matched = 0
         for ((i, _) in pairs) if (inside(i) && r[i].word) matched++
         val fixes = ArrayList<Fix>()
+        var fixed = 0                                       // heard words the fixes account for
         var edits = 0
         // Words changed before the first or after the last lined-up word have no anchor: an edit, never a fix.
         val head = if (pairs.isEmpty()) r.indices else 0 until pairs.first().first
@@ -65,12 +72,23 @@ object Corrections {
             val touches = if (gr.isNotEmpty()) gr.any(inside) else inside(pi) && inside(ci)   // a word added inside it counts too
             if (!touches) continue
             edits++
-            if (gr.size == 1 && gt.size == 1 && inside(gr[0]) && similar(r[gr[0]].key, t[gt[0]].key))
-                fixes += Fix(r[gr[0]].text, t[gt[0]].text, startsSentence(now, t[gt[0]].start))
+            // One word for one, or a few in a row for one word that sounds like them together, either way round.
+            if (!inARow(gr) || !inARow(gt) || (gr.size > 1 && gt.size > 1) || !gr.all(inside)) continue
+            if (!similar(gr.joinToString("") { r[it].key }, gt.joinToString("") { t[it].key })) continue
+            var heard = gr.joinToString(" ") { r[it].text }
+            var typed = gt.joinToString(" ") { t[it].text }
+            if (possessive(heard) && possessive(typed)) { heard = heard.dropLast(2); typed = typed.dropLast(2) }   // "happy's" to "Hapie's" is "happy" to "Hapie"
+            fixes += Fix(heard, typed, startsSentence(now, t[gt[0]].start))
+            fixed += gr.size
         }
-        val there = (matched + fixes.size) * 2 >= spoken
+        val there = (matched + fixed) * 2 >= spoken
         return Result(there, if (edits > MAX_EDITS) emptyList() else fixes)
     }
+
+    /** Up to [MAX_MERGED] words with nothing between them. */
+    private fun inARow(words: List<Int>) = words.isNotEmpty() && words.size <= MAX_MERGED && words.last() - words.first() == words.size - 1
+
+    private fun possessive(s: String) = s.length > 2 && (s.endsWith("'s", ignoreCase = true) || s.endsWith("’s", ignoreCase = true))
 
     // ---- words -----------------------------------------------------------------------------
 

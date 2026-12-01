@@ -49,3 +49,8 @@ android {
 
     lint { abortOnError = false }
 }
+
+dependencies {
+    // WordFixTest: the rules for your words, as plain JVM tests.
+    testImplementation("junit:junit:4.13.2")
+}
