@@ -28,6 +28,11 @@ class App : Application() {
         val ctx: Context = this
         DebugFlags.init(this) // needed by several other inits, so do it first
 
+        // Myna: these two go first and not in parallel. SubtypeSettings.init below reads Settings (isTablet) and the
+        // defaults while it starts; run side by side it crashed the app at start whenever the phone was busy.
+        Settings.init(ctx)
+        Defaults.initDynamicDefaults(ctx)
+
         val scope = CoroutineScope(Dispatchers.Default)
         // other inits can be in parallel, except what depends on SubtypeSettings
         val jobs = listOf(
@@ -37,11 +42,9 @@ class App : Application() {
                 checkVersionUpgrade(ctx)
             },
             scope.launch { FoldableUtils.init(ctx) },
-            scope.launch { Settings.init(ctx) },
             // upgrade toolbar on every debug apk start because we may work on adding a new toolbar key
             scope.launch { if (BuildConfig.DEBUG) upgradeToolbarPrefs(prefs()) },
             scope.launch { transferOldPinnedClips(ctx) }, // todo: remove in a few months, maybe end 2026
-            scope.launch { Defaults.initDynamicDefaults(ctx) }
         )
         runBlocking { jobs.joinAll() } // word should be finished before anything else is started
 

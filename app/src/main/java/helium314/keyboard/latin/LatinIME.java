@@ -919,6 +919,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        com.aniket.voicebubble.InstallReceiver.keyboardShown(this, true); // Myna: no self-update while the keyboard is up
         if (isInputViewShown()) {
             mKeyboardSwitcher.onWindowShown();
             setNavigationBarColor();
@@ -930,6 +931,7 @@ public class LatinIME extends InputMethodService implements
     public void onWindowHidden() {
         super.onWindowHidden();
         Log.i(TAG, "onWindowHidden");
+        com.aniket.voicebubble.InstallReceiver.keyboardShown(this, false); // Myna: a waiting update may install now
         closeMainKeyboard();
         clearNavigationBarColor();
     }
@@ -945,6 +947,7 @@ public class LatinIME extends InputMethodService implements
     void onFinishInputViewInternal(final boolean finishingInput) {
         super.onFinishInputView(finishingInput);
         Log.i(TAG, "onFinishInputView");
+        MynaVoice.INSTANCE.hide();
         cleanupInternalStateForFinishInput();
     }
 
@@ -1243,8 +1246,11 @@ public class LatinIME extends InputMethodService implements
     // This method is public for testability of LatinIME, but also in the future it should
     // completely replace #onCodeInput.
     public void onEvent(@NonNull final Event event) {
+        // Myna: the bird key talks to Myna's own speech model instead of switching to another voice keyboard.
         if (KeyCode.VOICE_INPUT == event.getKeyCode()) {
-            mRichImm.switchToShortcutIme(this);
+            MynaVoice.INSTANCE.show(this, com.aniket.voicebubble.VoicePanel.Mode.TALK);
+        } else if (KeyCode.MYNA_RECENT == event.getKeyCode()) {
+            MynaVoice.INSTANCE.show(this, com.aniket.voicebubble.VoicePanel.Mode.RECENT);
         }
         InputTransaction completeInputTransaction =
                 mInputLogic.onCodeInput(mSettings.getCurrent(), event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
@@ -1260,6 +1266,24 @@ public class LatinIME extends InputMethodService implements
             event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
         updateStateAfterInputTransaction(completeInputTransaction);
         mInputLogic.restartSuggestionsOnWordTouchedByCursor(mSettings.getCurrent());
+        mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
+    }
+
+    /**
+     * Myna: types dictated text like a picked suggestion: one space before it when it follows a word, and the next
+     * word you type gets its space by itself. Unlike onTextInput it leaves the last word alone (not "being typed").
+     */
+    public void onDictatedText(final String dictated) {
+        if (dictated.isEmpty()) return;
+        final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(1, 0);
+        final boolean afterWord = before != null && before.length() > 0
+                && !Character.isWhitespace(before.charAt(0)) && "([{/-".indexOf(before.charAt(0)) < 0;
+        final String text = (afterWord && !mInputLogic.hasPhantomSpace() ? " " : "") + dictated;
+        final Event event = Event.createSoftwareTextEvent(text, KeyCode.MULTIPLE_CODE_POINTS, null);
+        final InputTransaction transaction = mInputLogic.onTextInput(mSettings.getCurrent(),
+                event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
+        if (!Character.isWhitespace(text.charAt(text.length() - 1))) mInputLogic.setPhantomSpace();
+        updateStateAfterInputTransaction(transaction);
         mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
     }
 

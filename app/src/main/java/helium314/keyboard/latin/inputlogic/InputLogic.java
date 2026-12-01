@@ -210,6 +210,10 @@ public final class InputLogic {
         }
     }
 
+    // Myna: dictated text is spaced like a picked suggestion. A "phantom" space is one the next typed word will get.
+    public boolean hasPhantomSpace() { return SpaceState.PHANTOM == mSpaceState; }
+    public void setPhantomSpace() { mSpaceState = SpaceState.PHANTOM; }
+
     /**
      * Clean up the input logic after input is finished.
      */
@@ -867,6 +871,7 @@ public final class InputLogic {
                 // {@link KeyboardSwitcher#onEvent(Event)}, or {@link #onPressKey(int,int,boolean)} and {@link #onReleaseKey(int,boolean)}.
                 // We need to switch to the shortcut IME. This is handled by LatinIME since the
                 // input logic has no business with IME switching.
+            case KeyCode.MYNA_RECENT: // Myna's recent dictations, also handled by LatinIME
             case KeyCode.EMOJI, KeyCode.TOGGLE_ONE_HANDED_MODE, KeyCode.SWITCH_ONE_HANDED_MODE, KeyCode.TOGGLE_FLOATING_WINDOW,
                  KeyCode.KEY_REPEAT: // can be configured on main layout using !code/-11000, and we shouldn't crash on this in debug mode
                 break;

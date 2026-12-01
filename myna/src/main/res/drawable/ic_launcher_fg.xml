@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: the bird 50dp wide in the middle of the 108dp adaptive-icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="-0.0543" android:scaleY="0.0543" android:translateX="83.57" android:translateY="32.96">
+        <path android:fillColor="#29231F" android:fillType="evenOdd"
+            android:pathData="M95,690Q82,690 84,676L108,440C130,220 300,85 480,85C590,85 690,130 745,195C700,240 655,300 650,390C590,440 525,540 512,676Q510,690 496,690ZM380,255C420,200 520,180 580,215C560,280 450,320 380,255Z" />
+        <path android:fillColor="#29231F"
+            android:pathData="M778,208C880,205 970,250 1005,318C900,325 800,345 715,366Q690,370 692,345C700,290 730,235 778,208Z" />
+    </group>
+</vector>

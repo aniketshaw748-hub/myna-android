@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="myna_name" translatable="false">Myna</string>
+    <string name="myna_bubble_name" translatable="false">Myna</string>
+    <string name="a11y_description">Myna puts a small bird at the edge of the screen when you tap a text box. Tap it, talk, tap again, and your words are typed in.\n\nYour voice is turned into text on this phone. Nothing is sent anywhere unless you choose to share.</string>
+</resources>

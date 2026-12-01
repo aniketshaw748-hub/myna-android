@@ -43,12 +43,20 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
     }
 
     companion object {
+        private val MYNA_OAT = Color.rgb(247, 243, 235)
+        private val MYNA_INK = Color.rgb(41, 35, 31)
+        private val MYNA_MELON = Color.rgb(255, 152, 124)
+
         // old themes, now called styles
         const val STYLE_MATERIAL = "Material"
         const val STYLE_HOLO = "Holo"
         const val STYLE_ROUNDED = "Rounded"
 
         // new themes that are just colors
+        // Myna's own colours (oat, ink, melon). The first two are the day and night defaults.
+        const val THEME_MYNA = "myna"
+        const val THEME_MYNA_NIGHT = "myna_night"
+        const val THEME_MYNA_MELON = "myna_melon"
         const val THEME_LIGHT = "light"
         const val THEME_HOLO_WHITE = "holo_white"
         const val THEME_DARK = "dark"
@@ -66,6 +74,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
+            if (!isNight) THEME_MYNA else null, THEME_MYNA_NIGHT, if (!isNight) THEME_MYNA_MELON else null,
             if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
             if (prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) == STYLE_HOLO) THEME_HOLO_WHITE else null,
@@ -152,6 +161,45 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) DynamicColors(context, themeStyle, hasBorders, backgroundImage)
                     else getThemeColors(THEME_LIGHT, themeStyle, context, prefs, isNight)
                 }
+                THEME_MYNA -> DefaultColors(
+                    themeStyle,
+                    hasBorders,
+                    accent = MYNA_MELON,
+                    background = MYNA_OAT,
+                    keyBackground = "#FFFEFB".toColorInt(),
+                    functionalKey = "#EAE3D5".toColorInt(),
+                    spaceBar = "#FFFEFB".toColorInt(),
+                    keyText = MYNA_INK,
+                    keyHintText = "#8C857E".toColorInt(),
+                    keyboardBackground = backgroundImage,
+                    actionKeyIcon = MYNA_INK,
+                )
+                THEME_MYNA_NIGHT -> DefaultColors(
+                    themeStyle,
+                    hasBorders,
+                    accent = MYNA_MELON,
+                    background = "#1E1A17".toColorInt(),
+                    keyBackground = "#3A322D".toColorInt(),
+                    functionalKey = "#2B2521".toColorInt(),
+                    spaceBar = "#3A322D".toColorInt(),
+                    keyText = MYNA_OAT,
+                    keyHintText = "#A59D94".toColorInt(),
+                    keyboardBackground = backgroundImage,
+                    actionKeyIcon = MYNA_INK,
+                )
+                THEME_MYNA_MELON -> DefaultColors(
+                    themeStyle,
+                    hasBorders,
+                    accent = MYNA_INK,
+                    background = MYNA_MELON,
+                    keyBackground = MYNA_OAT,
+                    functionalKey = "#F5B8A4".toColorInt(),
+                    spaceBar = MYNA_OAT,
+                    keyText = MYNA_INK,
+                    keyHintText = "#8C857E".toColorInt(),
+                    keyboardBackground = backgroundImage,
+                    actionKeyIcon = MYNA_OAT,
+                )
                 THEME_LIGHT -> DefaultColors(
                     themeStyle,
                     hasBorders,

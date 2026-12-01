@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.aniket.voicebubble
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Over-the-air updates from the private Hugging Face repo.
+ * manifest.json says which model version and app version are live; this downloads
+ * anything newer (resumable, checked by SHA-256) and swaps it in.
+ */
+object Updater {
+    private const val TAG = "VoiceBubble"
+    private const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
+    private const val BASE = "https://huggingface.co/${BuildConfig.HF_REPO}/resolve/main/"
+
+    enum class Phase { IDLE, CHECKING, DOWNLOADING_MODEL, DOWNLOADING_APP, ERROR }
+
+    data class State(
+        val phase: Phase = Phase.IDLE,
+        val progress: Float = 0f,
+        val message: String = "",
+        val liveModelVersion: Int = 0,
+        val liveAppVersion: Int = 0,
+    )
+
+    @Volatile var state = State(); private set
+    private val listeners = mutableSetOf<(State) -> Unit>()
+    @Volatile private var busy = false
+
+    fun listen(l: (State) -> Unit) = synchronized(listeners) { listeners += l }
+    fun unlisten(l: (State) -> Unit) = synchronized(listeners) { listeners -= l }
+    private fun set(s: State) { state = s; synchronized(listeners) { listeners.toList() }.forEach { it(s) } }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("updates", Context.MODE_PRIVATE)
+
+    /** The model file in use, or null before the first download finishes. */
+    fun modelFile(c: Context): File? =
+        prefs(c).getString("model_path", null)?.let(::File)?.takeIf { it.exists() }
+
+    fun modelVersion(c: Context) = prefs(c).getInt("model_version", 0)
+
+    /** A downloaded, checked APK that is newer than this app, ready to install. */
+    fun pendingApk(c: Context): File? {
+        val p = prefs(c)
+        val code = p.getInt("apk_code", 0)
+        val f = File(c.cacheDir, "update.apk")
+        return if (code > BuildConfig.VERSION_CODE && f.exists()) f else null
+    }
+
+    fun isUnmetered(c: Context): Boolean {
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    /** Called often (app open, bubble events); only actually checks every few hours, on Wi-Fi. */
+    fun maybeCheck(c: Context) {
+        val last = prefs(c).getLong("last_check", 0)
+        if (System.currentTimeMillis() - last < CHECK_EVERY_MS) return
+        if (!isUnmetered(c)) return
+        run(c, force = false)
+    }
+
+    /**
+     * Check the manifest and download whatever is newer, on a background thread.
+     * [force] = the user tapped a button, so mobile data is allowed too.
+     */
+    fun run(c: Context, force: Boolean) {
+        if (busy) return
+        if (!force && !isUnmetered(c)) return
+        busy = true
+        val app = c.applicationContext
+        Thread({
+            try {
+                set(state.copy(phase = Phase.CHECKING, message = "Checking for updates…"))
+                val m = JSONObject(String(fetchBytes(BASE + "manifest.json")))
+                prefs(app).edit().putLong("last_check", System.currentTimeMillis()).apply()
+                val liveModel = m.optInt("model_version", 0)
+                val liveApp = m.optInt("app_version_code", 0)
+                set(state.copy(liveModelVersion = liveModel, liveAppVersion = liveApp))
+
+                if (liveModel > modelVersion(app) || modelFile(app) == null) {
+                    val target = File(app.filesDir, "model-v$liveModel.gguf")
+                    download(m.getString("model_file"), target, m.optString("model_sha256"), Phase.DOWNLOADING_MODEL,
+                        "Downloading speech model v$liveModel")
+                    val old = modelFile(app)
+                    prefs(app).edit().putString("model_path", target.path).putInt("model_version", liveModel).apply()
+                    if (old != null && old != target) { Engine.close(); old.delete() }
+                    Log.i(TAG, "model v$liveModel installed")
+                }
+                if (liveApp > BuildConfig.VERSION_CODE && m.has("apk_file")) {
+                    val target = File(app.cacheDir, "update.apk")
+                    download(m.getString("apk_file"), target, m.optString("apk_sha256"), Phase.DOWNLOADING_APP,
+                        "Downloading app update")
+                    prefs(app).edit().putInt("apk_code", liveApp).apply()
+                    InstallReceiver.installQuietly(app)   // silent self-update; falls back to the notification
+                }
+                set(state.copy(phase = Phase.IDLE, progress = 0f, message = ""))
+            } catch (e: Exception) {
+                Log.e(TAG, "update failed", e)
+                set(state.copy(phase = Phase.ERROR, message = e.message ?: "Update failed"))
+            } finally {
+                busy = false
+            }
+        }, "vb-update").start()
+    }
+
+    private fun download(path: String, target: File, sha: String, phase: Phase, label: String) {
+        val part = File(target.path + ".part")
+        var have = if (part.exists()) part.length() else 0L
+        val conn = open(BASE + path, rangeFrom = have)
+        val code = conn.responseCode
+        if (code == 200) have = 0L else if (code != 206) throw IllegalStateException("Download failed ($code)")
+        val total = have + conn.contentLengthLong.coerceAtLeast(0)
+        conn.inputStream.use { input ->
+            FileOutputStream(part, have > 0).use { out ->
+                val buf = ByteArray(1 shl 16)
+                var done = have
+                var lastPost = 0L
+                while (true) {
+                    val r = input.read(buf); if (r < 0) break
+                    out.write(buf, 0, r); done += r
+                    val now = System.currentTimeMillis()
+                    if (now - lastPost > 300) {
+                        lastPost = now
+                        val mb = "%.0f / %.0f MB".format(done / 1e6, total / 1e6)
+                        set(state.copy(phase = phase, progress = if (total > 0) done.toFloat() / total else 0f,
+                            message = "$label · $mb"))
+                    }
+                }
+            }
+        }
+        set(state.copy(phase = phase, progress = 1f, message = "$label · checking file"))
+        if (sha.isNotEmpty() && sha256(part) != sha) { part.delete(); throw IllegalStateException("Downloaded file was damaged; will retry") }
+        target.delete()
+        if (!part.renameTo(target)) throw IllegalStateException("Couldn't save the download")
+    }
+
+    private fun fetchBytes(url: String): ByteArray {
+        val conn = open(url, 0)
+        if (conn.responseCode != 200) throw IllegalStateException("Update server said ${conn.responseCode}")
+        return conn.inputStream.use { it.readBytes() }
+    }
+
+    /** GET with the token on huggingface.co only; follows redirects to the file CDN by hand. */
+    private fun open(start: String, rangeFrom: Long): HttpURLConnection {
+        var url = URL(start)
+        repeat(6) {
+            val c = url.openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 15_000; c.readTimeout = 30_000
+            // The update repo is public since app 8; a token is only sent by builds that still carry one.
+            if (BuildConfig.HF_READ_TOKEN.isNotEmpty() && url.host.endsWith("huggingface.co")) c.setRequestProperty("Authorization", "Bearer ${BuildConfig.HF_READ_TOKEN}")
+            if (rangeFrom > 0) c.setRequestProperty("Range", "bytes=$rangeFrom-")
+            if (c.responseCode in 300..399) {
+                url = URL(url, c.getHeaderField("Location")); c.disconnect()
+            } else return c
+        }
+        throw IllegalStateException("Too many redirects")
+    }
+
+    private fun sha256(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val r = s.read(b); if (r < 0) break; md.update(b, 0, r) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}

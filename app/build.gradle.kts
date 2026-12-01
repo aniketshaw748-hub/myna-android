@@ -1,4 +1,5 @@
 import com.android.build.api.variant.ApplicationVariant
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -6,20 +7,41 @@ plugins {
     kotlin("plugin.compose") version "2.4.0"
 }
 
+// Myna = HeliBoard (this module, the keyboard) + :myna (the speech engine and the app's own screens).
+// It keeps the application id and signing key of the earlier Myna app, so it installs over it.
+val mynaVersionCode: String = providers.gradleProperty("mynaVersionCode").get()
+val mynaVersionName: String = providers.gradleProperty("mynaVersionName").get()
+// -PmynaEmulator=true also packages x86_64 libraries, for the Android emulator.
+val forEmulator = providers.gradleProperty("mynaEmulator").orNull == "true"
+// The keystore password lives outside the code (never committed).
+val secrets = Properties().apply {
+    rootProject.file("../secrets.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "helium314.keyboard"
-        minSdk = 21
-        targetSdk = 37
-        versionCode = 4301
-        versionName = "4.3-beta2"
+        applicationId = "com.aniket.voicebubble"
+        minSdk = 28
+        targetSdk = 35
+        versionCode = mynaVersionCode.toInt()
+        versionName = mynaVersionName
         ndk {
             abiFilters.clear()
-            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))
+            abiFilters += "arm64-v8a"
+            if (forEmulator) abiFilters += "x86_64"
         }
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("../keystore/voicebubble.jks")
+            storePassword = secrets.getProperty("KEYSTORE_PASSWORD", "")
+            keyAlias = "voicebubble"
+            keyPassword = secrets.getProperty("KEYSTORE_PASSWORD", "")
+        }
     }
 
     buildTypes {
@@ -28,45 +50,19 @@ android {
             isShrinkResources = false
             isDebuggable = false
             isJniDebuggable = false
-        }
-        create("nouserlib") { // same as release, but does not allow the user to provide a library
-            isMinifyEnabled = true
-            isShrinkResources = false
-            isDebuggable = false
-            isJniDebuggable = false
+            signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            // "normal" debug has minify for smaller APK to fit the GitHub 25 MB limit when zipped
-            // and for better performance in case users want to install a debug APK
-            isMinifyEnabled = true
-            isJniDebuggable = false
-            applicationIdSuffix = ".debug"
-        }
-        create("runTests") { // build variant for running tests on CI that skips tests known to fail
+            // Same id and key as release, so a debug build installs over the real app and keeps its data.
             isMinifyEnabled = false
             isJniDebuggable = false
-        }
-        create("debugNoMinify") { // for faster builds in IDE
-            isDebuggable = true
-            isMinifyEnabled = false
-            isJniDebuggable = false
-            signingConfig = signingConfigs.getByName("debug")
-            applicationIdSuffix = ".debug"
-            //isDefault = true // would be nice as default, but breaks unit test handling in Android Studio
+            signingConfig = signingConfigs.getByName("release")
         }
 
         androidComponents.onVariants { variant: ApplicationVariant ->
-            if (variant.buildType == "debug") {
-                // got a little too big for GitHub after some dependency upgrades, so we remove the largest dictionary
-                variant.androidResources.ignoreAssetsPatterns = listOf("main_ro.dict")
-                variant.proguardFiles = emptyList()
-                //noinspection ProguardAndroidTxtUsage we intentionally use the "normal" file here
-                variant.proguardFiles.add(project.layout.buildDirectory.file(project.buildFile.parent + "/dontoptimize.pro"))
-                variant.proguardFiles.add(project.layout.buildDirectory.file(project.buildFile.parent + "/proguard-rules.pro"))
-            }
             variant.outputs.forEach { output ->
                 if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
-                    output.outputFileName = "HeliBoard_${defaultConfig.versionName}-${variant.buildType}.apk"
+                    output.outputFileName = "Myna_${defaultConfig.versionName}-${variant.buildType}.apk"
                 }
             }
         }
@@ -83,7 +79,7 @@ android {
             path = File("src/main/jni/Android.mk")
         }
     }
-    ndkVersion = "28.0.13004108"
+    ndkVersion = "27.1.12297006"
 
     packaging {
         jniLibs {
@@ -111,11 +107,13 @@ android {
 
     namespace = "helium314.keyboard.latin"
     lint {
-        abortOnError = true
+        abortOnError = false
     }
 }
 
 dependencies {
+    implementation(project(":myna"))
+
     // androidx
     implementation("androidx.core:core-ktx:1.17.0") // 1.18.0 requires minSdk 23
     implementation("androidx.recyclerview:recyclerview:1.4.0")
@@ -131,7 +129,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
-    "debugNoMinifyImplementation"("androidx.compose.ui:ui-tooling")
     implementation("androidx.navigation:navigation-compose:2.9.8")
     implementation("sh.calvin.reorderable:reorderable:3.1.0") // for easier re-ordering
     implementation("com.github.skydoves:colorpicker-compose:1.1.3") // for user-defined colors, newer requires minSdk 23

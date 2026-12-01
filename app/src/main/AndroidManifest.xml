@@ -14,14 +14,15 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- Myna: allowBackup is off (voice history must not leave the phone), and the app is not direct-boot aware:
+         Myna's model, history and settings from before the keyboard live in normal (credential-protected) storage,
+         and before the first unlock Android falls back to the system keyboard, so a bug here can never lock the phone. -->
     <application android:label="@string/english_ime_name"
             android:name="helium314.keyboard.latin.App"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:supportsRtl="true"
-            android:allowBackup="true"
-            android:defaultToDeviceProtectedStorage="true"
-            android:directBootAware="true"
+            android:allowBackup="false"
             android:enableOnBackInvokedCallback="true"
             android:localeConfig="@xml/locales_config"
             tools:remove="android:appComponentFactory"
@@ -31,7 +32,6 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
         <service android:name="LatinIME"
                 android:label="@string/english_ime_name"
                 android:permission="android.permission.BIND_INPUT_METHOD"
-                android:directBootAware="true"
                 android:exported="true">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />
@@ -56,9 +56,9 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:icon="@mipmap/ic_launcher"
                 android:windowSoftInputMode="adjustResize"
                 android:exported="true">
+            <!-- Myna: no launcher entry. Myna's own MainActivity (module :myna) is the app; this is opened from its Settings. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 

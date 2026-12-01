@@ -70,10 +70,13 @@ fun AboutScreen(
 
 fun createAboutSettings(context: Context) = listOf(
     Setting(context, SettingsWithoutKey.APP, R.string.english_ime_name, R.string.app_slogan) {
+        val ctx = LocalContext.current
         Preference(
             name = it.title,
             description = it.description,
-            onClick = { },
+            onClick = { // Myna: the source code of this app (GPL-3.0, like HeliBoard)
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Links.MYNA_SOURCE.toUri()))
+            },
             icon = R.mipmap.ic_launcher_round
         )
     },

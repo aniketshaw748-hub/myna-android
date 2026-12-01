@@ -1,2 +1,3 @@
 include ':app'
+include ':myna'
 include ':tools:make-emoji-keys'

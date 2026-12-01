@@ -51,10 +51,17 @@ import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.collections.set
 
+/**
+ * Myna: the upgrade steps below are keyed to HeliBoard's own version codes (1000..4301), so they compare against the
+ * HeliBoard version this keyboard was forked at, never against Myna's app version (12, 13, ...). Raise it only when
+ * taking a newer HeliBoard that adds a step.
+ */
+private const val KEYBOARD_VERSION = 4301
+
 fun checkVersionUpgrade(context: Context) {
     val prefs = context.prefs()
     val oldVersion = prefs.getInt(Settings.PREF_VERSION_CODE, 0)
-    if (oldVersion != BuildConfig.VERSION_CODE)
+    if (oldVersion != KEYBOARD_VERSION)
         AppUpgrade.onUpgrade(context)
 }
 
@@ -83,9 +90,9 @@ private object AppUpgrade {
     fun onUpgrade(context: Context) {
         val prefs = context.prefs()
         val oldVersion = prefs.getInt(Settings.PREF_VERSION_CODE, 0)
-        if (oldVersion == 0) {
+        if (oldVersion < 1000) { // Myna: 0 = fresh install; a small number = an early Myna build that stored its own version
             // fresh install -> no need to upgrade, as this does things like keeping old defaults which is on wanted on actual upgrade
-            prefs.edit { putInt(Settings.PREF_VERSION_CODE, BuildConfig.VERSION_CODE) }
+            prefs.edit { putInt(Settings.PREF_VERSION_CODE, KEYBOARD_VERSION) }
             return
         }
         // clear extracted dictionaries, in case updated version contains newer ones
@@ -718,7 +725,7 @@ private object AppUpgrade {
         }
         upgradeToolbarPrefs(prefs)
         LayoutUtilsCustom.onLayoutFileChanged() // just to be sure
-        prefs.edit { putInt(Settings.PREF_VERSION_CODE, BuildConfig.VERSION_CODE) }
+        prefs.edit { putInt(Settings.PREF_VERSION_CODE, KEYBOARD_VERSION) }
     }
 
     // old variant for old folder structure

@@ -98,6 +98,8 @@ class KeyboardSwitcher private constructor() {
     val mainKeyboardView get() = inputView?.keyboardView
     val keyboard get() = mainKeyboardView?.keyboard
     val wrapperView get() = inputView?.wrapperView
+    val inputRoot get() = inputView?.root // Myna: the voice panel is added here, over mainFrame
+    val mainFrame get() = inputView?.mainKeyboardFrame?.root
     val stripContainer get() = inputView?.stripContainer
     val emojiTabStrip get() = inputView?.emojiTabStrip
     val clipboardStrip get() = inputView?.mainKeyboardFrame?.stripContainer?.clipboardStrip
@@ -128,6 +130,7 @@ class KeyboardSwitcher private constructor() {
 
     fun onCreateInputView(displayContext: Context, isHardwareAcceleratedDrawingEnabled: Boolean): View {
         Log.d(TAG, "create new input view")
+        helium314.keyboard.latin.MynaVoice.hide() // Myna: the voice panel belongs to the old input view
         val prefs = displayContext.prefs()
         inputView?.keyboardView?.closing()
         clipboardHistory?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }

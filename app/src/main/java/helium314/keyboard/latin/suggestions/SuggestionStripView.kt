@@ -161,7 +161,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         for (pinnedKey in getPinnedToolbarKeys(context.prefs())) {
             val button = createToolbarKey(context, pinnedKey)
-            button.layoutParams = toolbarKeyLayoutParams
+            button.layoutParams = if (pinnedKey == ToolbarKey.VOICE) // Myna: the bird gets a full 48dp to tap
+                    LinearLayout.LayoutParams(48.dpToPx(resources), LinearLayout.LayoutParams.MATCH_PARENT)
+                else toolbarKeyLayoutParams
             setupKey(button, colors)
             pinnedKeys.addView(button)
             val pinnedKeyInToolbar = toolbar.findViewWithTag<View>(pinnedKey)

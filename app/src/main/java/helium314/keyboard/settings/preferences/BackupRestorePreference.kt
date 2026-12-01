@@ -177,6 +177,7 @@ private fun restoreLauncher(onError: (String) -> Unit): ManagedActivityResultLau
             val filesDir2 = File(filesDir.absolutePath + "2")
             val deviceProtectedFilesDir2 = File(deviceProtectedFilesDir.absolutePath + "2")
             filesDir.renameTo(filesDir2)
+            com.aniket.voicebubble.Storage.move(filesDir2, filesDir) // Myna: the speech model and history are not part of a backup; keep them
             deviceProtectedFilesDir2.renameTo(deviceProtectedFilesDir2)
             try {
                 var anyMatch = false
@@ -230,6 +231,7 @@ private fun restoreLauncher(onError: (String) -> Unit): ManagedActivityResultLau
                     Looper.prepare()
                 Toast.makeText(ctx, ctx.getString(R.string.backup_restored), Toast.LENGTH_LONG).show()
             } catch (t: Throwable) {
+                com.aniket.voicebubble.Storage.move(filesDir, filesDir2) // Myna: back with the old files before they return
                 filesDir.deleteRecursively()
                 filesDir2.renameTo(filesDir)
                 deviceProtectedFilesDir.deleteRecursively()

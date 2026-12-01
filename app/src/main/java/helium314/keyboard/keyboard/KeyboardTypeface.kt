@@ -24,8 +24,12 @@ object KeyboardTypeface {
     private fun loadCustomTypeface(context: Context): Typeface? {
         return runCatching {
             Typeface.createFromFile(Settings.getCustomFontFile(context))
-        }.getOrNull()
+        }.getOrNull() ?: mynaTypeface(context)
     }
+
+    /** Myna: without a font of the user's own, keys and suggestions are set in Myna's Bricolage Grotesque. */
+    private fun mynaTypeface(context: Context): Typeface? =
+        runCatching { com.aniket.voicebubble.Brand.typeface(context, 500) }.getOrNull()
 
     private fun loadCustomEmojiTypeface(context: Context): Typeface? {
         return runCatching {

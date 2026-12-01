@@ -1,3 +1,7 @@
+> **This is the source of [Myna](https://github.com/aniketshaw748-hub/myna), a voice-typing keyboard built on HeliBoard.**
+> What Myna changed and how to build it is in [MYNA.md](MYNA.md). Everything below is HeliBoard's own README.
+> Please report Myna problems to the Myna project, not to HeliBoard.
+
 # HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.
 Does not use internet permission, and thus is 100% offline.
