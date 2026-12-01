@@ -2,30 +2,30 @@
 package com.aniket.voicebubble
 
 /**
- * Turns the speech model's layout markers into real layout. From Myna 4.1 on, the model writes
- * "//" where a new paragraph starts and "*" where a list item starts; this makes paragraphs
- * (a blank line between) and numbered lists (1. 2. 3., one per line). Saying "new paragraph"
- * works too. Text without markers comes back unchanged.
+ * Turns layout markers into real layout: "//" starts a paragraph (a blank line between) and "*"
+ * starts a list item (numbered 1. 2. 3., one per line). Nothing else changes. Text without
+ * markers comes back unchanged.
+ *
+ * The markers come from the polish model, which today runs only in Handy on the laptop
+ * (OwnVoice/handy-fork/src-tauri/src/polish). The phone's speech model writes none, so this is a
+ * no-op here until the polish model is brought to the phone.
  *
  * Same rule as OwnVoice's scripts/format_markers.py and Handy's apply_layout_markers.
  */
 object Layout {
-    private val spokenParagraph = Regex("""[,.]?\s*\bnew paragraph\b[,.]?""", RegexOption.IGNORE_CASE)
-    private val leading = Regex("""^[,; ]+""")
-    private val trailing = Regex("""[; ]+$""")
+    private val spaces = Regex("""\s+""")
 
     private enum class Kind { PARA, ITEM }
 
     fun apply(raw: String): String {
-        val text = spokenParagraph.replace(raw, " // ")
-        val tokens = text.split(Regex("""\s+""")).filter { it.isNotEmpty() }
-        if (tokens.none { it == "//" || it == "*" }) return text.trim()
+        val tokens = raw.split(spaces).filter { it.isNotEmpty() }
+        if (tokens.none { it == "//" || it == "*" }) return raw.trim()
 
         val blocks = ArrayList<Pair<Kind, String>>()
         var kind = Kind.PARA
         val words = ArrayList<String>()
         fun flush() {
-            val part = trailing.replace(leading.replace(words.joinToString(" "), ""), "")
+            val part = words.joinToString(" ").trimStart(',', ';', ' ').trimEnd(';', ' ')
             if (part.isNotEmpty()) blocks.add(kind to part)
             words.clear()
         }
@@ -48,11 +48,11 @@ object Layout {
             if (k == Kind.ITEM) {
                 number = if (prev == Kind.ITEM) number + 1 else 1
                 sep = "\n"
-                line = "$number. " + part.trimEnd(',').replaceFirstChar { it.uppercaseChar() }
+                line = "$number. " + part.trimEnd(',')
             } else {
                 number = 0
                 sep = "\n\n"
-                line = part.replaceFirstChar { it.uppercaseChar() }
+                line = part
             }
             if (out.isNotEmpty()) out.append(sep)
             out.append(line)

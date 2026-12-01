@@ -5,9 +5,7 @@ package helium314.keyboard.keyboard.clipboard
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
-import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
-import helium314.keyboard.latin.ClipboardHistoryManager
 import androidx.core.view.isVisible
 import androidx.core.view.isInvisible
 
@@ -18,20 +16,9 @@ class ClipboardHistoryRecyclerView @JvmOverloads constructor(
 ) : RecyclerView(context, attrs, defStyleAttr) {
 
     var placeholderView: View? = null
-    val historyManager: ClipboardHistoryManager? get() = (adapter as? ClipboardAdapter?)?.clipboardHistoryManager
-    @Suppress("unused")
-    private val touchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
-        override fun onMove(recyclerView: RecyclerView, viewHolder: ViewHolder, target: ViewHolder) = false
-        override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: ViewHolder): Int {
-            if (historyManager?.canRemove(viewHolder.absoluteAdapterPosition) == false)
-                return 0 // block swipe for pinned items
-            return super.getSwipeDirs(recyclerView, viewHolder)
-        }
-        override fun onSwiped(viewHolder: ViewHolder, dir: Int) {
-            historyManager?.removeEntry(viewHolder.absoluteAdapterPosition)
-            adapter?.notifyItemRemoved(viewHolder.absoluteAdapterPosition)
-        }
-    }).attachToRecyclerView(this)
+    // Myna: HeliBoard's swipe-left-to-delete (an ItemTouchHelper) is gone. A sideways swipe now moves between the
+    // clipboard's pages (ClipboardPager), and the helper's positions counted the whole history, not this page's clips.
+    // Clips still leave by the retention time and the toolbar's clear key; pinning (long-press) is unchanged.
 
     private val adapterDataObserver: AdapterDataObserver = object : AdapterDataObserver() {
         override fun onChanged() {

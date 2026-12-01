@@ -948,6 +948,9 @@ public class LatinIME extends InputMethodService implements
         super.onFinishInputView(finishingInput);
         Log.i(TAG, "onFinishInputView");
         MynaVoice.INSTANCE.hide();
+        MynaLearn.INSTANCE.onKeyboardHidden(); // Myna: the "Learned" chip goes with the keyboard; a fix mid-word counts now
+        MynaMenu.hide(); // Myna: the menu goes with the keyboard
+        MynaResize.hide(); // Myna: and so does the Resize frame (the size stays as dragged)
         cleanupInternalStateForFinishInput();
     }
 
@@ -967,6 +970,7 @@ public class LatinIME extends InputMethodService implements
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                                   int composingSpanStart, int composingSpanEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, composingSpanStart, composingSpanEnd);
+        MynaLearn.INSTANCE.onSelectionChanged(this, composingSpanStart, composingSpanEnd); // Myna: notice a dictated word fixed by hand
         if (DebugFlags.DEBUG_ENABLED) {
             Log.i(TAG, "onUpdateSelection: oss=" + oldSelStart + ", ose=" + oldSelEnd
                     + ", nss=" + newSelStart + ", nse=" + newSelEnd
@@ -1248,9 +1252,9 @@ public class LatinIME extends InputMethodService implements
     public void onEvent(@NonNull final Event event) {
         // Myna: the bird key talks to Myna's own speech model instead of switching to another voice keyboard.
         if (KeyCode.VOICE_INPUT == event.getKeyCode()) {
-            MynaVoice.INSTANCE.show(this, com.aniket.voicebubble.VoicePanel.Mode.TALK);
+            MynaVoice.INSTANCE.show(this);
         } else if (KeyCode.MYNA_RECENT == event.getKeyCode()) {
-            MynaVoice.INSTANCE.show(this, com.aniket.voicebubble.VoicePanel.Mode.RECENT);
+            MynaClipboard.showDictations(); // Myna: recent dictations are the clipboard's Dictations page now
         }
         InputTransaction completeInputTransaction =
                 mInputLogic.onCodeInput(mSettings.getCurrent(), event, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);

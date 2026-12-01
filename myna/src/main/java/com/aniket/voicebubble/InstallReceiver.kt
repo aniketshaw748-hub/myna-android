@@ -48,7 +48,8 @@ class InstallReceiver : BroadcastReceiver() {
         @JvmStatic
         fun keyboardShown(c: Context, shown: Boolean) {
             keyboardUp = shown
-            if (!shown) installQuietly(c)           // the keyboard just went away: a waiting update can go in now
+            if (shown) Updater.maybeCheck(c)        // the keyboard is how most people meet Myna: look for updates from here too
+            else installQuietly(c)                  // the keyboard just went away: a waiting update can go in now
         }
 
         /**

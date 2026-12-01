@@ -37,8 +37,18 @@ class Prefs(c: Context) {
         get() = p.getBoolean("pause_payments", true)
         set(v) = p.edit().putBoolean("pause_payments", v).apply()
 
+    /** Download a new speech model (hundreds of MB) on mobile data too; otherwise it waits for Wi-Fi. App updates never wait. */
+    var modelOnMobileData: Boolean
+        get() = p.getBoolean("model_mobile_data", false)
+        set(v) = p.edit().putBoolean("model_mobile_data", v).apply()
+
     /** The user agreed to share recordings and fixes to train Myna (see Donor). Off by default. */
     var donate: Boolean
         get() = p.getBoolean("donate", false)
         set(v) = p.edit().putBoolean("donate", v).apply()
+
+    /** Offer a screenshot just taken as a one-tap paste above the keys (also needs [ScreenshotAccess.granted]). */
+    var pasteScreenshots: Boolean
+        get() = p.getBoolean("paste_screenshots", true)
+        set(v) = p.edit().putBoolean("paste_screenshots", v).apply()
 }

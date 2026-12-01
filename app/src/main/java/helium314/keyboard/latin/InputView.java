@@ -68,6 +68,8 @@ public final class InputView extends FrameLayout {
     @Override
     public boolean onInterceptTouchEvent(final MotionEvent me) {
         if (MynaVoice.INSTANCE.isShowing()) return false; // Myna's voice panel covers the keys: nothing to forward
+        if (MynaMenu.INSTANCE.isShowing()) return false; // Myna: so does Myna's menu (MynaMenu)
+        if (MynaResize.INSTANCE.isShowing()) return false; // Myna: and the Resize frame, whose top handle sits where this would forward to the strip
         final Rect rect = mInputViewRect;
         getGlobalVisibleRect(rect);
         final int index = me.getActionIndex();

@@ -4,7 +4,6 @@ package helium314.keyboard.keyboard.clipboard
 
 import android.content.Context
 import android.view.View
-import android.widget.FrameLayout
 import androidx.recyclerview.widget.RecyclerView
 import helium314.keyboard.keyboard.internal.KeyboardParams
 import helium314.keyboard.latin.R
@@ -40,12 +39,16 @@ class ClipboardLayoutParams(ctx: Context) {
         listHeight = defaultKeyboardHeight - bottomRowKeyboardHeight - bottomPadding + offset.toInt()
     }
 
-    fun setListProperties(recycler: RecyclerView) {
-        (recycler.layoutParams as FrameLayout.LayoutParams).apply {
+    // Myna: sizes the whole pages area (the toggle and the pages under it), which sits in a LinearLayout now
+    fun setListProperties(view: View) {
+        view.layoutParams.apply {
             height = listHeight
-            recycler.layoutParams = this
+            view.layoutParams = this
         }
     }
+
+    /** Myna: the space a clip card keeps on each side, so the lists can line up with the toggle's 12dp margin. */
+    val itemSideMargin get() = keyHorizontalGap / 2
 
     fun setItemProperties(view: View) {
         (view.layoutParams as RecyclerView.LayoutParams).apply {

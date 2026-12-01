@@ -753,7 +753,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
             final Locale displayLocale = ConfigurationCompatKt.locale(getResources().getConfiguration());
             for (Locale locale : secondaryLocales) {
                 sb.append(" - ");
-                sb.append(locale.getDisplayLanguage(displayLocale));
+                // Myna: Hinglish (hi-Latn) is named as such, not as "Hindi"
+                sb.append("hi".equals(locale.getLanguage()) && "Latn".equals(locale.getScript()) ? "Hinglish" : locale.getDisplayLanguage(displayLocale));
             }
             final String full = sb.toString();
             if (fitsTextIntoWidth(width, full, paint)) {
@@ -816,7 +817,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         final String spaceText;
         if (!customText.isEmpty()) {
             spaceText = customText;
-        } else if (DebugFlags.DEBUG_ENABLED) {
+        } else if (false && DebugFlags.DEBUG_ENABLED) { // Myna: debug builds show the language too, like release builds
             final String l = KeyboardSwitcher.getInstance().getLocaleAndConfidenceInfo();
             spaceText = l != null ? l : layoutLanguageOnSpacebar(paint, keyboard.mId.getSubtype(), width);
         }

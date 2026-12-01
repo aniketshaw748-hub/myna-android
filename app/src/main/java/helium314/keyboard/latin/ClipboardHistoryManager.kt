@@ -53,10 +53,12 @@ class ClipboardHistoryManager(
         clipboardDao = ClipboardDao.getInstance(latinIME)
         if (latinIME.mSettings.current.mClipboardHistoryEnabled)
             fetchPrimaryClip()
+        MynaScreenshots.start(latinIME) // Myna: watch for new screenshots while the keyboard lives (only if allowed)
     }
 
     fun onDestroy() {
         clipboardManager.removePrimaryClipChangedListener(this)
+        MynaScreenshots.stop() // Myna: stop watching for screenshots
     }
 
     override fun onPrimaryClipChanged() {
@@ -169,6 +171,9 @@ class ClipboardHistoryManager(
 
     fun getHistoryEntryContent(id: Long) = clipboardDao?.get(id)
 
+    // Myna: the clipboard's Dictations page types a past dictation the way a new one is typed (spacing like a suggestion)
+    fun typeDictation(text: String) = latinIME.onDictatedText(text)
+
     fun setHistoryChangeListener(listener: ClipboardDao.Listener?) {
         clipboardDao?.listener = listener
     }
@@ -183,6 +188,14 @@ class ClipboardHistoryManager(
         // but a cache has to consider a few possible changes, so better don't implement without need
         clipboardSuggestionView = null
 
+        // Myna: a screenshot just taken comes first, before an older copied clip (and notices a changed switch or permission)
+        MynaScreenshots.refresh()
+        if (parent != null)
+            MynaScreenshots.suggestionView(this, editorInfo, parent)?.let {
+                clipboardSuggestionView = it
+                return it
+            }
+
         // get the content, or return null
         if (!latinIME.mSettings.current.mSuggestClipboardContent) return null
         if (dontShowCurrentSuggestion) return null
@@ -193,6 +206,8 @@ class ClipboardHistoryManager(
         val hasText = clipData.description?.hasMimeType("text/*") == true
         val hasImage = clipData.description?.hasMimeType("image/*") == true && clipItem.uri != null
         if (!hasText && !hasImage) return null
+        // Myna: the screenshot chip copied this picture because the box takes no pictures; don't offer it again here
+        if (hasImage && MynaScreenshots.isOwnCopy(clipItem.uri)) return null
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
         if (System.currentTimeMillis() - timeStamp > RECENT_TIME_MILLIS) return null
         val content = clipItem.coerceToText(latinIME)
@@ -254,7 +269,7 @@ class ClipboardHistoryManager(
         return clipboardSuggestionView
     }
 
-    private fun removeClipboardSuggestion() {
+    internal fun removeClipboardSuggestion() { // Myna: internal, the screenshot chip closes the same way
         dontShowCurrentSuggestion = true
         val csv = clipboardSuggestionView ?: return
         if (csv.parent != null && !csv.isGone) {

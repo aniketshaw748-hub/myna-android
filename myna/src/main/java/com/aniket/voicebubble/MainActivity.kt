@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     private enum class Tab { HOME, HISTORY, WORDS }
     private var tab = Tab.HOME
     private var settingsOpen = false
+    private enum class Sub { WORKING_WORDS, BRING_WORDS }
+    private var sub: Sub? = null                // a page opened from Settings, or none
+    private var importNote = ""                 // what the last import brought, shown on "Bring your words"
     private var forgetting = false              // "Delete everything I shared" is on its way to the server (it is slow)
     private var shown = ""                      // what the screen was last built from; rebuilt only when this changes
     private var tryBox: EditText? = null        // kept across rebuilds so typed text survives
@@ -49,6 +52,11 @@ class MainActivity : Activity() {
     private val onUpdate: (Updater.State) -> Unit = { runOnUiThread { render() } }
 
     private enum class Step { MODEL, MIC, KEYBOARD }
+
+    private companion object {
+        const val ASK_PHOTOS = 2                // permission request: photos, for pasting screenshots
+        const val PICK_WORDS = 7                // file picker: a word list to import
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +79,8 @@ class MainActivity : Activity() {
         if (Updater.modelFile(this) == null && Updater.isUnmetered(this)) Updater.run(this, force = false)
         else Updater.maybeCheck(this)
         Donor.flush(this)                        // anything queued while off Wi-Fi
+        Updater.schedule(this)                   // the hourly background check, any network
+        Vocabulary.syncAsync(this)               // names and terms from Words and History, taught to the keyboard
         shown = ""                               // history and words may have changed while we were away
         render()
     }
@@ -85,11 +95,30 @@ class MainActivity : Activity() {
         if (hasFocus) { render(); content.postDelayed({ render() }, 400) }   // the setting lands a moment after the dialog closes
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = render()
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == ASK_PHOTOS && !ScreenshotAccess.granted(this)) {
+            // Refused, or only "selected photos": Android will not ask again by itself, so open the app's permissions.
+            if (!shouldShowRequestPermissionRationale(ScreenshotAccess.permission)) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                Toast.makeText(this, "Permissions > Photos and videos > Allow all", Toast.LENGTH_LONG).show()
+            }
+        }
+        shown = ""; render()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != PICK_WORDS || resultCode != RESULT_OK || uri == null) return
+        importNote = "Reading the file"; shown = ""; render()
+        Thread({ val r = VocabularyImport.read(applicationContext, uri); runOnUiThread { showImport(r) } }, "myna-import").start()
+    }
 
     /** Back inside the app: Settings closes, History and Words go to Home. True if there was somewhere to go back to. */
     private fun goBack(): Boolean {
         when {
+            sub != null -> sub = null
             settingsOpen -> settingsOpen = false
             tab != Tab.HOME && ready() -> tab = Tab.HOME
             else -> return false
@@ -131,8 +160,9 @@ class MainActivity : Activity() {
 
         val key = when {
             !ready -> "setup|$hasModel|$mic|$keyboard|$update|${st.phase}|${st.message}|${st.liveModelVersion}"
-            settingsOpen -> "settings|$update|$bubble|${st.phase == Updater.Phase.IDLE}"
-            else -> "$tab|$update|$keyboard"
+            sub != null -> "sub|$sub|$importNote"
+            settingsOpen -> "settings|$update|$bubble|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}"
+            else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
         }
         if (key != shown) {
             shown = key
@@ -140,15 +170,17 @@ class MainActivity : Activity() {
             content.removeAllViews()
             when {
                 !ready -> content.addView(scroll(buildSetup(st, hasModel, mic)))
+                sub == Sub.WORKING_WORDS -> content.addView(scroll(buildWorkingWords()))
+                sub == Sub.BRING_WORDS -> content.addView(scroll(buildBringWords()))
                 settingsOpen -> content.addView(scroll(buildSettings()))
                 tab == Tab.HOME -> content.addView(scroll(buildHome()))
                 tab == Tab.HISTORY -> content.addView(HistoryPage(ui).also { historyPage = it }.view())
                 tab == Tab.WORDS -> content.addView(scroll(WordsPage(ui).view()))
             }
-            buildTabs(visible = ready && !settingsOpen)
+            buildTabs(visible = ready && !settingsOpen && sub == null)
         }
-        if (ready && settingsOpen) showFooter(st)
-        claimBack(settingsOpen || (tab != Tab.HOME && ready))
+        if (ready && settingsOpen && sub == null) showFooter(st)
+        claimBack(sub != null || settingsOpen || (tab != Tab.HOME && ready))
     }
 
     private fun scroll(v: View) = ScrollView(this).apply {
@@ -224,6 +256,9 @@ class MainActivity : Activity() {
         }, ui.lp(top = 18))
         ui.header(column, "Myna is ready", birdTop = 6)
         addUpdateCard(column)
+        if (!canSelfUpdate() && Build.VERSION.SDK_INT >= 31) column.addView(ui.group(ui.setting(
+            "Let Myna update itself", "One switch, once. After that new versions install on their own",
+            chevron(), ::allowSelfUpdate)), ui.lp(bottom = 10))
         if (!keyboardChosen()) column.addView(ui.group(ui.setting(
             if (keyboardOn()) "Switch to Myna keyboard" else "Turn on Myna keyboard",
             "The bird sits on the keyboard, and payment apps keep working",
@@ -277,6 +312,22 @@ class MainActivity : Activity() {
                 chevron(), ::openAccessibility),
         ))
 
+        val photos = ScreenshotAccess.granted(this)
+        column.addView(ui.group(
+            ui.setting("Paste screenshots", when {
+                !prefs.pasteScreenshots -> "Off"
+                photos -> "On. A screenshot you take waits above the keys"
+                else -> "Needs photo access. Turn on, then choose Allow all"
+            }, ui.switch(prefs.pasteScreenshots && photos) { on ->
+                prefs.pasteScreenshots = on
+                if (on && !ScreenshotAccess.granted(this)) requestPermissions(arrayOf(ScreenshotAccess.permission), ASK_PHOTOS)
+                else { shown = ""; render() }
+            }),
+            ui.setting("Hinglish too", "Suggest and correct Hinglish alongside English",
+                ui.switch(Keyboard.link?.hinglish == true) { Keyboard.link?.hinglish = it }),
+            ui.setting("Bring your words", "From Gboard, SwiftKey and other keyboards", chevron()) { sub = Sub.BRING_WORDS; render() },
+        ))
+
         if (bubble) {                            // these only matter to the floating bird
             val shortcut = PaymentApps.shortcutReady(this)
             column.addView(ui.group(
@@ -295,6 +346,9 @@ class MainActivity : Activity() {
         column.addView(ui.group(
             ui.setting("Buzz on start and stop", right = ui.switch(prefs.buzz) { prefs.buzz = it }),
             ui.setting("Remove um and uh", right = ui.switch(prefs.removeFillers) { prefs.removeFillers = it }),
+            ui.setting("Words while it works", WorkingWords.list(this).take(3).joinToString(", ") + "…", chevron()) {
+                sub = Sub.WORKING_WORDS; render()
+            },
         ))
 
         val keep = listOf(7, 30, 0)
@@ -308,11 +362,88 @@ class MainActivity : Activity() {
                 .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(24), ui.px(24)) }) { confirmClear() },
         ))
 
+        val selfUpdate = canSelfUpdate()
+        column.addView(ui.group(
+            ui.setting("Updates install by themselves", when {
+                Build.VERSION.SDK_INT < 31 -> "This Android version asks before each update"
+                selfUpdate -> "On. New versions arrive in the background, on any network"
+                else -> "Tap, then switch on Allow from this source. Once"
+            }, if (selfUpdate || Build.VERSION.SDK_INT < 31) null else chevron(),
+                if (selfUpdate || Build.VERSION.SDK_INT < 31) null else ::allowSelfUpdate),
+            ui.setting("New speech models on mobile data",
+                if (prefs.modelOnMobileData) "On. A new model (about 730 MB) downloads on mobile data too"
+                else "Off. A new model (about 730 MB) waits for Wi-Fi",
+                ui.switch(prefs.modelOnMobileData) { prefs.modelOnMobileData = it; shown = ""; render() }),
+        ))
+
         footer = ui.smallText("").also { column.addView(it, ui.lp(top = 6)) }
         if (Updater.state.phase == Updater.Phase.IDLE || Updater.state.phase == Updater.Phase.ERROR)
             column.addView(ui.outlineButton("Check for updates") { Updater.run(this, force = true) },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.px(10) })
         return column
+    }
+
+    /** The words Myna shows while it turns your voice into text: add your own, remove any, or go back to Myna's. */
+    private fun buildWorkingWords(): View {
+        val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
+        column.addView(ui.pageTitle("While it works", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { sub = null; render() }))
+        column.addView(ui.text("Myna shows one of these while it turns your voice into text. Make the list yours.", 500, 15f,
+            android.graphics.Color.argb(205, 41, 35, 31)), ui.lp(bottom = 14))
+        val reset = ui.outlineButton("Use Myna's own words") { WorkingWords.reset(this); shown = ""; render() }
+        ChipEditor(ui, "Add a word, like Unmumbling", { WorkingWords.list(this) },
+            { WorkingWords.add(this, it) }, { WorkingWords.remove(this, it) }) {
+            reset.visibility = if (WorkingWords.isCustom(this)) View.VISIBLE else View.GONE
+        }.addTo(column)
+        reset.visibility = if (WorkingWords.isCustom(this)) View.VISIBLE else View.GONE
+        column.addView(reset, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = ui.px(18) })
+        return column
+    }
+
+    /** Words from the keyboard you used before: from its export file, or from the phone's own dictionary. */
+    private fun buildBringWords(): View {
+        val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
+        column.addView(ui.pageTitle("Bring your words", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { sub = null; render() }))
+        column.addView(ui.text("Myna takes the words you taught your old keyboard, so it suggests them and stops changing them.", 500, 15f,
+            android.graphics.Color.argb(205, 41, 35, 31)), ui.lp(bottom = 14))
+        column.addView(ui.group(
+            ui.setting("From a file", "A Gboard or SwiftKey export, or any list of words", chevron()) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_WORDS)
+            },
+            ui.setting("From this phone's dictionary", "Words other keyboards saved on this phone", chevron()) {
+                importNote = "Reading the phone's dictionary"; shown = ""; render()
+                Thread({ val r = VocabularyImport.fromPhoneDictionary(applicationContext); runOnUiThread { showImport(r) } }, "myna-import").start()
+            },
+        ))
+        if (importNote.isNotEmpty()) column.addView(ui.column().apply {
+            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.INK, 18f)
+            addView(ui.text(importNote, 650, 15.5f, Brand.OAT).apply { setLineSpacing(0f, 1.2f) })
+        }, ui.lp(bottom = 12))
+
+        column.addView(ui.text("How to get your words out", 700, 17f), ui.lp(top = 8, bottom = 10))
+        for ((keyboard, how) in VocabularyImport.HELP) column.addView(ui.column().apply {
+            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.OAT, 18f)
+            addView(ui.text(keyboard, 700, 15.5f))
+            addView(ui.text(how, 500, 14.5f, android.graphics.Color.argb(205, 41, 35, 31)).apply { setLineSpacing(0f, 1.2f) }, ui.lp(top = 4))
+        }, ui.lp(bottom = 10))
+        return column
+    }
+
+    private fun showImport(r: VocabularyImport.Result) {
+        val found = r.words.size + r.shortcuts.size
+        importNote = r.error ?: when {
+            found == 0 -> "No words found in that."
+            r.added == 0 -> "Myna already knew all $found of them."
+            else -> "${r.added} new ${if (r.added == 1) "word" else "words"} added from ${r.source}. $found found in all."
+        }
+        shown = ""; render()
+    }
+
+    /** Android lets an app install its own updates with no prompt once the user allows it as a source of apps. */
+    private fun canSelfUpdate() = packageManager.canRequestPackageInstalls()
+
+    private fun allowSelfUpdate() {
+        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+        Toast.makeText(this, "Switch on Allow from this source", Toast.LENGTH_LONG).show()
     }
 
     private fun confirmForget() {

@@ -47,6 +47,10 @@ class App : Application() {
             scope.launch { transferOldPinnedClips(ctx) }, // todo: remove in a few months, maybe end 2026
         )
         runBlocking { jobs.joinAll() } // word should be finished before anything else is started
+        // Myna: hand Myna's own code (module :myna) its way into the keyboard: Hinglish, teaching words, word checks.
+        // After the joins above, because it reads the subtypes SubtypeSettings.init loads.
+        com.aniket.voicebubble.Keyboard.link = MynaKeyboardLink(this)
+        com.aniket.voicebubble.Updater.schedule(this) // Myna: the hourly background update check, also for people who never open the app
 
         scope.launch { // do some uncritical work in background for faster startup
             SupportedEmojis.load(this@App)

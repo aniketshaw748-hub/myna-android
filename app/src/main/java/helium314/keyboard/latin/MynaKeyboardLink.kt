@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package helium314.keyboard.latin
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.SystemClock
+import android.provider.UserDictionary
+import android.view.inputmethod.InputMethodManager
+import com.aniket.voicebubble.KeyboardLink
+import helium314.keyboard.latin.common.Constants.Separators
+import helium314.keyboard.latin.common.Constants.Subtype.ExtraValue
+import helium314.keyboard.latin.define.DecoderSpecificConstants
+import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.dictionary.DictionaryFactory
+import helium314.keyboard.latin.dictionary.ExpandableDictionaryUtils
+import helium314.keyboard.latin.dictionary.UserBinaryDictionary
+import helium314.keyboard.latin.settings.Defaults
+import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.SettingsSubtype
+import helium314.keyboard.latin.settings.SettingsSubtype.Companion.toSettingsSubtype
+import helium314.keyboard.latin.utils.Log
+import helium314.keyboard.latin.utils.SubtypeSettings
+import helium314.keyboard.latin.utils.SubtypeUtilsAdditional
+import helium314.keyboard.latin.utils.getSecondaryLocales
+import helium314.keyboard.latin.utils.locale
+import helium314.keyboard.latin.utils.prefs
+import java.util.Locale
+
+/**
+ * The keyboard's side of Myna's [KeyboardLink]: Hinglish as a second language on English, teaching words, and asking
+ * whether a word is an ordinary dictionary word. Registered once in [App].
+ *
+ * Words are written to Android's own personal dictionary (UserDictionary), the store HeliBoard's
+ * [UserBinaryDictionary] already reads and its "Personal dictionary" screen edits. So taught words show up there
+ * (the user can see and delete them), survive a reinstall of the keyboard's own data, are used for every language
+ * (locale is left empty), and need no new storage. The cost: Android only lets the enabled keyboard read and write that
+ * dictionary, so nothing is saved until Myna is enabled as a keyboard (checked in [canUsePersonalDictionary]).
+ */
+class MynaKeyboardLink(context: Context) : KeyboardLink {
+    private val context: Context = context.applicationContext
+
+    // ---- Hinglish -----------------------------------------------------------------------------------------------
+
+    /**
+     * True when at least one enabled English layout also suggests and corrects Hinglish. Setting it adds or removes
+     * Hinglish (hi-Latn) as a secondary language on every enabled English layout, leaving any other secondary
+     * languages the user picked by hand alone. Stored in the keyboard's own subtype preferences, so it survives
+     * restarts and shows in Keyboard settings > Languages. Call the setter from the main thread.
+     */
+    override var hinglish: Boolean
+        get() = runCatching { englishSubtypes().any { s -> getSecondaryLocales(s.extraValue).any(::isHinglish) } }
+            .getOrElse { Log.w(TAG, "could not read Hinglish state", it); false }
+        set(value) {
+            runCatching { applyHinglish(value) }.onFailure { Log.w(TAG, "could not set Hinglish to $value", it) }
+        }
+
+    private fun applyHinglish(on: Boolean) {
+        val prefs = context.prefs()
+        if (prefs.getString(Settings.PREF_ENABLED_SUBTYPES, Defaults.PREF_ENABLED_SUBTYPES).isNullOrEmpty()) {
+            // The keyboard is still on the phone's default languages and has never written them down. Write them
+            // down first, or the changed layout below would not be an enabled one.
+            SubtypeSettings.getEnabledSubtypes(true)
+                .filter { it.toSettingsSubtype() != SettingsSubtype.fallbackSubtype }
+                .forEach { SubtypeSettings.addEnabledSubtype(prefs, it) }
+        }
+        for (subtype in englishSubtypes()) { // a copy: changeAdditionalSubtype reloads the enabled list
+            val from = subtype.toSettingsSubtype()
+            val current = getSecondaryLocales(from.extraValues)
+            val others = current.filterNot(::isHinglish)
+            val wanted = if (on) others + HINGLISH else others
+            if (wanted == current) continue
+            val to = if (wanted.isEmpty()) from.without(ExtraValue.SECONDARY_LOCALES)
+                else from.with(ExtraValue.SECONDARY_LOCALES, wanted.joinToString(Separators.KV) { it.toLanguageTag() })
+            SubtypeUtilsAdditional.changeAdditionalSubtype(from, to, context)
+        }
+    }
+
+    private fun englishSubtypes() = SubtypeSettings.getEnabledSubtypes(true).filter { it.locale().language == "en" }
+
+    private fun isHinglish(l: Locale) = l.language == "hi" && (l.script == "Latn" || l.country == "ZZ")
+
+    // ---- teaching words -----------------------------------------------------------------------------------------
+
+    /** Adds [words] to the phone's personal dictionary (all languages). Returns how many were not there before. */
+    override fun addWords(words: Collection<String>): Int {
+        val clean = words.asSequence().map { it.trim().replace(SPACES, " ") }.filter(::isStorable).distinct().toList()
+        if (clean.isEmpty() || !canUsePersonalDictionary()) return 0
+        val knownWords = knownEntries()?.mapTo(hashSetOf()) { it.first } ?: return 0
+        return insert(clean.filter { it !in knownWords }.map { it to null })
+    }
+
+    /**
+     * Adds typing shortcuts (typed shortcut -> word, e.g. "omw" -> "on my way") to the phone's personal dictionary,
+     * the way Gboard's own shortcuts work. Returns how many were new.
+     */
+    override fun addShortcuts(shortcuts: Map<String, String>): Int {
+        val clean = shortcuts.entries.asSequence()
+            .map { it.value.trim().replace(SPACES, " ") to it.key.trim() }
+            .filter { (word, shortcut) -> isStorable(word) && shortcut.isNotEmpty() && isStorable(shortcut) && shortcut != word }
+            .distinct().toList()
+        if (clean.isEmpty() || !canUsePersonalDictionary()) return 0
+        val known = knownEntries() ?: return 0
+        return insert(clean.filter { it !in known })
+    }
+
+    /** Inserts (word, shortcut) rows; returns how many were written. */
+    private fun insert(rows: List<Pair<String, String?>>): Int {
+        if (rows.isEmpty()) return 0
+        var written = 0
+        for (chunk in rows.chunked(500)) {
+            val values = chunk.map { (word, shortcut) ->
+                ContentValues(5).apply {
+                    put(UserDictionary.Words.WORD, word)
+                    put(UserDictionary.Words.FREQUENCY, FREQUENCY)
+                    putNull(UserDictionary.Words.LOCALE) // all languages, English and Hinglish alike
+                    put(UserDictionary.Words.APP_ID, 0)
+                    if (shortcut == null) putNull(UserDictionary.Words.SHORTCUT) else put(UserDictionary.Words.SHORTCUT, shortcut)
+                }
+            }.toTypedArray()
+            // Some phones have no personal dictionary at all ("Unknown URL content://user_dictionary/words").
+            written += runCatching { context.contentResolver.bulkInsert(UserDictionary.Words.CONTENT_URI, values) }
+                .onFailure { Log.w(TAG, "could not add words to the personal dictionary", it) }
+                .getOrDefault(0)
+        }
+        // The keyboard reloads its copy of the personal dictionary next time it needs it (same as StuffReceiver's
+        // observer does, which only listens while the keyboard is running).
+        if (written > 0) ExpandableDictionaryUtils.setNeedsUpdate(UserBinaryDictionary.NAME)
+        return written
+    }
+
+    /**
+     * (word, shortcut) of every personal-dictionary row that applies to a language in use (or to all languages),
+     * null if the dictionary can't be read.
+     */
+    private fun knownEntries(): Set<Pair<String, String?>>? {
+        val languages = usedLocales().mapTo(hashSetOf()) { it.language }
+        return runCatching {
+            context.contentResolver.query(
+                UserDictionary.Words.CONTENT_URI,
+                arrayOf(UserDictionary.Words.WORD, UserDictionary.Words.SHORTCUT, UserDictionary.Words.LOCALE),
+                null, null, null
+            )?.use { c ->
+                val out = HashSet<Pair<String, String?>>(c.count * 2)
+                while (c.moveToNext()) {
+                    val word = c.getString(0) ?: continue
+                    val shortcut = c.getString(1)?.takeIf { it.isNotEmpty() }
+                    val locale = c.getString(2)
+                    if (locale.isNullOrEmpty() || locale.substringBefore('_').lowercase(Locale.ROOT) in languages)
+                        out.add(word to shortcut)
+                }
+                out
+            } ?: hashSetOf()
+        }.onFailure { Log.w(TAG, "could not read the personal dictionary", it) }.getOrNull()
+    }
+
+    /** Android lets only an enabled keyboard (or spell checker) use the personal dictionary; it fails silently otherwise. */
+    private fun canUsePersonalDictionary(): Boolean = runCatching {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.enabledInputMethodList.any { it.packageName == context.packageName }
+    }.getOrDefault(false)
+
+    private fun isStorable(s: String) =
+        s.isNotEmpty() && s.length <= DecoderSpecificConstants.DICTIONARY_MAX_WORD_LENGTH && s.none { it.isISOControl() }
+
+    // ---- is it an ordinary word? ----------------------------------------------------------------------------------
+
+    private val lock = Any()
+    private var mainDicts: Map<Locale, List<Dictionary>> = emptyMap()
+    private var mainDictsLoadedAt = 0L
+
+    /**
+     * True if the main dictionary of the current language(s) (the selected layout's language plus its secondary
+     * languages, e.g. Hinglish) contains [word], ignoring case. Personal words, contacts and history don't count.
+     * The first call may read dictionary files from disk: call it off the main thread.
+     */
+    override fun isWord(word: String): Boolean {
+        val w = word.trim()
+        if (w.isEmpty() || w.length > DecoderSpecificConstants.DICTIONARY_MAX_WORD_LENGTH) return false
+        return runCatching {
+            synchronized(lock) {
+                val dicts = currentMainDicts()
+                dicts.any { (locale, list) ->
+                    val lower = w.lowercase(locale)
+                    val forms = linkedSetOf(w, lower, lower.replaceFirstChar { it.titlecase(locale) }, w.uppercase(locale))
+                    list.any { dict -> forms.any { dict.isInDictionary(it) } }
+                }
+            }
+        }.onFailure { Log.w(TAG, "isWord failed for a word of length ${w.length}", it) }.getOrDefault(false)
+    }
+
+    /** Main dictionaries for [usedLocales], reopened when the languages change or every few minutes (a new dictionary may have been added). */
+    private fun currentMainDicts(): Map<Locale, List<Dictionary>> {
+        val locales = usedLocales()
+        val fresh = SystemClock.elapsedRealtime() - mainDictsLoadedAt < DICTS_MAX_AGE_MS
+        if (fresh && mainDicts.keys == locales.toSet()) return mainDicts
+        mainDicts.values.flatten().forEach { runCatching { it.close() } }
+        mainDicts = locales.associateWith { DictionaryFactory.getMainDictsForLocale(context, it, false) }
+        mainDictsLoadedAt = SystemClock.elapsedRealtime()
+        return mainDicts
+    }
+
+    /** The selected layout's language plus its secondary languages. */
+    private fun usedLocales(): List<Locale> {
+        val selected = SubtypeSettings.getSelectedSubtype(context.prefs())
+        return (listOf(selected.locale()) + getSecondaryLocales(selected.extraValue)).distinct()
+    }
+
+    companion object {
+        private const val TAG = "MynaKeyboardLink"
+        private val HINGLISH: Locale = Locale.forLanguageTag("hi-Latn")
+        private val SPACES = Regex("\\s+")
+        /** Android's default for a word the user adds by hand (the keyboard scales it to its own range). */
+        private const val FREQUENCY = 250
+        private const val DICTS_MAX_AGE_MS = 5 * 60_000L
+    }
+}

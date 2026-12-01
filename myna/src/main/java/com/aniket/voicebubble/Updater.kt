@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.aniket.voicebubble
 
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -19,7 +22,7 @@ import java.security.MessageDigest
  */
 object Updater {
     private const val TAG = "VoiceBubble"
-    private const val CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
+    private const val CHECK_EVERY_MS = 60 * 60 * 1000L
     private const val BASE = "https://huggingface.co/${BuildConfig.HF_REPO}/resolve/main/"
 
     enum class Phase { IDLE, CHECKING, DOWNLOADING_MODEL, DOWNLOADING_APP, ERROR }
@@ -62,21 +65,35 @@ object Updater {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
-    /** Called often (app open, bubble events); only actually checks every few hours, on Wi-Fi. */
+    /** Called often (app open, the keyboard showing, bubble events); only actually checks once an hour. */
     fun maybeCheck(c: Context) {
         val last = prefs(c).getLong("last_check", 0)
         if (System.currentTimeMillis() - last < CHECK_EVERY_MS) return
-        if (!isUnmetered(c)) return
         run(c, force = false)
     }
 
     /**
-     * Check the manifest and download whatever is newer, on a background thread.
-     * [force] = the user tapped a button, so mobile data is allowed too.
+     * Makes Android wake Myna about once an hour, on any network and after a restart too, to look for
+     * an update ([UpdateJob]). Safe to call at every start: an existing schedule is left alone.
      */
-    fun run(c: Context, force: Boolean) {
-        if (busy) return
-        if (!force && !isUnmetered(c)) return
+    fun schedule(c: Context) {
+        val jobs = c.getSystemService(JobScheduler::class.java) ?: return
+        if (jobs.getPendingJob(UpdateJob.ID) != null) return
+        val job = JobInfo.Builder(UpdateJob.ID, ComponentName(c, UpdateJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPeriodic(CHECK_EVERY_MS)
+            .setPersisted(true)
+            .build()
+        runCatching { jobs.schedule(job) }.onFailure { Log.w(TAG, "could not schedule update checks: ${it.message}") }
+    }
+
+    /**
+     * Check the manifest and download whatever is newer, on a background thread; [done] runs when it is over.
+     * App updates (a few MB) come down on any network. A new speech model is hundreds of MB, so on mobile
+     * data it waits for Wi-Fi unless the user allowed it in Settings or tapped a button ([force]).
+     */
+    fun run(c: Context, force: Boolean, done: () -> Unit = {}) {
+        if (busy) { done(); return }
         busy = true
         val app = c.applicationContext
         Thread({
@@ -88,7 +105,8 @@ object Updater {
                 val liveApp = m.optInt("app_version_code", 0)
                 set(state.copy(liveModelVersion = liveModel, liveAppVersion = liveApp))
 
-                if (liveModel > modelVersion(app) || modelFile(app) == null) {
+                val bigDownloadOk = force || isUnmetered(app) || Prefs(app).modelOnMobileData
+                if ((liveModel > modelVersion(app) || modelFile(app) == null) && bigDownloadOk) {
                     val target = File(app.filesDir, "model-v$liveModel.gguf")
                     download(m.getString("model_file"), target, m.optString("model_sha256"), Phase.DOWNLOADING_MODEL,
                         "Downloading speech model v$liveModel")
@@ -110,6 +128,7 @@ object Updater {
                 set(state.copy(phase = Phase.ERROR, message = e.message ?: "Update failed"))
             } finally {
                 busy = false
+                done()
             }
         }, "vb-update").start()
     }

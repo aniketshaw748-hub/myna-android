@@ -131,6 +131,7 @@ class KeyboardSwitcher private constructor() {
     fun onCreateInputView(displayContext: Context, isHardwareAcceleratedDrawingEnabled: Boolean): View {
         Log.d(TAG, "create new input view")
         helium314.keyboard.latin.MynaVoice.hide() // Myna: the voice panel belongs to the old input view
+        helium314.keyboard.latin.MynaMenu.hide() // Myna: and so does the menu
         val prefs = displayContext.prefs()
         inputView?.keyboardView?.closing()
         clipboardHistory?.let { prefs.unregisterOnSharedPreferenceChangeListener(it) }
@@ -587,10 +588,11 @@ class KeyboardSwitcher private constructor() {
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
             inputView.emojiTabStrip.isGone = true
-            inputView.suggestionStripView.isGone = true
-            inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
-            inputView.clipboardStripScrollView.post { inputView.clipboardStripScrollView.fullScroll(HorizontalScrollView.FOCUS_RIGHT) }
-            inputView.clipboardStripScrollView.isGone = false
+            // Myna: the clipboard keeps the normal top row (menu button, bird) instead of the clipboard toolbar's
+            // unlabelled icons; arrows, copy and paste live in the menu's Text editing page, and "Clear all" in the panel.
+            inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
+            inputView.stripContainer.isVisible = latinIME.hasSuggestionStripView()
+            inputView.clipboardStripScrollView.isGone = true
             emojiPalettes?.isGone = true
             inputView.clipboardHistoryView.startClipboardHistory(
                 latinIME.clipboardHistoryManager, inputView.keyboardView.keyVisualAttribute,

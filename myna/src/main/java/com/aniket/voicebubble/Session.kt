@@ -69,7 +69,7 @@ class Session(
         val text = Words.clean(app, heard, Prefs(app))
         if (keep && heard.isNotBlank()) {
             val model = Updater.modelVersion(app)
-            Thread({ Donor.queue(app, History.add(app, text, heard, pcm, model)) }, "myna-history").start()
+            Thread({ Donor.queue(app, History.add(app, text, heard, pcm, model)); Vocabulary.sync(app) }, "myna-history").start()
         }
         onResult(text)
         afterwards()

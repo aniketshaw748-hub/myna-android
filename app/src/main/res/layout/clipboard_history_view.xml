@@ -4,7 +4,6 @@
 -->
 <helium314.keyboard.keyboard.clipboard.ClipboardHistoryView
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="bottom"
@@ -13,26 +12,90 @@
     android:background="@android:color/transparent"
     style="?attr/clipboardHistoryViewStyle">
 
-    <FrameLayout
+    <!-- Myna: a toggle (Text | Screenshots | Dictations) over three pages side by side; tap a tab or swipe sideways.
+         The whole area gets the height the clip list had (ClipboardLayoutParams.setListProperties).
+         The empty texts are set in ClipboardHistoryView. -->
+    <LinearLayout
+        android:id="@+id/clipboard_pages"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/clipboard_empty_view"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:visibility="invisible"
-            android:text="¯\\_(ツ)_/¯"
-            tools:ignore="HardcodedText" />
-
-        <helium314.keyboard.keyboard.clipboard.ClipboardHistoryRecyclerView
-            android:id="@+id/clipboard_list"
+        <helium314.keyboard.keyboard.clipboard.ClipboardTabs
+            android:id="@+id/clipboard_tabs"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"/>
+            android:layout_height="44dp"
+            android:layout_marginHorizontal="12dp" />
 
-    </FrameLayout>
+        <helium314.keyboard.keyboard.clipboard.ClipboardPager
+            android:id="@+id/clipboard_pager"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- Text -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <TextView
+                    android:id="@+id/clipboard_empty_view"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:visibility="invisible" />
+
+                <helium314.keyboard.keyboard.clipboard.ClipboardHistoryRecyclerView
+                    android:id="@+id/clipboard_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"/>
+
+            </FrameLayout>
+
+            <!-- Screenshots -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <TextView
+                    android:id="@+id/clipboard_images_empty_view"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:visibility="invisible" />
+
+                <helium314.keyboard.keyboard.clipboard.ClipboardHistoryRecyclerView
+                    android:id="@+id/clipboard_images_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"/>
+
+            </FrameLayout>
+
+            <!-- Dictations -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <TextView
+                    android:id="@+id/clipboard_dictations_empty_view"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:visibility="invisible" />
+
+                <helium314.keyboard.keyboard.clipboard.ClipboardHistoryRecyclerView
+                    android:id="@+id/clipboard_dictations_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="vertical"/>
+
+            </FrameLayout>
+
+        </helium314.keyboard.keyboard.clipboard.ClipboardPager>
+
+    </LinearLayout>
 
     <helium314.keyboard.keyboard.MainKeyboardView
         android:id="@+id/bottom_row_keyboard"

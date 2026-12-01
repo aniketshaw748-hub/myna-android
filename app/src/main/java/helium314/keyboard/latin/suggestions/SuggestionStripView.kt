@@ -34,6 +34,11 @@ import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
+import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.MynaMenu
+import helium314.keyboard.latin.MynaMenuKeyDrawable
+import helium314.keyboard.latin.MynaToolRow
+import com.aniket.voicebubble.Brand
 import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
@@ -122,6 +127,14 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val defaultToolbarBackground: Drawable = toolbarExpandKey.background
     private val enabledToolKeyBackground = GradientDrawable()
     private var direction = 1 // 1 if LTR, -1 if RTL
+    // Myna: in the default mode (SUGGESTION_STRIP) the key left of the suggestions is Myna's menu key (MynaMenu);
+    // declared before the init block below, which already uses them
+    private var leftKeyIsMenu = false
+    private var expandKeySize = 0
+    // Myna: Gboard's row of tool icons, laid over the suggestions while there are none (see updateMynaTools)
+    private val mynaTools = MynaToolRow(context) { if (::listener.isInitialized) listener as? LatinIME else null }
+        .also { it.visibility = GONE; addView(it, LayoutParams(0, 0)) }
+    private var mynaToolsShown = false
 
     private val toolbarKeyLayoutParams = LinearLayout.LayoutParams(
         resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width),
@@ -176,6 +189,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             toolbar.minimumWidth = toolbarContainer.width
         }
 
+        // Myna: the menu key shows whether the menu is open (an X), and the top row shows the tools while it is
+        MynaMenu.onShowingChanged = { if (leftKeyIsMenu) { updateMenuKey(); updateMynaTools() } }
         updateKeys()
     }
 
@@ -239,6 +254,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
+        updateMynaTools() // Myna
     }
 
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
@@ -250,6 +266,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         )
         isExternalSuggestionVisible = false
         updateKeys()
+        updateMynaTools() // Myna: suggestions replace the tools, no suggestions bring them back
     }
 
     fun setExternalSuggestionView(view: View?, addCloseButton: Boolean) {
@@ -276,6 +293,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
+        updateMynaTools() // Myna: a clipboard or screenshot chip shows instead of the tools
     }
 
     fun setMoreSuggestionsHeight(remainingHeight: Int) {
@@ -293,6 +311,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         setToolbarButtonsActivatedStateOnPrefChange(toolbar, key)
         if (key == Settings.PREF_ALWAYS_INCOGNITO_MODE)
             GlobalScope.launch { delay(10); withContext(Dispatchers.Main) { updateKeys() } }
+        // Myna: a new choice of top-row tools, or a switch turned on or off (once the settings are re-read)
+        postDelayed({ if (mynaToolsShown) mynaTools.update() }, 20)
     }
 
     override fun onVisibilityChanged(view: View, visibility: Int) {
@@ -305,6 +325,26 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         dismissMoreSuggestionsPanel()
+    }
+
+    // Myna: the tool row sits exactly where the suggestions are (between the menu key and the bird)
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        mynaTools.measure(MeasureSpec.makeMeasureSpec(suggestionsStrip.measuredWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(suggestionsStrip.measuredHeight, MeasureSpec.EXACTLY))
+    }
+
+    // Myna: see onMeasure
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val wrapper = suggestionsStrip.parent as View
+        val x = wrapper.left + suggestionsStrip.left
+        val y = wrapper.top + suggestionsStrip.top
+        val w = suggestionsStrip.width
+        val h = suggestionsStrip.height
+        if (mynaTools.measuredWidth != w || mynaTools.measuredHeight != h)
+            mynaTools.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        mynaTools.layout(x, y, x + w, y + h)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -330,13 +370,15 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
     override fun onClick(view: View) {
         val tag = view.tag
+        if (view !== toolbarExpandKey) MynaMenu.hide() // Myna: picking a suggestion or tapping the bird closes the menu
         if (tag is ToolbarKey) {
             onClickToolbarKey(view) { listener.onCodeInput(it, Constants.SUGGESTION_STRIP_COORDINATE, Constants.SUGGESTION_STRIP_COORDINATE, false) }
             return
         }
         AudioAndHapticFeedbackManager.getInstance().performHapticAndAudioFeedback(KeyCode.NOT_SPECIFIED, this, HapticEvent.KEY_PRESS)
         if (view === toolbarExpandKey) {
-            setToolbarVisibility(toolbarContainer.visibility != VISIBLE)
+            if (leftKeyIsMenu) (listener as? LatinIME)?.let { MynaMenu.toggle(it) } // Myna: the menu key opens Myna's menu
+            else setToolbarVisibility(toolbarContainer.visibility != VISIBLE)
         }
 
         // tag for word views is set in SuggestionStripLayoutHelper (setupWordViewsTextAndColor, layoutPunctuationSuggestions)
@@ -350,6 +392,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     override fun onLongClick(view: View): Boolean {
+        MynaMenu.hide() // Myna: the bird's long-press (recent dictations) or more suggestions replace the menu
         if (view.tag is ToolbarKey) {
             onLongClickToolbarKey(view)
             return true
@@ -511,7 +554,10 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val settingsValues = Settings.getValues()
 
         val toolbarIsExpandable = settingsValues.mToolbarMode == ToolbarMode.EXPANDABLE
-        if (settingsValues.mIncognitoModeEnabled) {
+        setLeftKeyIsMenu(settingsValues.mToolbarMode == ToolbarMode.SUGGESTION_STRIP) // Myna: see MynaMenu
+        if (leftKeyIsMenu) {
+            updateMenuKey()
+        } else if (settingsValues.mIncognitoModeEnabled) {
             toolbarExpandKey.setImageDrawable(incognitoIcon)
             toolbarExpandKey.isVisible = true
         } else {
@@ -519,9 +565,68 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             toolbarExpandKey.isVisible = toolbarIsExpandable
         }
 
-        toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable) null else this)
+        toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable && !leftKeyIsMenu) null else this) // Myna: + the menu key
         pinnedKeys.visibility = suggestionsStrip.visibility
         isExternalSuggestionVisible = false
+        updateMynaTools() // Myna
+    }
+
+    // Myna: the menu key (2x2 grid) in place of HeliBoard's toolbar arrow, a full 48dp wide like the bird.
+    // Choosing "Toolbar keys and suggestions" in Keyboard settings brings back HeliBoard's expandable toolbar.
+    private fun setLeftKeyIsMenu(menu: Boolean) {
+        if (menu == leftKeyIsMenu) return
+        leftKeyIsMenu = menu
+        val lp = toolbarExpandKey.layoutParams
+        if (menu) {
+            expandKeySize = lp.height
+            lp.width = 48.dpToPx(resources)
+            lp.height = LayoutParams.MATCH_PARENT
+            toolbarExpandKey.background = null      // the drawable draws its own disc
+        } else {
+            lp.width = expandKeySize
+            lp.height = expandKeySize
+            toolbarExpandKey.background = defaultToolbarBackground
+            toolbarExpandKey.contentDescription = resources.getString(R.string.more_keys_strip_description)
+            MynaMenu.hide()
+        }
+        toolbarExpandKey.layoutParams = lp
+    }
+
+    // Myna: open = an X (tap it to close, as in Gboard); incognito = a melon disc (HeliBoard showed an incognito icon on this key)
+    private fun updateMenuKey() {
+        val sv = Settings.getValues()
+        val open = MynaMenu.isShowing
+        val incognito = sv.mIncognitoModeEnabled && !open
+        val disc = if (incognito) Brand.MELON else Color.TRANSPARENT
+        val ink = if (incognito) Brand.INK else sv.mColors.get(ColorType.TOOL_BAR_KEY)
+        toolbarExpandKey.setImageDrawable(MynaMenuKeyDrawable(context, ink, disc, close = open))
+        toolbarExpandKey.contentDescription = when {
+            open -> "Close menu"
+            incognito -> "Menu, incognito is on"
+            else -> "Menu"
+        }
+        toolbarExpandKey.isVisible = true
+    }
+
+    // Myna: Gboard's top row. While there is nothing to suggest (no words, no clipboard or screenshot chip), and while
+    // the menu is open, the tools fill the space between the menu key and the bird; suggestions replace them as they
+    // come, with a 120 ms crossfade and nothing moving. Only in the default mode (menu key + suggestions + bird).
+    private fun updateMynaTools() {
+        val words: SuggestedWords? = suggestedWords        // null while the view is still being built
+        val show = leftKeyIsMenu && suggestionsStrip.isVisible && !toolbarContainer.isVisible &&
+            (MynaMenu.isShowing || (!isExternalSuggestionVisible && (words == null || words.isEmpty())))
+        if (show) mynaTools.update()
+        if (show == mynaToolsShown) return
+        mynaToolsShown = show
+        if (isAttachedToWindow && isShown) {
+            mynaTools.fade(suggestionsStrip, show)
+        } else {
+            mynaTools.animate().cancel()
+            suggestionsStrip.animate().cancel()
+            mynaTools.alpha = 1f
+            mynaTools.visibility = if (show) VISIBLE else GONE
+            suggestionsStrip.alpha = if (show) 0f else 1f
+        }
     }
 
     private fun addKeyToPinnedKeys(pinnedKey: ToolbarKey) {

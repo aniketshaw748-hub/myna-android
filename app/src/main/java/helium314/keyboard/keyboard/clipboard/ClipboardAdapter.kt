@@ -3,12 +3,17 @@
 package helium314.keyboard.keyboard.clipboard
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -20,20 +25,37 @@ import helium314.keyboard.latin.settings.Settings
 
 class ClipboardAdapter(
        val clipboardLayoutParams: ClipboardLayoutParams,
-       val keyEventListener: OnKeyEventListener
+       val keyEventListener: OnKeyEventListener,
+       // Myna: the panel has a page for text clips and one for pictures (screenshots, copied images); each has its own adapter
+       private val images: Boolean = false
 ) : RecyclerView.Adapter<ClipboardAdapter.ViewHolder>() {
 
     var clipboardHistoryManager: ClipboardHistoryManager? = null
 
     var pinnedIconResId = 0
-    var itemBackgroundId = 0
+    var itemCardColor = 0 // Myna: cards are rounded tiles in the key colour (was the key background drawable)
     var itemTypeFace: Typeface? = null
     var itemTextColor = 0
     var itemTextSize = 0f
 
+    // Myna: this page's clips, in the history's order (pinned first or last, as set); refreshed whenever the history changes
+    private var items: List<ClipboardHistoryEntry> = emptyList()
+    val entries: List<ClipboardHistoryEntry> get() = items
+
+    @SuppressLint("NotifyDataSetChanged") // the history's positions count both pages, so this page is simply re-read
+    fun refresh() {
+        val manager = clipboardHistoryManager
+        items = if (manager == null) emptyList()
+            else (0 until manager.getHistorySize()).mapNotNull { manager.getHistoryEntry(it) }
+                .filter { (it.filename != null) == images }
+        notifyDataSetChanged()
+    }
+
+    fun positionOf(id: Long) = items.indexOfFirst { it.id == id }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.clipboard_entry_key, parent, false)
+        val view = if (images) thumbCell(parent.context)
+            else LayoutInflater.from(parent.context).inflate(R.layout.clipboard_entry_key, parent, false)
         return ViewHolder(view)
     }
 
@@ -41,9 +63,44 @@ class ClipboardAdapter(
         holder.setContent(getItem(position))
     }
 
-    private fun getItem(position: Int) = clipboardHistoryManager?.getHistoryEntry(position)
+    private fun getItem(position: Int) = items.getOrNull(position)
 
-    override fun getItemCount() = clipboardHistoryManager?.getHistorySize() ?: 0
+    override fun getItemCount() = items.size
+
+    /** Myna: a square picture cell for the Screenshots grid, with the pin in a small disc at its corner. */
+    private fun thumbCell(context: Context): View {
+        val dp = context.resources.displayMetrics.density
+        return SquareFrame(context).apply {
+            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(ImageView(context).apply {
+                id = R.id.clipboard_entry_image_content
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(TextView(context).apply {   // only for a file that is not a picture: its type and label
+                id = R.id.clipboard_entry_text_content
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                val pad = (6 * dp).toInt()
+                setPadding(pad, pad, pad, pad)
+                visibility = View.GONE
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(ImageView(context).apply {
+                id = R.id.clipboard_entry_pinned_icon
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(itemCardColor) }
+                val pad = (3 * dp).toInt()
+                setPadding(pad, pad, pad, pad)
+            }, FrameLayout.LayoutParams((22 * dp).toInt(), (22 * dp).toInt(), Gravity.TOP or Gravity.END).apply {
+                val margin = (5 * dp).toInt()
+                setMargins(margin, margin, margin, margin)
+            })
+            clipToOutline = true // the rounded card corners cut the picture too
+        }
+    }
+
+    private class SquareFrame(context: Context) : FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(widthMeasureSpec, widthMeasureSpec)
+    }
 
     inner class ViewHolder(
             view: View
@@ -58,10 +115,9 @@ class ClipboardAdapter(
                 setOnClickListener(this@ViewHolder)
                 setOnTouchListener(this@ViewHolder)
                 setOnLongClickListener(this@ViewHolder)
-                setBackgroundResource(itemBackgroundId)
+                background = ClipboardLook.card(context, itemCardColor) // Myna: rounded 14dp, like the menu's tiles
                 isHapticFeedbackEnabled = false
             }
-            Settings.getValues().mColors.setBackground(view, ColorType.KEY_BACKGROUND)
             pinnedIconView = view.findViewById<ImageView>(R.id.clipboard_entry_pinned_icon).apply {
                 visibility = View.GONE
                 setImageResource(pinnedIconResId)
@@ -80,26 +136,37 @@ class ClipboardAdapter(
         fun setContent(historyEntry: ClipboardHistoryEntry?) {
             if (historyEntry == null) return
             itemView.tag = historyEntry.id
+            pinnedIconView.visibility = if (historyEntry.isPinned) View.VISIBLE else View.GONE
+            if (images) { // Myna: a thumbnail, decoded off the main thread
+                itemView.contentDescription = historyEntry.text?.takeIf { it.isNotBlank() } ?: "Picture"
+                ClipboardLook.loadThumb(historyEntry, contentImageView, contentTextView)
+                return
+            }
             if (historyEntry.filename != null) {
                 historyEntry.setImageAndDescription(contentImageView, contentTextView)
             } else {
                 contentTextView.text = historyEntry.text?.take(1000) // truncate displayed text for performance reasons
             }
-            pinnedIconView.visibility = if (historyEntry.isPinned) View.VISIBLE else View.GONE
             contentImageView.visibility = if (historyEntry.filename != null) View.VISIBLE else View.GONE
             contentTextView.visibility = if (contentTextView.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(view: View, event: MotionEvent): Boolean {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                keyEventListener.onKeyDown(view.tag as Long)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    keyEventListener.onKeyDown(view.tag as Long)
+                    ClipboardLook.press(view, true) // Myna: the card sinks under the finger
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> ClipboardLook.press(view, false)
             }
             return false
         }
 
         override fun onClick(view: View) {
             keyEventListener.onKeyUp(view.tag as Long)
+            // Myna: pasted, and the panel stays: a melon blink says it worked (over a picture, which hides the card)
+            if (images) ClipboardLook.flashOver(view) else ClipboardLook.flash(view, itemCardColor)
         }
 
         override fun onLongClick(view: View): Boolean {

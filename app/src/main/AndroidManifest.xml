@@ -13,6 +13,12 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Myna: see a screenshot the moment it is taken and offer it as a paste chip (MynaScreenshots, ScreenshotAccess).
+         Asked for in Myna's Settings. VISUAL_USER_SELECTED is declared so that "selected photos" on Android 14+ leaves
+         READ_MEDIA_IMAGES denied (new screenshots are never in that selection) instead of a temporary full grant. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Myna: allowBackup is off (voice history must not leave the phone), and the app is not direct-boot aware:
          Myna's model, history and settings from before the keyboard live in normal (credential-protected) storage,

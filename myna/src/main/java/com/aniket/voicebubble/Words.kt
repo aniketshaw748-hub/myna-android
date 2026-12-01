@@ -46,6 +46,9 @@ object Words {
         return counts.entries.sortedByDescending { it.value }.map { Triple(it.key.first, it.key.second, it.value) }
     }
 
+    /** A fix you made by hand after a dictation (Myna typed [from], you changed it to [to]); see MynaLearn in the keyboard. */
+    fun noteFix(c: Context, from: String, to: String) = logFixes(c, listOf(from to to))
+
     private fun logFixes(c: Context, fixes: List<Pair<String, String>>) {
         if (fixes.isEmpty()) return
         val prefs = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)

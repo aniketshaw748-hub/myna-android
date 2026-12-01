@@ -8,46 +8,39 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
 /**
  * What the keyboard shows in place of its keys when you tap the bird: the bird with its waves while
- * you talk, then the words go to [type]. Long-pressing the bird key opens it as [Mode.RECENT]: your
- * last dictations, tap one to type it again.
+ * you talk ([VoiceStage]), then the words go to [type].
  *
  * The keyboard adds this view over its key area and removes it when [close] fires. It knows
  * nothing about the keyboard beyond the two colours it is given.
  */
 class VoicePanel(
     context: Context,
-    private val mode: Mode,
     private val fill: Int,                         // the keyboard's background colour
     private val ink: Int,                          // the keyboard's text colour
     private val keep: Boolean,                     // false in incognito: the dictation is typed but not saved or shared
     private val type: (String) -> Unit,            // types the text at the cursor
     private val close: () -> Unit,                 // the panel is done: show the keys again
 ) : FrameLayout(context) {
-    enum class Mode { TALK, RECENT }
-
     private val dp = resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
     private val main = Handler(Looper.getMainLooper())
     private val muted = Color.argb(160, Color.red(ink), Color.green(ink), Color.blue(ink))
     private val soft = mix(fill, ink, 0.09f)                                   // quiet buttons
-    private val card = mix(fill, Color.WHITE, if (Color.luminance(fill) > 0.5f) 0.8f else 0.1f)   // rows, like the keys
 
     private var session: Session? = null
     private var failed = false                     // an error is on show; the panel stays until Close
     private var gone = false                       // taken off the keyboard: nothing may be typed any more
     private var startedAt = 0L
-    private val bird = BubbleView(context)
+    private val stage = VoiceStage(context)
     private val title = label("", 700, 18f, ink)
     private val hint = label("", 500, 14f, muted)
     private val timer = label("", 600, 14f, muted)
@@ -60,40 +53,50 @@ class VoicePanel(
         }
     }
 
+    // While the words are worked out the title cycles through Myna's "working words" (Unmumbling…).
+    private var working = emptyList<String>()
+    private var workingAt = 0
+    private val nextWord = object : Runnable {
+        override fun run() {
+            workingAt = (workingAt + 1) % working.size
+            title.animate().alpha(0f).setDuration(110).withEndAction {
+                title.text = working[workingAt]
+                title.animate().alpha(1f).setDuration(160).start()
+            }.start()
+            main.postDelayed(this, WORD_MS)
+        }
+    }
+
     init {
         setBackgroundColor(fill)
         isClickable = true                         // swallow touches so they never reach the keys underneath
-        if (mode == Mode.TALK) buildTalk() else buildRecent()
+        buildTalk()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (mode == Mode.TALK && !gone) startTalking()
+        if (!gone) startTalking()
     }
 
     override fun onDetachedFromWindow() {
         gone = true
-        main.removeCallbacks(tick)
-        // The keyboard went away. Mid-sentence: drop it. Already being typed in: let it finish, so it is in History.
+        main.removeCallbacks(tick); main.removeCallbacks(nextWord)
+        // The keyboard went away. Mid-sentence: drop it. Already being worked out: let it finish, so it is in History.
         val s = session; session = null
-        if (bird.mode != BubbleView.Mode.FINISHING) s?.cancel()
+        if (stage.state != VoiceStage.State.WORKING) s?.cancel()
         super.onDetachedFromWindow()
     }
 
     // ---- talking -------------------------------------------------------------------------
 
     private fun buildTalk() {
-        // The bird is drawn at the floating bubble's size and scaled up; its waves need the room around it.
-        val stage = FrameLayout(context).apply {
-            addView(bird.apply { scaleX = 1.5f; scaleY = 1.5f }, LayoutParams(px(112), px(112), Gravity.CENTER))
-        }
-        bird.setOnClickListener { onBirdTap() }
+        stage.onBirdTap = { onBirdTap() }
+        addView(stage, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = px(54) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            addView(stage, LinearLayout.LayoutParams(px(180), px(150)))
             addView(title)
             addView(hint, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(3); marginStart = px(24); marginEnd = px(24) })
-        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
+        }, LayoutParams(MATCH_PARENT, px(50), Gravity.BOTTOM).apply { bottomMargin = px(14) })
         addView(leave, LayoutParams(WRAP_CONTENT, px(36), Gravity.TOP or Gravity.START)
             .apply { topMargin = px(12); marginStart = px(12) })
         addView(timer, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.END)
@@ -103,13 +106,13 @@ class VoicePanel(
     private fun startTalking() {
         Session.problem(context)?.let { showProblem(it); return }
         val s = Session(context, keep,
-            onLevel = { bird.setLevel(it) },
+            onLevel = { stage.setLevel(it) },
             onResult = { done(it) },
             onError = { fail(it) },
         )
         session = s
         if (!s.start()) { session = null; if (!failed) close(); return }
-        bird.mode = BubbleView.Mode.LISTENING
+        stage.state = VoiceStage.State.LISTENING
         title.text = "Listening"
         hint.text = "Tap the bird when you're done"
         startedAt = SystemClock.uptimeMillis()
@@ -118,18 +121,20 @@ class VoicePanel(
 
     private fun onBirdTap() {
         val s = session ?: return
-        if (bird.mode != BubbleView.Mode.LISTENING) return
-        bird.mode = BubbleView.Mode.FINISHING
-        title.text = "Typing it in"
+        if (stage.state != VoiceStage.State.LISTENING) return
+        stage.state = VoiceStage.State.WORKING
+        working = WorkingWords.shuffled(context); workingAt = 0
+        title.text = working[0]
         hint.text = ""
         main.removeCallbacks(tick)
+        main.postDelayed(nextWord, WORD_MS)
         s.stop()
     }
 
     /** The session ended: type what was heard (unless the panel left the keyboard or is showing an error). */
     private fun done(text: String) {
         session = null
-        main.removeCallbacks(tick)
+        main.removeCallbacks(tick); main.removeCallbacks(nextWord)
         if (gone || failed) return
         if (text.isNotBlank()) type(text)
         close()
@@ -145,8 +150,9 @@ class VoicePanel(
     /** Something went wrong mid-way (the mic, the model): say it and stay until Close. */
     private fun fail(message: String) {
         failed = true
-        main.removeCallbacks(tick)
-        bird.mode = BubbleView.Mode.IDLE
+        main.removeCallbacks(tick); main.removeCallbacks(nextWord)
+        stage.state = VoiceStage.State.IDLE
+        title.animate().cancel(); title.alpha = 1f
         title.text = "That didn't work"
         hint.text = message
         timer.text = ""
@@ -162,38 +168,7 @@ class VoicePanel(
         addView(pill("Open Myna", filled = true) {
             context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             close()
-        }, LayoutParams(WRAP_CONTENT, px(40), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(18) })
-    }
-
-    // ---- recent dictations ---------------------------------------------------------------
-
-    private fun buildRecent() {
-        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), 0, px(12), px(12)) }
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(FrameLayout(context).apply {
-                addView(label("Recent dictations", 700, 16f, ink), LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START)
-                    .apply { marginStart = px(16) })
-                addView(pill("Close") { close() }, LayoutParams(WRAP_CONTENT, px(34), Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = px(12) })
-            }, LinearLayout.LayoutParams(MATCH_PARENT, px(52)))
-            addView(ScrollView(context).apply { addView(list) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-
-        Thread({
-            val recent = History.all(context.applicationContext).take(8)
-            main.post {
-                if (recent.isEmpty()) list.addView(label("Nothing dictated yet. Tap the bird and talk.", 500, 15f, muted)
-                    .apply { setPadding(px(4), px(8), px(4), 0) })
-                for (e in recent) list.addView(label(e.text, 500, 15.5f, ink).apply {
-                    gravity = Gravity.START
-                    maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.2f)
-                    setPadding(px(14), px(11), px(14), px(11))
-                    this.background = GradientDrawable().apply { setColor(card); cornerRadius = 14 * dp }
-                    Brand.pressable(this, 0.985f)
-                    setOnClickListener { if (!gone) type(e.text); close() }
-                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8) })
-            }
-        }, "myna-recent").start()
+        }, LayoutParams(WRAP_CONTENT, px(40), Gravity.TOP or Gravity.END).apply { topMargin = px(10); marginEnd = px(12) })
     }
 
     // ---- parts ---------------------------------------------------------------------------
@@ -218,5 +193,9 @@ class VoicePanel(
         }
         Brand.pressable(this)
         setOnClickListener { onClick() }
+    }
+
+    private companion object {
+        const val WORD_MS = 1500L                  // how long each working word stays
     }
 }

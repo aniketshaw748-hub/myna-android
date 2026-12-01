@@ -61,7 +61,8 @@ class ClipboardDao private constructor(private val db: Database) {
 
     fun addClip(timestamp: Long, pinned: Boolean, text: String) = synchronized(this) {
         clearOldClips()
-        val existingIndex = cache.indexOfFirst { it.text == text }
+        // Myna: only text clips; a file clip's text is its label (e.g. "Screenshot"), copying that word must not hit the picture
+        val existingIndex = cache.indexOfFirst { it.filename == null && it.text == text }
         if (existingIndex >= 0 && cache[existingIndex].timeStamp == timestamp)
             return@synchronized // nothing to do
         if (existingIndex >= 0) {
@@ -94,6 +95,30 @@ class ClipboardDao private constructor(private val db: Database) {
         // we could try getting a thumbnail using context.contentResolver.loadThumbnail(uri, Size(a, b), null)
         // but currently we don't cache them anyway, so no use for that
         insertNewEntry(timestamp, pinned, description.label?.toString(), file.name, description.getMimeTypes(), context)
+    }
+
+    // Myna: new, stores the "screenshot ready to paste" picture (MynaScreenshots.kt)
+    /**
+     * A screenshot that MynaScreenshots already copied into [clipFilesDir], named like [addClipUri] names files
+     * (sha256 + extension), so copying the same picture later finds this entry instead of making a second one.
+     * Keeps only the newest [keep] unpinned screenshots (entries labelled [label]); the usual retention rules apply too.
+     * Call on the main thread, like the other writers here.
+     */
+    fun addScreenshot(timestamp: Long, filename: String, mimeType: String, label: String, keep: Int, context: Context) = synchronized(this) {
+        clearOldClips()
+        val existingIndex = cache.indexOfFirst { it.filename == filename }
+        if (existingIndex >= 0) {
+            if (cache[existingIndex].timeStamp != timestamp)
+                updateTimestampAt(existingIndex, timestamp)
+        } else {
+            insertNewEntry(timestamp, false, label, filename, listOf(mimeType), context)
+        }
+        if (listener != null)
+            return@synchronized // like clearOldClips: never remove while the clipboard is visible
+        val older = cache.filter { !it.isPinned && it.filename != null && it.text == label }
+            .sortedByDescending { it.timeStamp }
+            .drop(keep)
+        delete(older)
     }
 
     // keep pinned and the first non-pinned, others can be deleted
