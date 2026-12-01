@@ -15,7 +15,7 @@ import android.widget.TextView
  * Myna's look in one place: the colours, the typeface and the press feedback every tappable thing shares.
  *
  * The app's own screens use the roles below (ground, card, text, button...), which follow [dark]. The keyboard's voice
- * panel takes the keyboard's colours and the floating bird keeps the brand colours, so those use the constants.
+ * panel takes the keyboard's colours, so it uses the constants.
  */
 object Brand {
     val OAT = Color.rgb(247, 243, 235)        // light surfaces: rows, the waiting bubble

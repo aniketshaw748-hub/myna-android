@@ -93,8 +93,7 @@ class Bird {
 }
 
 /**
- * The bird in its round bubble, [size] px across: the keyboard's voice key. Same proportions as the
- * floating bubble ([BubbleView]). It keeps its own colours, so a tint from the keyboard does nothing.
+ * The bird in its round bubble, [size] px across: the keyboard's voice key. It keeps its own colours, so a tint from the keyboard does nothing.
  */
 class BirdBubbleDrawable(private val size: Int, private val bubble: Int, private val ink: Int) : Drawable() {
     private val bird = Bird()

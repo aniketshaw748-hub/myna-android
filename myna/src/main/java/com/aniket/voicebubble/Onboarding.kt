@@ -38,7 +38,6 @@ class Onboarding(private val ui: Ui, private val host: Host) {
     interface Host {
         fun keyboardOn(): Boolean
         fun keyboardChosen(): Boolean
-        fun bubbleEnabled(): Boolean
         fun askMic()
         fun openKeyboardList()
         fun showKeyboardPicker()
@@ -155,7 +154,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
     private var lastPhase: Updater.Phase? = null
 
     private fun mic() = a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    private fun keyboardSet() = host.keyboardChosen() || host.bubbleEnabled()
+    private fun keyboardSet() = host.keyboardChosen()
 
     private fun needs(s: Step): Boolean = when (s) {
         Step.DOWNLOAD -> !Updater.modelWanted(a)

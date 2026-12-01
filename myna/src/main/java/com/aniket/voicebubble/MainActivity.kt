@@ -36,8 +36,8 @@ import java.net.URL
  * The app. The first time it is the first-run [Onboarding] (download, microphone, keyboard, words, swipe,
  * screenshots, sharing). After that: Home, History and Words tabs, with Settings behind the gear on Home.
  *
- * Myna types in one of two ways: its own keyboard (the bird key), or the floating bird over another
- * keyboard. Setup leads to the keyboard; someone who already uses the floating bird counts as set up.
+ * Myna types through its own keyboard (the bird key). The floating bird over other keyboards was removed in
+ * 2.7: it needed an accessibility service, and Play Protect blocks such apps installed from a link.
  */
 class MainActivity : Activity() {
     private lateinit var ui: Ui
@@ -258,10 +258,9 @@ class MainActivity : Activity() {
         val st = Updater.state
         val hasModel = Updater.modelFile(this) != null
         val mic = micAllowed()
-        val bubble = bubbleEnabled()
         val keyboard = "${keyboardOn()}${keyboardChosen()}"
         val update = Updater.pendingApk(this) != null
-        val ready = hasModel && mic && (keyboardChosen() || bubble)
+        val ready = hasModel && mic && keyboardChosen()
 
         if (onboarding == null && Onboarding.needed(this, ready)) onboarding = Onboarding(ui, onboardingHost)
         onboarding?.let { ob ->
@@ -279,7 +278,7 @@ class MainActivity : Activity() {
 
         val key = when {
             sub != null -> "sub|$sub|$importNote"
-            settingsOpen -> "settings|$update|$bubble|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
+            settingsOpen -> "settings|$update|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}"
             else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
         }
         if (key != shown) {
@@ -336,7 +335,6 @@ class MainActivity : Activity() {
     private val onboardingHost = object : Onboarding.Host {
         override fun keyboardOn() = this@MainActivity.keyboardOn()
         override fun keyboardChosen() = this@MainActivity.keyboardChosen()
-        override fun bubbleEnabled() = this@MainActivity.bubbleEnabled()
         override fun askMic() = this@MainActivity.askMic()
         override fun openKeyboardList() = nextKeyboardStep()
         override fun showKeyboardPicker() = imm.showInputMethodPicker()
@@ -400,15 +398,12 @@ class MainActivity : Activity() {
             .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(24), ui.px(24)) }) { confirmForget() }
         column.addView(ui.group(*shareRows.toTypedArray()))
 
-        val bubble = bubbleEnabled()
         column.addView(ui.group(
             ui.setting("Keyboard", when {
                 keyboardChosen() -> "On. Keys, look, typing and clipboard"
                 keyboardOn() -> "Tap to switch to the Myna keyboard"
                 else -> "Off. Tap to turn on the Myna keyboard"
             }, chevron()) { if (keyboardChosen()) openKeyboardSettings() else nextKeyboardStep() },
-            ui.setting("Floating bird", if (bubble) "On. A bird over any keyboard" else "Off. For talking with another keyboard",
-                chevron(), ::openAccessibility),
             ui.setting("Look", "The app and the keyboard",
                 ui.segments(listOf("System", "Light", "Dark"), prefs.look.coerceIn(Look.SYSTEM, Look.DARK)) { Look.set(this, it) }),
         ))
@@ -429,21 +424,6 @@ class MainActivity : Activity() {
             ui.setting("Bring your words", "From Gboard, SwiftKey and other keyboards", chevron()) { sub = Sub.BRING_WORDS; render() },
             swipeRow(),
         ))
-
-        if (bubble) {                            // these only matter to the floating bird
-            val shortcut = PaymentApps.shortcutReady(this)
-            column.addView(ui.group(
-                ui.setting("Turn off in payment apps", "UPI and bank apps won't open while the floating bird is on",
-                    ui.switch(prefs.pauseForPayments) { prefs.pauseForPayments = it }),
-                ui.setting("Volume-key shortcut",
-                    if (shortcut) "On. Hold both volume keys to turn the bird on or off" else "Off. Turn it on to bring the bird back in a second",
-                    chevron()) {
-                    PaymentApps.openShortcutSettings(this)
-                    if (!shortcut) Toast.makeText(this, "Switch on \"Myna shortcut\"", Toast.LENGTH_LONG).show()
-                },
-                ui.setting("Paste last dictation", "Long-press the floating bird", ui.switch(prefs.pasteLast) { prefs.pasteLast = it }),
-            ))
-        }
 
         column.addView(ui.group(
             ui.setting("Buzz on start and stop", right = ui.switch(prefs.buzz) { prefs.buzz = it }),
@@ -683,11 +663,6 @@ class MainActivity : Activity() {
     private fun askMic() =
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS), 1)
 
-    private fun openAccessibility() {
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        Toast.makeText(this, "Tap Myna, then switch it on", Toast.LENGTH_LONG).show()
-    }
-
     // ---- the keyboard --------------------------------------------------------------------
 
     private val imm get() = getSystemService(InputMethodManager::class.java)
@@ -734,12 +709,6 @@ class MainActivity : Activity() {
         val apk = Updater.pendingApk(this) ?: return
         if (packageManager.canRequestPackageInstalls()) InstallReceiver.install(this, apk)
         else startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-    }
-
-    private fun bubbleEnabled(): Boolean {
-        val want = ComponentName(this, BubbleService::class.java).flattenToString()
-        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-        return enabled.split(':').any { it.equals(want, ignoreCase = true) }
     }
 
     // ---- the parts -----------------------------------------------------------------------

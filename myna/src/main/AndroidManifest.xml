@@ -38,20 +38,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The optional floating bird, for people who keep another keyboard. -->
-        <service
-            android:name=".BubbleService"
-            android:exported="false"
-            android:foregroundServiceType="microphone"
-            android:label="@string/myna_bubble_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_config" />
-        </service>
 
         <!-- Looks for updates about once an hour, on any network (Updater.schedule). -->
         <service

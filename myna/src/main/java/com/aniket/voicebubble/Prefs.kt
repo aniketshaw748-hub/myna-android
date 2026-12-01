@@ -17,11 +17,6 @@ class Prefs(c: Context) {
         get() = p.getBoolean("fillers", true)
         set(v) = p.edit().putBoolean("fillers", v).apply()
 
-    /** Long-press on the bird pastes the last dictation again. */
-    var pasteLast: Boolean
-        get() = p.getBoolean("paste_last", true)
-        set(v) = p.edit().putBoolean("paste_last", v).apply()
-
     /** Days to keep history; 0 = always. */
     var keepDays: Int
         get() = p.getInt("keep_days", 30)
@@ -31,11 +26,6 @@ class Prefs(c: Context) {
     var saveAudio: Boolean
         get() = p.getBoolean("save_audio", true)
         set(v) = p.edit().putBoolean("save_audio", v).apply()
-
-    /** Switch Myna off when a UPI or banking app opens (they refuse to run while it is on). */
-    var pauseForPayments: Boolean
-        get() = p.getBoolean("pause_payments", true)
-        set(v) = p.edit().putBoolean("pause_payments", v).apply()
 
     /** Download a new speech model (hundreds of MB) on mobile data too; otherwise it waits for Wi-Fi. App updates never wait. */
     var modelOnMobileData: Boolean
