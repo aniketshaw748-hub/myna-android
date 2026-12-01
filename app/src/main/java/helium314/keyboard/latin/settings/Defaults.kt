@@ -168,7 +168,7 @@ object Defaults {
     const val PREF_CLIPBOARD_HISTORY_PINNED_FIRST = true
     const val PREF_CLIPBOARD_USE_FILES = true
     const val PREF_CLIPBOARD_FILES_SIZE_LIMIT = 20 // megabytes
-    const val PREF_ADD_TO_PERSONAL_DICTIONARY = true // Myna: a word typed and kept 3+ times (names, Hinglish) is learned and no longer corrected away, like Gboard
+    const val PREF_ADD_TO_PERSONAL_DICTIONARY = true // Myna: a word in no dictionary typed and kept twice (names, Hinglish), in any language, is learned and no longer corrected away, like Gboard (MynaWordLearning)
     @JvmField
     val PREF_NAVBAR_COLOR = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     const val PREF_ENABLED_SUBTYPES = ""

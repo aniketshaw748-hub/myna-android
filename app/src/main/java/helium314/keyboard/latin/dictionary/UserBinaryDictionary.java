@@ -15,6 +15,7 @@ import android.provider.UserDictionary.Words;
 
 import com.android.inputmethod.latin.BinaryDictionary;
 
+import helium314.keyboard.latin.MynaLearnedWords;
 import helium314.keyboard.latin.define.DebugFlags;
 import helium314.keyboard.latin.utils.Log;
 
@@ -65,6 +66,14 @@ public class UserBinaryDictionary extends ExpandableBinaryDictionary {
             addWordsFromProjectionLocked(requestAndArgs.component1(), requestAndArgs.component2());
         } catch (Exception e) {
             Log.i(TAG, "error adding words to personal dictionary", e);
+        }
+        // Myna: words learned on a phone without a system personal dictionary are kept in Myna's own store
+        // (MynaLearnedWords), for all languages. Same frequency as a word added by hand.
+        final int frequency = scaleFrequencyFromDefaultToLatinIme(HISTORICAL_DEFAULT_USER_DICTIONARY_FREQUENCY);
+        for (final String word : MynaLearnedWords.INSTANCE.fallbackPersonalWords()) {
+            if (word.length() > MAX_WORD_LENGTH) continue;
+            runGCIfRequiredLocked(true);
+            addUnigramLocked(word, frequency, null, 0, false, false, BinaryDictionary.NOT_A_VALID_TIMESTAMP);
         }
     }
 

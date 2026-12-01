@@ -93,6 +93,48 @@ class SuggestTest {
         // correction because both empty scores are 0, which should be fine (next check is comparing empty scores)
     }
 
+    // Myna: a word the user taught (undid its autocorrect, or kept it twice) is never autocorrected away
+    @Test fun `protected word is not autocorrected, and is again once forgotten`() {
+        val locale = Locale.ENGLISH
+        val case = {
+            shouldBeAutoCorrected(
+                "ill",
+                listOf(suggestion("I'll", Int.MAX_VALUE, locale), suggestion("ill", 1500000, locale)),
+                suggestion("I'll", 200, locale),
+                suggestion("ill", 200, locale),
+                locale,
+                confidenceModest
+            )
+        }
+        MynaLearnedWords.init(latinIME)
+        try {
+            assert(case().last()) // corrected, as in "'ill' to 'I'll' if both have same ngram score"
+            MynaLearnedWords.protect("ill")
+            assert(!case().last()) // the user undid it once: never again
+            MynaLearnedWords.forget("ill")
+            assert(case().last())
+        } finally {
+            MynaLearnedWords.forget("ill")
+        }
+    }
+
+    @Test fun `protected new word is not autocorrected to a dictionary word`() {
+        val locale = Locale.ENGLISH
+        MynaLearnedWords.init(latinIME)
+        try {
+            // "taratala" is in no dictionary; "tarantula" would win
+            val before = shouldBeAutoCorrected("taratala", listOf(suggestion("tarantula", 900000, locale)),
+                null, null, locale, confidenceAggressive)
+            MynaLearnedWords.protect("Taratala")
+            val after = shouldBeAutoCorrected("taratala", listOf(suggestion("tarantula", 900000, locale)),
+                null, null, locale, confidenceAggressive)
+            assert(before.last()) { "expected the unprotected word to be corrected, else this test proves nothing" }
+            assert(!after.last())
+        } finally {
+            MynaLearnedWords.forget("taratala")
+        }
+    }
+
     @Test fun `not 'ill' to 'I'll' if only 'ill' was used before in this context`() {
         val locale = Locale.ENGLISH
         val result = shouldBeAutoCorrected(
