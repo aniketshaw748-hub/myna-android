@@ -46,6 +46,23 @@ Needs Gradle 9.7.1 (`../_tools/gradle-9.7.1`), NDK 27.1, and `../keystore` + `..
 The version is in `gradle.properties` (`mynaVersionCode`, `mynaVersionName`). The id `com.aniket.voicebubble` and the
 signing key must never change, or phones stop taking updates.
 
+## The polish step
+
+After the speech model, a small text model adds punctuation, capitals and paragraph breaks. It never adds, drops or
+changes a word. Same model, code and rules as Myna for desktop.
+
+- `myna/polish/` is a Rust crate built into `libmynapolish.so` (`myna/polish/build.ps1`, run first by `build.ps1`;
+  needs `cargo` with the targets `aarch64-linux-android` and `x86_64-linux-android`, and the NDK's clang as linker).
+  Without Rust on the PC the app still builds, just without this step.
+- `myna/polish/src/polish/*.rs` (the model, the tokenizer, the rules) are shared with Myna for desktop and must stay
+  byte-identical to that copy: change them there, test there, then copy. `src/lib.rs` is the JNI layer for `Polish.kt`.
+- `Polish.kt` loads the model when a dictation starts, runs it in `Session.finish` off the main thread, and unloads it
+  two minutes after the last dictation (about 130 MB while loaded).
+- The model's three files (`polish.bin`, `vocab.txt`, `polish.json`, 63 MB) are downloaded by `Updater.kt` from the
+  manifest fields `polish_version` and `polish_files`, into `files/polish-v<N>/`. Until they arrive, text is typed as
+  the speech model wrote it. The log line `polished N words in M ms` (tag `VoiceBubble`) shows it ran.
+- Text whose letters are not mostly Latin comes back unchanged (the model is English).
+
 ## Testing without a microphone
 
 A debug build transcribes `files/test.wav` (16 kHz mono 16-bit) instead of the mic if that file exists
