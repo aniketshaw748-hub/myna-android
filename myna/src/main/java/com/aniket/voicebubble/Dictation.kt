@@ -23,6 +23,7 @@ class Dictation(
     private val onDone: (String) -> Unit,          // final text ("" if nothing was said)
     private val onError: (String) -> Unit,
     private val onAudio: (FloatArray) -> Unit = {},  // the transcribed audio, joined, just before onDone (for History)
+    private val words: List<String> = emptyList(), // the user's own words, for the model to favour
 ) {
     private companion object {
         const val TAG = "VoiceBubble"
@@ -153,7 +154,7 @@ class Dictation(
             val piece = pieces.take()
             if (piece === endMarker) break
             heard += piece
-            val t = Engine.transcribe(piece)
+            val t = Engine.transcribe(piece, words)
             if (t.isNotEmpty()) {
                 if (text.isNotEmpty()) text.append(' ')
                 text.append(t)

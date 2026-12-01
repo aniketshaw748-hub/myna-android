@@ -136,6 +136,12 @@ class WordFixTest {
         assertEquals("mule\nsoft", fix("mule\nsoft", listOf("MuleSoft")).first)
     }
 
+    @Test fun theModelGetsNamesWrittenInLettersOnly() {
+        val mine = listOf("Hapie", "Hugging Face", "CLAUDE.md", "MCP", "T3 Code", "yt-dlp", "Kling 3.0")
+        assertEquals(listOf("Hapie", "Hugging Face", "yt-dlp"), WordFix.forModel(mine))
+        assertEquals(100, WordFix.forModel(List(250) { "Name" + ('a' + it % 26) + ('a' + it / 26) }).size)
+    }
+
     // ---- learning from your fixes ----------------------------------------------------------
 
     private fun inUse(all: List<WordFix.Learned>) = all.filter { it.inUse }.map { it.from to it.to }

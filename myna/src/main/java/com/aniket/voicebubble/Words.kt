@@ -25,6 +25,9 @@ object Words {
         save(c, list(c) + w)
     }
 
+    /** Your words as the speech model gets them, to favour while it listens ([Engine.transcribe], [WordFix.forModel]). */
+    fun forEngine(c: Context): List<String> = WordFix.forModel(list(c))
+
     /** Takes [word] out of your words, with what was learned for it. */
     fun remove(c: Context, word: String) {
         save(c, list(c).filterNot { it == word })

@@ -50,6 +50,7 @@ class Session(
             onDone = { finish(it) },
             onError = { onError(it); finish("") },
             onAudio = { audio = it },
+            words = Words.forEngine(app),
         ).also { it.start() }
         return !ended                              // the mic can fail right inside start()
     }
@@ -86,8 +87,9 @@ class Session(
         testAudio = null
         val model = Updater.modelFile(app) ?: return finish("")
         Thread({
+            val words = Words.forEngine(app)
             val text = if (!Engine.ensureLoaded(model.path)) "" else
-                (pcm.indices step 16_000 * 14).joinToString(" ") { Engine.transcribe(pcm.copyOfRange(it, minOf(it + 16_000 * 14, pcm.size))) }
+                (pcm.indices step 16_000 * 14).joinToString(" ") { Engine.transcribe(pcm.copyOfRange(it, minOf(it + 16_000 * 14, pcm.size)), words) }
             main.post { audio = pcm; finish(text) }
         }, "myna-test-audio").start()
     }
