@@ -40,6 +40,17 @@ object Look {
         }
     }
 
+    /**
+     * Myna starts light: the first time it runs (no choice saved yet) it saves Light and sets the keyboard to its
+     * day colours, so neither follows a dark phone until the user picks System or Dark. Called at app start.
+     */
+    fun lightByDefault(c: Context) {
+        val p = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        if (p.contains("look")) return
+        Prefs(c).look = LIGHT
+        Keyboard.link?.applyLook(false)
+    }
+
     /** Once per process: Android 12+ keeps the app's mode itself, this only puts it back if that was lost. */
     fun applyOnStart(c: Context) {
         if (appliedOnce) return

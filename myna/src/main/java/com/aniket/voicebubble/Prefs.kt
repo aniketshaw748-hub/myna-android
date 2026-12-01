@@ -39,7 +39,7 @@ class Prefs(c: Context) {
 
     /** Light or dark for the app and the keyboard: [Look.SYSTEM] (follow the phone), [Look.LIGHT] or [Look.DARK]. */
     var look: Int
-        get() = p.getInt("look", Look.SYSTEM)
+        get() = p.getInt("look", Look.LIGHT)
         set(v) = p.edit().putInt("look", v).apply()
 
     /** Offer a screenshot just taken as a one-tap paste above the keys (also needs [ScreenshotAccess.granted]). */

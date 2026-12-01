@@ -358,7 +358,7 @@ class MainActivity : Activity() {
             chevron(), ::allowSelfUpdate)), ui.lp(bottom = 10))
         if (!keyboardChosen()) column.addView(ui.group(ui.setting(
             if (keyboardOn()) "Switch to Myna keyboard" else "Turn on Myna keyboard",
-            "The bird sits on the keyboard, and payment apps keep working",
+            "The bird sits on the keyboard",
             chevron(), ::nextKeyboardStep)), ui.lp(bottom = 10))
         val box = tryBox ?: EditText(this).apply {
             hint = "Tap here and try it"; setHintTextColor(Brand.muted); setTextColor(Brand.text)
