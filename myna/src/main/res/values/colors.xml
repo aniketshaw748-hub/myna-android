@@ -2,4 +2,7 @@
 <resources>
     <color name="melon">#FF987C</color>
     <color name="ink">#29231F</color>
+    <!-- The night set (Brand.kt): the ground and the cards. -->
+    <color name="night">#1F1A17</color>
+    <color name="night_card">#2D2622</color>
 </resources>

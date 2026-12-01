@@ -39,6 +39,13 @@ interface KeyboardLink {
 
     /** The keyboard is on screen right now (so ending the process would close it under the user). Main thread. */
     val keyboardShowing: Boolean get() = false
+
+    /**
+     * Settings > Look reached the keyboard: [dark] true = always the night colours (Myna Night), false = always the day
+     * colours, null = follow the phone (day colours by day, night colours by night). The keyboard redraws in the new
+     * colours, at once if it is on screen. Main thread.
+     */
+    fun applyLook(dark: Boolean?) {}
 }
 
 object Keyboard {

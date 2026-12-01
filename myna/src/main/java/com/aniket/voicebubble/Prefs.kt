@@ -47,6 +47,11 @@ class Prefs(c: Context) {
         get() = p.getBoolean("donate", false)
         set(v) = p.edit().putBoolean("donate", v).apply()
 
+    /** Light or dark for the app and the keyboard: [Look.SYSTEM] (follow the phone), [Look.LIGHT] or [Look.DARK]. */
+    var look: Int
+        get() = p.getInt("look", Look.SYSTEM)
+        set(v) = p.edit().putInt("look", v).apply()
+
     /** Offer a screenshot just taken as a one-tap paste above the keys (also needs [ScreenshotAccess.granted]). */
     var pasteScreenshots: Boolean
         get() = p.getBoolean("paste_screenshots", true)

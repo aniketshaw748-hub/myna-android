@@ -9,6 +9,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.core.content.edit
 import com.aniket.voicebubble.KeyboardLink
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.KeyboardTheme
 import helium314.keyboard.latin.common.Constants.Separators
 import helium314.keyboard.latin.common.Constants.Subtype.ExtraValue
 import helium314.keyboard.latin.define.DecoderSpecificConstants
@@ -256,6 +257,36 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
     override val keyboardShowing: Boolean
         get() = KeyboardSwitcher.getInstance().mainKeyboardView?.isShown == true
 
+    // ---- Look (day / night) ---------------------------------------------------------------------------------------
+
+    /**
+     * Uses the keyboard's own colour settings, the same ones Keyboard settings > Appearance changes
+     * ([KeyboardTheme.getColorsForCurrentTheme] reads them):
+     * - follow the phone: "auto day/night" on, the day and night colours as they are;
+     * - always day: "auto day/night" off;
+     * - always night: "auto day/night" off and Myna Night as the day colours, with the day colours they replace kept
+     *   aside and put back when the user leaves Dark.
+     * The keyboard's settings listener reloads the colours; [KeyboardSwitcher.setThemeNeedsReload] redraws it.
+     */
+    override fun applyLook(dark: Boolean?) {
+        val prefs = context.prefs()
+        val day = prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
+        prefs.edit {
+            if (dark == true) {
+                if (day != KeyboardTheme.THEME_MYNA_NIGHT) putString(PREF_DAY_COLORS_KEPT, day)
+                putString(Settings.PREF_THEME_COLORS, KeyboardTheme.THEME_MYNA_NIGHT)
+                putBoolean(Settings.PREF_THEME_DAY_NIGHT, false)
+            } else {
+                if (day == KeyboardTheme.THEME_MYNA_NIGHT)
+                    putString(Settings.PREF_THEME_COLORS, prefs.getString(PREF_DAY_COLORS_KEPT, null) ?: Defaults.PREF_THEME_COLORS)
+                remove(PREF_DAY_COLORS_KEPT)
+                putBoolean(Settings.PREF_THEME_DAY_NIGHT, dark == null)
+            }
+        }
+        runCatching { KeyboardSwitcher.getInstance().setThemeNeedsReload() }
+            .onFailure { Log.w(TAG, "could not reload the keyboard's colours", it) }
+    }
+
     companion object {
         private const val TAG = "MynaKeyboardLink"
         private val HINGLISH: Locale = Locale.forLanguageTag("hi-Latn")
@@ -263,5 +294,7 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         /** Android's default for a word the user adds by hand (the keyboard scales it to its own range). */
         private const val FREQUENCY = 250
         private const val DICTS_MAX_AGE_MS = 5 * 60_000L
+        /** The day colours Myna Night replaced while Look is Dark. */
+        private const val PREF_DAY_COLORS_KEPT = "myna_day_colors_kept"
     }
 }

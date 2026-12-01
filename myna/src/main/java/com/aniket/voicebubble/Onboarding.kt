@@ -94,7 +94,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
 
     // ---- the frame: top bar (back, steps, download pill) and the page under it --------------------------------------
 
-    val view = FrameLayout(a).apply { setBackgroundColor(Brand.MELON); clipChildren = false }
+    val view = FrameLayout(a).apply { setBackgroundColor(Brand.ground); clipChildren = false }
     private val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val topBar = FrameLayout(a).apply { setPadding(px(22f), 0, px(22f), 0); clipChildren = false }
     private val stage = FrameLayout(a).apply { clipChildren = false }
@@ -103,9 +103,9 @@ class Onboarding(private val ui: Ui, private val host: Host) {
         background = object : android.graphics.drawable.Drawable() {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             override fun draw(c: android.graphics.Canvas) {
-                paint.color = Brand.OAT
+                paint.color = Brand.card
                 c.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), bounds.width() / 2f, paint)
-                Art.glyph(c, "back", bounds.exactCenterX(), bounds.exactCenterY(), px(22f).toFloat(), Brand.INK, paint)
+                Art.glyph(c, "back", bounds.exactCenterX(), bounds.exactCenterY(), px(22f).toFloat(), Brand.text, paint)
             }
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
@@ -118,7 +118,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
     private val pillText = ui.text("", 700, 15f).apply { fontFeatureSettings = "tnum" }
     private val pill = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(px(12f), 0, px(15f), 0); background = ui.rounded(Brand.OAT, 22f)
+        setPadding(px(12f), 0, px(15f), 0); background = ui.rounded(Brand.card, 22f)
         addView(pillBird); addView(pillText, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(8f) })
         contentDescription = "Speech model download"
         setOnClickListener { if (Updater.state.phase == Updater.Phase.ERROR) startDownload() }
@@ -409,7 +409,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
             addView(ui.text(title, 800, 38f).apply {
                 letterSpacing = -0.028f; gravity = Gravity.CENTER; lineHeight = px(38f * 1.04f)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            if (line != null) addView(ui.text(line, 500, 17f, Art.MUTED).apply {
+            if (line != null) addView(ui.text(line, 500, 17f, Art.muted).apply {
                 gravity = Gravity.CENTER; lineHeight = px(17f * 1.38f); maxWidth = px(330f)
                 lineText = this
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(12f) })
@@ -419,7 +419,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
             setPadding(px(22f), px(40f), px(22f), px(24f))
             addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, px(60f)))
             addView(FrameLayout(a).apply {
-                if (slot != null) addView(ui.text(slot, 600, 15f, Art.MUTED).apply { gravity = Gravity.CENTER; slotText = this },
+                if (slot != null) addView(ui.text(slot, 600, 15f, Art.muted).apply { gravity = Gravity.CENTER; slotText = this },
                     FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
                 if (link != null) addView(ui.text(link.first, 700, 17f).apply {
                     paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG; gravity = Gravity.CENTER
@@ -444,9 +444,9 @@ class Onboarding(private val ui: Ui, private val host: Host) {
         }
     }
 
-    private fun button(label: String, soft: Boolean, onClick: () -> Unit) = ui.text(label, 700, 18f, if (soft) Brand.INK else Brand.OAT).apply {
+    private fun button(label: String, soft: Boolean, onClick: () -> Unit) = ui.text(label, 700, 18f, if (soft) Brand.text else Brand.onButton).apply {
         gravity = Gravity.CENTER; maxLines = 1
-        background = ui.rounded(if (soft) Brand.OAT else Brand.INK, 30f)
+        background = ui.rounded(if (soft) Brand.card else Brand.button, 30f)
         Brand.pressable(this); setOnClickListener { if (!busy) onClick() }
     }
 
@@ -662,10 +662,10 @@ class Onboarding(private val ui: Ui, private val host: Host) {
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         col.addView(EditText(a).apply {
-            hint = "Tap the bird, then talk"; setHintTextColor(Art.MUTED); setTextColor(Brand.INK)
+            hint = "Tap the bird, then talk"; setHintTextColor(Art.muted); setTextColor(Brand.text)
             Brand.type(this, 500, 19f); lineHeight = px(19f * 1.4f)
             gravity = Gravity.TOP or Gravity.START
-            background = ui.rounded(Brand.OAT, 24f)
+            background = ui.rounded(Brand.card, 24f)
             setPadding(px(22f), px(20f), px(22f), px(20f))
             field = this
         }, LinearLayout.LayoutParams(MATCH_PARENT, px(126f)).apply { marginStart = px(22f); marginEnd = px(22f) })

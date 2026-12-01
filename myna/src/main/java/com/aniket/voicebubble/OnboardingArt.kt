@@ -28,10 +28,15 @@ import kotlin.math.sin
  * one shows its still frame, which is the frame drawn in the design.
  */
 internal object Art {
-    val KEY = Color.rgb(255, 253, 248)          // a letter key
-    val KEY2 = Color.rgb(231, 223, 209)         // a function key
-    val QUIET = Color.argb(102, 41, 35, 31)     // ink at 40%: steps to come, quiet outlines
-    val MUTED = Color.argb(204, 41, 35, 31)     // ink at 80%: the line under a heading (4.9:1 on melon)
+    // Day and night like Brand's roles (the design's tokens: --key, --key2, --quiet, --mut).
+    val key get() = Brand.raised                // a letter key
+    val key2 get() = if (Brand.dark) Color.rgb(52, 44, 39) else Color.rgb(231, 223, 209)   // a function key
+    val quiet get() = Brand.text(102)           // text at 40%: steps to come, quiet outlines
+    val muted get() = Brand.text(if (Brand.dark) 189 else 204)   // the line under a heading: ink 80% on melon (4.9:1), oat 74% on ink
+    val shade get() = if (Brand.dark) Color.argb(60, 0, 0, 0) else Color.argb(33, 41, 35, 31)   // the edge under a key
+
+    /** [color] with its alpha scaled by [a] 0..255. */
+    fun alpha(color: Int, a: Int) = Color.argb(a * Color.alpha(color) / 255, Color.red(color), Color.green(color), Color.blue(color))
 
     fun seg(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
     fun ease(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
@@ -135,7 +140,7 @@ internal class LevelBird(c: Context, private val kitW: Float, private val stroke
     private var shown = start
     var target = start; private set
     var open = 0f; set(v) { field = v; invalidate() }
-    var color = Brand.INK
+    var color = Brand.text
     private var easing: ValueAnimator? = null
 
     fun level(v: Float, animate: Boolean = true) {
@@ -167,7 +172,7 @@ internal class MicArt(c: Context, level: Float) : ArtView(c) {
     override fun onMeasure(w: Int, h: Int) = size(57f + 16f + 250f, 250f * 680f / 980f)
     override fun onDraw(c: Canvas) {
         val cy = height / 2f
-        p.color = Brand.OAT
+        p.color = if (Brand.dark) Brand.MELON else Brand.OAT     // by night the sound is the accent: oat bars would fight the oat bird
         for (i in bars.indices) {
             val pulse = if (still) 1f else 0.72f + 0.28f * abs(sin(2f * PI.toFloat() * (2f * t) + i * 1.3f))
             val h = dp(bars[i]) * pulse
@@ -176,7 +181,7 @@ internal class MicArt(c: Context, level: Float) : ArtView(c) {
         }
         val open = if (still) 0.7f else 0.35f + 0.35f * cos(2f * PI.toFloat() * t)
         val kit = dp(250f)
-        bird.drawLevel(c, dp(73f) + kit / 2f, cy, kit * 921f / 980f, Brand.INK, level, 20f, open)
+        bird.drawLevel(c, dp(73f) + kit / 2f, cy, kit * 921f / 980f, Brand.text, level, 20f, open)
     }
 }
 
@@ -192,9 +197,9 @@ internal class ImeArt(c: Context, private val pick: Boolean, private val other: 
 
     override fun onMeasure(w: Int, h: Int) = size(368f, 8f + 45f + 74f * rows + 8f)
     override fun onDraw(c: Canvas) {
-        p.color = Brand.OAT
+        p.color = Brand.card
         c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(28f), dp(28f), p)
-        c.drawText(if (pick) "Choose input method" else "On-screen keyboard", dp(24f), dp(8f + 16f + 12f), text(650, 15f, Art.MUTED))
+        c.drawText(if (pick) "Choose input method" else "On-screen keyboard", dp(24f), dp(8f + 16f + 12f), text(650, 15f, Art.muted))
         val names = if (pick) listOf(other, "Myna") else listOf(other, "Myna", "Voice typing")
         names.forEachIndexed { i, name -> row(c, i, name, me = name == "Myna" && i == 1) }
     }
@@ -203,27 +208,27 @@ internal class ImeArt(c: Context, private val pick: Boolean, private val other: 
         val top = dp(8f + 45f + 74f * i)
         val cy = top + dp(37f)
         val alpha = if (me) 255 else 102
-        if (me) { p.color = Art.KEY; c.drawRoundRect(dp(8f), top, width - dp(8f), top + dp(74f), dp(22f), dp(22f), p) }
+        if (me) { p.color = Art.key; c.drawRoundRect(dp(8f), top, width - dp(8f), top + dp(74f), dp(22f), dp(22f), p) }
         // the round picture on the left
         val ax = dp(24f + 22f)
         if (me) {
             p.color = Brand.MELON; c.drawCircle(ax, cy, dp(22f), p)
             bird.draw(c, ax, cy + dp(1f), dp(22.5f), Brand.INK)
         } else {
-            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2f); p.color = withAlpha(Brand.INK, alpha)
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2f); p.color = withAlpha(Brand.text, alpha)
             c.drawCircle(ax, cy, dp(21f), p); p.style = Paint.Style.FILL
             if (i == 0) {
-                val tp = text(800, 17f, withAlpha(Brand.INK, alpha)).apply { textAlign = Paint.Align.CENTER }
+                val tp = text(800, 17f, withAlpha(Brand.text, alpha)).apply { textAlign = Paint.Align.CENTER }
                 c.drawText(name.take(1).uppercase(), ax, cy - (tp.ascent() + tp.descent()) / 2, tp)
-            } else Art.glyph(c, "mic", ax, cy, dp(18f), withAlpha(Brand.INK, alpha), p)
+            } else Art.glyph(c, "mic", ax, cy, dp(18f), withAlpha(Brand.text, alpha), p)
         }
-        val tp = text(700, 21f, withAlpha(Brand.INK, alpha))
+        val tp = text(700, 21f, withAlpha(Brand.text, alpha))
         c.drawText(name, dp(84f), cy - (tp.ascent() + tp.descent()) / 2, tp)
 
         val right = width - dp(24f)
         if (pick) {
             val r = dp(13f); val rx = right - r
-            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2.5f); p.color = withAlpha(Brand.INK, alpha)
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2.5f); p.color = withAlpha(Brand.text, alpha)
             c.drawCircle(rx, cy, r - dp(1.25f), p); p.style = Paint.Style.FILL
             val fill = if (!me) 0f else if (still) 1f else Art.ease(Art.seg(t, 0.12f, 0.3f)) * (1f - Art.seg(t, 0.9f, 0.98f))
             if (fill > 0f) c.drawCircle(rx, cy, dp(9f) * fill, p)
@@ -231,9 +236,9 @@ internal class ImeArt(c: Context, private val pick: Boolean, private val other: 
         } else {
             val on = if (!me) 1f else if (still) 0f else Art.ease(Art.seg(t, 0.3f, 0.42f)) * (1f - Art.ease(Art.seg(t, 0.82f, 0.94f)))
             val l = right - dp(54f); val tp2 = cy - dp(16f)
-            p.color = if (me) blend(Color.argb(77, 41, 35, 31), Brand.INK, on) else withAlpha(Brand.INK, alpha)
+            p.color = if (me) blend(Brand.text(77), Brand.text, on) else withAlpha(Brand.text, alpha)
             c.drawRoundRect(l, tp2, right, tp2 + dp(32f), dp(16f), dp(16f), p)
-            p.color = Brand.OAT
+            p.color = Brand.onSolid
             val kx = l + dp(16f) + (dp(54f) - dp(32f)) * on
             c.drawCircle(kx, cy, dp(12f), p)
             if (me) ring(c, l, tp2, right, tp2 + dp(32f))
@@ -250,7 +255,7 @@ internal class ImeArt(c: Context, private val pick: Boolean, private val other: 
         p.style = Paint.Style.FILL
     }
 
-    private fun withAlpha(color: Int, a: Int) = Color.argb(a * Color.alpha(color) / 255, Color.red(color), Color.green(color), Color.blue(color))
+    private fun withAlpha(color: Int, a: Int) = Art.alpha(color, a)
     private fun blend(a: Int, b: Int, k: Float) = Color.argb(
         (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * k).toInt(), (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt(),
         (Color.green(a) + (Color.green(b) - Color.green(a)) * k).toInt(), (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k).toInt())
@@ -264,7 +269,7 @@ internal class WordsArt(c: Context, private val words: List<String>, private val
     override val cycleMs = if (filled) 160L * words.size + 200 else 3200L
     override val loop = !filled
     private val tilt = floatArrayOf(-3f, 2f, -1f, 3f, -2f, 1f, -2f, 2f, -1f, 2f, -3f)
-    private val font = text(650, 18f, Brand.INK)
+    private val font = text(650, 18f, Brand.text)
     private val labels = words.map { w -> TextUtilsEllipsize.fit(w, font, dp(366f - 38f)) }
     private val widths = labels.map { font.measureText(it) + dp(34f + 4f) }
     private val rows = ArrayList<List<Int>>()
@@ -301,16 +306,16 @@ internal class WordsArt(c: Context, private val words: List<String>, private val
                 c.rotate(tilt[i % tilt.size], x + cw / 2, top + dp(23f) + bob)
                 val rect = RectF(x + dp(1f), top + dp(1f) + bob, x + cw - dp(1f), top + dp(45f) + bob)
                 if (ink > 0f) {
-                    p.color = Color.argb((255 * ink).toInt(), 41, 35, 31)
+                    p.color = Brand.text((255 * ink).toInt())
                     c.drawRoundRect(rect, dp(22f), dp(22f), p)
                 }
                 if (ink < 1f) {
                     p.style = Paint.Style.STROKE; p.strokeWidth = dp(2f); p.pathEffect = dash
-                    p.color = Color.argb((158 * (1f - ink)).toInt(), 41, 35, 31)
+                    p.color = Brand.text((158 * (1f - ink)).toInt())
                     c.drawRoundRect(rect, dp(22f), dp(22f), p)
                     p.style = Paint.Style.FILL; p.pathEffect = null
                 }
-                font.color = if (ink > 0.5f) Brand.OAT else Brand.INK
+                font.color = if (ink > 0.5f) Brand.onSolid else Brand.text
                 font.textAlign = Paint.Align.CENTER
                 c.drawText(labels[i], x + cw / 2, rect.centerY() - (font.ascent() + font.descent()) / 2, font)
                 c.restore()
@@ -338,8 +343,8 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
     private val W = 368f; private val pad = 7f; private val gap = 5f; private val kh = 44f; private val rg = 8f; private val top = 52f
     private val kw = (W - 2 * pad - 9 * gap) / 10; private val step = kw + gap
     private val H = top + 4 * (kh + rg)
-    private val letter = text(500, 19f, Brand.INK).apply { textAlign = Paint.Align.CENTER }
-    private val fn = text(650, 15f, Brand.INK).apply { textAlign = Paint.Align.CENTER }
+    private val letter = text(500, 19f, Brand.text).apply { textAlign = Paint.Align.CENTER }
+    private val fn = text(650, 15f, Brand.text).apply { textAlign = Paint.Align.CENTER }
     private val centres = HashMap<Char, Pair<Float, Float>>()
 
     override fun onMeasure(w: Int, h: Int) = size(W, H + 2 * room)
@@ -348,9 +353,9 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
 
     override fun onDraw(c: Canvas) {
         c.save(); c.translate(0f, dp(room))
-        p.color = Brand.OAT
+        p.color = Brand.card
         c.drawRoundRect(0f, 0f, dp(W), dp(H), dp(28f), dp(28f), p)
-        Art.glyph(c, "grid", dp(14f + 12f), dp(top / 2), dp(24f), Brand.INK, p)
+        Art.glyph(c, "grid", dp(14f + 12f), dp(top / 2), dp(24f), Brand.text, p)
         p.color = Brand.MELON; c.drawCircle(dp(W - 14f - 19f), dp(top / 2), dp(19f), p)
         bird.draw(c, dp(W - 14f - 19f), dp(top / 2 + 1f), dp(24f * 921f / 980f), Brand.INK)
 
@@ -360,13 +365,13 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
 
         "qwertyuiop".forEachIndexed { i, ch -> key(c, pad + i * step, rowY(0), kw, ch) }
         "asdfghjkl".forEachIndexed { i, ch -> key(c, pad + step / 2 + i * step, rowY(1), kw, ch) }
-        fnKey(c, pad, rowY(2), kw * 1.5f, Art.KEY2, 22f) { cx, cy -> Art.glyph(c, "shift", cx, cy, dp(20f), Brand.INK, p) }
+        fnKey(c, pad, rowY(2), kw * 1.5f, Art.key2, 22f) { cx, cy -> Art.glyph(c, "shift", cx, cy, dp(20f), Brand.text, p) }
         "zxcvbnm".forEachIndexed { i, ch -> key(c, pad + step * 1.5f + i * step, rowY(2), kw, ch) }
-        fnKey(c, W - pad - kw * 1.5f, rowY(2), kw * 1.5f, Art.KEY2, 22f) { cx, cy -> Art.glyph(c, "del", cx, cy, dp(22f), Brand.INK, p) }
-        fnKey(c, pad, rowY(3), kw * 1.5f, Art.KEY2, 22f) { cx, cy -> c.drawText("?123", cx, cy - (fn.ascent() + fn.descent()) / 2, fn) }
-        fnKey(c, pad + step * 1.5f, rowY(3), kw, Art.KEY2, 22f) { cx, cy -> c.drawText(",", cx, cy - (fn.ascent() + fn.descent()) / 2, fn) }
-        fnKey(c, pad + step * 2.5f, rowY(3), W - 2 * pad - step * 5f, Art.KEY, 8f) { _, _ -> }
-        fnKey(c, W - pad - kw * 1.5f - step, rowY(3), kw, Art.KEY2, 22f) { cx, cy -> c.drawText(".", cx, cy - (fn.ascent() + fn.descent()) / 2, fn) }
+        fnKey(c, W - pad - kw * 1.5f, rowY(2), kw * 1.5f, Art.key2, 22f) { cx, cy -> Art.glyph(c, "del", cx, cy, dp(22f), Brand.text, p) }
+        fnKey(c, pad, rowY(3), kw * 1.5f, Art.key2, 22f) { cx, cy -> c.drawText("?123", cx, cy - (fn.ascent() + fn.descent()) / 2, fn) }
+        fnKey(c, pad + step * 1.5f, rowY(3), kw, Art.key2, 22f) { cx, cy -> c.drawText(",", cx, cy - (fn.ascent() + fn.descent()) / 2, fn) }
+        fnKey(c, pad + step * 2.5f, rowY(3), W - 2 * pad - step * 5f, Art.key, 8f) { _, _ -> }
+        fnKey(c, W - pad - kw * 1.5f - step, rowY(3), kw, Art.key2, 22f) { cx, cy -> c.drawText(".", cx, cy - (fn.ascent() + fn.descent()) / 2, fn) }
         fnKey(c, W - pad - kw * 1.5f, rowY(3), kw * 1.5f, Brand.MELON, 24f) { cx, cy -> Art.glyph(c, "enter", cx, cy, dp(22f), Brand.INK, p) }
 
         if (glide && trail > 0f) drawTrail(c, trail, fade)
@@ -375,7 +380,7 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
         if (glide) {
             val word = if (still) 1f else Art.seg(t, 0.5f, 0.58f) * fade
             if (word > 0f) {
-                val tp = text(700, 18f, Color.argb((255 * word).toInt(), 41, 35, 31)).apply { textAlign = Paint.Align.CENTER }
+                val tp = text(700, 18f, Brand.text((255 * word).toInt())).apply { textAlign = Paint.Align.CENTER }
                 c.drawText("hey", dp(W / 2), dp(top / 2) - (tp.ascent() + tp.descent()) / 2, tp)
             }
         } else drawShot(c)
@@ -383,15 +388,15 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
     }
 
     private fun key(c: Canvas, x: Float, y: Float, w: Float, ch: Char) {
-        p.color = Color.argb(33, 41, 35, 31)
+        p.color = Art.shade
         c.drawRoundRect(dp(x), dp(y + 1f), dp(x + w), dp(y + kh + 1f), dp(8f), dp(8f), p)
-        p.color = Art.KEY
+        p.color = Art.key
         c.drawRoundRect(dp(x), dp(y), dp(x + w), dp(y + kh), dp(8f), dp(8f), p)
         centres[ch] = (x + w / 2) to (y + kh / 2)
     }
 
     private fun fnKey(c: Canvas, x: Float, y: Float, w: Float, color: Int, r: Float, label: (Float, Float) -> Unit) {
-        p.color = Color.argb(33, 41, 35, 31)
+        p.color = Art.shade
         c.drawRoundRect(dp(x), dp(y + 1f), dp(x + w), dp(y + kh + 1f), dp(r), dp(r), p)
         p.color = color
         c.drawRoundRect(dp(x), dp(y), dp(x + w), dp(y + kh), dp(r), dp(r), p)
@@ -433,18 +438,18 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
         miniShot(c, cx - dp(33f), cardTop, dp(66f), dp(92f), a, dp(12f))
         c.restore()
         if (chip <= 0f) return
-        val label = text(600, 16f, Color.argb((255 * chip).toInt(), 41, 35, 31))
+        val label = text(600, 16f, Brand.text((255 * chip).toInt()))
         val lw = label.measureText("Screenshot")
         val w = dp(12f) + dp(19f) + dp(8f) + lw + dp(8f) + dp(26f) + dp(8f) + dp(16f) + dp(10f)
         val l = (width - w) / 2; val t0 = dp(top / 2 - 19f)
         c.save(); c.scale(0.94f + 0.06f * chip, 0.94f + 0.06f * chip, width / 2f, dp(top / 2))
-        p.color = Color.argb((255 * chip).toInt(), 231, 223, 209)
+        p.color = Art.alpha(Art.key2, (255 * chip).toInt())
         c.drawRoundRect(l, t0, l + w, t0 + dp(38f), dp(19f), dp(19f), p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.5f); p.color = Color.argb((102 * chip).toInt(), 41, 35, 31)
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.5f); p.color = Brand.text((102 * chip).toInt())
         c.drawRoundRect(l, t0, l + w, t0 + dp(38f), dp(19f), dp(19f), p); p.style = Paint.Style.FILL
         var x = l + dp(12f)
         val cy = dp(top / 2)
-        val ink = Color.argb((255 * chip).toInt(), 41, 35, 31)
+        val ink = Brand.text((255 * chip).toInt())
         Art.glyph(c, "clip", x + dp(9.5f), cy, dp(19f), ink, p); x += dp(19f + 8f)
         c.drawText("Screenshot", x, cy - (label.ascent() + label.descent()) / 2, label); x += lw + dp(8f)
         miniShot(c, x, cy - dp(15f), dp(26f), dp(30f), (255 * chip).toInt(), dp(5f)); x += dp(26f + 8f)
@@ -468,8 +473,8 @@ internal class KeysArt(c: Context, private val shot: Boolean) : ArtView(c) {
 internal class ClipArt(c: Context) : ArtView(c) {
     override val cycleMs = 2400L
     private val sentence = "Running ten minutes late, start without me."
-    private val body = text(600, 21f, Brand.INK).apply { letterSpacing = -0.01f }
-    private val small = text(650, 15f, Brand.INK)
+    private val body = text(600, 21f, Brand.text).apply { letterSpacing = -0.01f }
+    private val small = text(650, 15f, Brand.text)
     private val inner = 320f
     private val full = layout(sentence)
     private val n = 38
@@ -486,7 +491,7 @@ internal class ClipArt(c: Context) : ArtView(c) {
         setMeasuredDimension(dp(368f).toInt(), (dp(24f + 64f + 18f) + full.height + dp(20f + 1.5f + 16f + 19f + 22f)).toInt())
 
     override fun onDraw(c: Canvas) {
-        p.color = Brand.OAT
+        p.color = Brand.card
         c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(28f), dp(28f), p)
         val play = if (still) 1f else Art.seg(t, 0.05f, 0.95f)
         // the wave: 38 bars over the full width, the played part in ink
@@ -494,7 +499,7 @@ internal class ClipArt(c: Context) : ArtView(c) {
         for (i in 0 until n) {
             val x = dp(24f) + i * (bw + dp(4f))
             val h = dp(heights[i]); val cy = dp(24f + 32f)
-            p.color = if ((i + 0.5f) / n <= play) Brand.INK else Color.argb(64, 41, 35, 31)
+            p.color = if ((i + 0.5f) / n <= play) Brand.text else Brand.text(64)
             c.drawRoundRect(x, cy - h / 2, x + bw, cy + h / 2, dp(3f), dp(3f), p)
         }
         val typed = sentence.substring(0, (sentence.length * play).toInt().coerceIn(0, sentence.length))
@@ -502,15 +507,15 @@ internal class ClipArt(c: Context) : ArtView(c) {
         (if (typed.length == sentence.length) full else layout(typed)).draw(c)
         c.restore()
         val lineY = dp(24f + 64f + 18f) + full.height + dp(20f)
-        p.color = Color.argb(36, 41, 35, 31)
+        p.color = Brand.text(36)
         c.drawRect(dp(24f), lineY, width - dp(24f), lineY + dp(1.5f), p)
         val fy = lineY + dp(1.5f + 16f + 9.5f)
         val ty = fy - (small.ascent() + small.descent()) / 2
-        Art.glyph(c, "lock", dp(24f + 9.5f), fy, dp(19f), Brand.INK, p)
+        Art.glyph(c, "lock", dp(24f + 9.5f), fy, dp(19f), Brand.text, p)
         c.drawText("Stored privately", dp(24f + 19f + 7f), ty, small)
         val dw = small.measureText("Delete anytime")
         c.drawText("Delete anytime", width - dp(24f) - dw, ty, small)
-        Art.glyph(c, "bin", width - dp(24f) - dw - dp(7f + 9.5f), fy, dp(19f), Brand.INK, p)
+        Art.glyph(c, "bin", width - dp(24f) - dw - dp(7f + 9.5f), fy, dp(19f), Brand.text, p)
     }
 }
 
@@ -533,7 +538,7 @@ internal class StepDots(c: Context) : ArtView(c) {
         for (i in 1..6) {
             val on = max(0f, 1f - abs(at - i))
             val w = dp(6f) + dp(14f) * on
-            p.color = if (i <= at + 0.5f) Brand.INK else Art.QUIET
+            p.color = if (i <= at + 0.5f) Brand.text else Art.quiet
             c.drawRoundRect(x, 0f, x + w, dp(6f), dp(3f), dp(3f), p)
             x += w + dp(6f)
         }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.aniket.voicebubble
 
-import android.graphics.Color
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -30,9 +29,9 @@ class WordsPage(private val ui: Ui) {
         val recent = Words.recentFixes(a).take(5)
         when {
             Words.list(a).isEmpty() -> fixes.addView(ui.text("Add the names and words Myna gets wrong, like your friends, brands or the tools you use. " +
-                "From then on, anything that sounds close is typed your way.", 500, 15f, Color.argb(205, 41, 35, 31)))
+                "From then on, anything that sounds close is typed your way.", 500, 15f, Brand.text(205)))
             recent.isNotEmpty() -> fixes.addView(ui.column().apply {
-                setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.OAT, 18f)
+                setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.card, 18f)
                 addView(ui.text("Fixed this week", 700, 15f))
                 for ((from, to, n) in recent) addView(ui.text("$from → $to · ${if (n == 1) "once" else "$n times"}", 500, 15f), ui.lp(top = 4))
             })
@@ -51,10 +50,10 @@ class ChipEditor(private val ui: Ui, private val hint: String, private val items
 
     fun addTo(col: LinearLayout) {
         val input = EditText(a).apply {
-            hint = this@ChipEditor.hint; setHintTextColor(Brand.MUTED); setTextColor(Brand.INK)
+            hint = this@ChipEditor.hint; setHintTextColor(Brand.muted); setTextColor(Brand.text)
             Brand.type(this, 500, 16.5f); isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_DONE
-            background = ui.rounded(Brand.OAT, 26f); setPadding(ui.px(18), 0, ui.px(18), 0)
+            background = ui.rounded(Brand.card, 26f); setPadding(ui.px(18), 0, ui.px(18), 0)
         }
         val submit = {
             val w = input.text.toString()
@@ -65,7 +64,7 @@ class ChipEditor(private val ui: Ui, private val hint: String, private val items
             orientation = LinearLayout.HORIZONTAL
             addView(input, LinearLayout.LayoutParams(0, ui.px(52), 1f).apply { marginEnd = ui.px(8) })
             addView(View(a).apply {
-                background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.INK, 26f), Mark(Mark.Kind.PLUS, ui.dp, Brand.OAT)))
+                background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.button, 26f), Mark(Mark.Kind.PLUS, ui.dp, Brand.onButton)))
                     .apply { setLayerInset(1, ui.px(15), ui.px(15), ui.px(15), ui.px(15)) }
                 contentDescription = "Add"
                 Brand.pressable(this); setOnClickListener { submit() }
@@ -81,10 +80,10 @@ class ChipEditor(private val ui: Ui, private val hint: String, private val items
             chips.addView(LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(ui.px(16), 0, ui.px(8), 0); minimumHeight = ui.px(40)
-                background = ui.rounded(Brand.OAT, 20f)
+                background = ui.rounded(Brand.card, 20f)
                 addView(ui.text(w, 650, 16f), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = ui.px(10) })
                 addView(View(a).apply {
-                    background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Color.argb(26, 41, 35, 31), 12f), Mark(Mark.Kind.CROSS, ui.dp)))
+                    background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.text(26), 12f), Mark(Mark.Kind.CROSS, ui.dp)))
                         .apply { setLayerInset(1, ui.px(5), ui.px(5), ui.px(5), ui.px(5)) }
                     contentDescription = "Remove $w"
                     setOnClickListener { remove(w); refresh(); changed() }

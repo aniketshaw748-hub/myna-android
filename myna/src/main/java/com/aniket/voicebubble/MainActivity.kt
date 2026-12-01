@@ -5,6 +5,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
     private var historyPage: HistoryPage? = null
     private val onUpdate: (Updater.State) -> Unit = { runOnUiThread { render() } }
     private var onboarding: Onboarding? = null  // the first run, while it is on screen
+    private var restoreScroll = 0               // where the page was scrolled before the screen was re-created
 
     private companion object {
         const val ASK_PHOTOS = 2                // permission request: photos, for pasting screenshots
@@ -95,13 +97,27 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Android 11 and older: start in the Look picked in Settings (12 and newer keep it for the app themselves). */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Look.override(base)?.let { applyOverrideConfiguration(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Look.applyOnStart(this)
+        Brand.dark = Look.isDark(this)           // before anything is built: every colour role reads it
+        savedInstanceState?.let { s ->           // a change of Look re-creates the screen: come back to the same place
+            tab = runCatching { Tab.valueOf(s.getString("tab", "")) }.getOrDefault(Tab.HOME)
+            settingsOpen = s.getBoolean("settings")
+            sub = s.getString("sub")?.let { n -> runCatching { Sub.valueOf(n) }.getOrNull() }
+            restoreScroll = s.getInt("scroll")
+        }
         ui = Ui(this)
         Onboarding.rememberPreviousKeyboard(this)
         content = FrameLayout(this)
         tabBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Brand.OAT)
+            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Brand.card)
             setPadding(0, ui.px(8), 0, ui.px(10))
         }
         setContentView(LinearLayout(this).apply {
@@ -110,6 +126,14 @@ class MainActivity : Activity() {
             addView(tabBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
         receiveShared(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("tab", tab.name)
+        outState.putBoolean("settings", settingsOpen)
+        sub?.let { outState.putString("sub", it.name) }
+        (content.getChildAt(0) as? ScrollView)?.let { outState.putInt("scroll", it.scrollY) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -270,6 +294,10 @@ class MainActivity : Activity() {
                 tab == Tab.HISTORY -> content.addView(HistoryPage(ui).also { historyPage = it }.view())
                 tab == Tab.WORDS -> content.addView(scroll(WordsPage(ui).view()))
             }
+            if (restoreScroll > 0) {
+                val y = restoreScroll; restoreScroll = 0
+                (content.getChildAt(0) as? ScrollView)?.let { sv -> sv.post { sv.scrollTo(0, y) } }
+            }
             buildTabs(visible = !settingsOpen && sub == null)
         }
         if (settingsOpen && sub == null) showFooter(st)
@@ -292,11 +320,12 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
                 addView(View(this@MainActivity).apply {
                     background = android.graphics.drawable.LayerDrawable(arrayOf(
-                        ui.rounded(if (on) Brand.MELON else android.graphics.Color.TRANSPARENT, 15f), Mark(icon, ui.dp))).apply {
+                        ui.rounded(if (on) Brand.MELON else android.graphics.Color.TRANSPARENT, 15f),
+                        Mark(icon, ui.dp, if (on) Brand.INK else Brand.text))).apply {   // ink on the melon pill, day and night
                         setLayerInset(1, ui.px(18), ui.px(5), ui.px(18), ui.px(5))
                     }
                 }, LinearLayout.LayoutParams(ui.px(56), ui.px(30)))
-                addView(ui.text(label, 650, 13f, if (on) Brand.INK else Brand.MUTED), ui.lp(WRAP_CONTENT, top = 5))
+                addView(ui.text(label, 650, 13f, if (on) Brand.text else Brand.muted), ui.lp(WRAP_CONTENT, top = 5))
                 setOnClickListener { if (tab != t) { tab = t; render() } }
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         }
@@ -334,10 +363,10 @@ class MainActivity : Activity() {
             "The bird sits on the keyboard, and payment apps keep working",
             chevron(), ::nextKeyboardStep)), ui.lp(bottom = 10))
         val box = tryBox ?: EditText(this).apply {
-            hint = "Tap here and try it"; setHintTextColor(Brand.MUTED); setTextColor(Brand.INK)
+            hint = "Tap here and try it"; setHintTextColor(Brand.muted); setTextColor(Brand.text)
             Brand.type(this, 500, 17f); setLineSpacing(0f, 1.2f)
             gravity = Gravity.TOP; minHeight = ui.px(128)
-            background = ui.rounded(Brand.OAT, 18f)
+            background = ui.rounded(Brand.card, 18f)
             setPadding(ui.px(18), ui.px(16), ui.px(18), ui.px(16))
         }.also { tryBox = it }
         (box.parent as? LinearLayout)?.removeView(box)
@@ -380,6 +409,8 @@ class MainActivity : Activity() {
             }, chevron()) { if (keyboardChosen()) openKeyboardSettings() else nextKeyboardStep() },
             ui.setting("Floating bird", if (bubble) "On. A bird over any keyboard" else "Off. For talking with another keyboard",
                 chevron(), ::openAccessibility),
+            ui.setting("Look", "The app and the keyboard",
+                ui.segments(listOf("System", "Light", "Dark"), prefs.look.coerceIn(Look.SYSTEM, Look.DARK)) { Look.set(this, it) }),
         ))
 
         val photos = ScreenshotAccess.granted(this)
@@ -459,7 +490,7 @@ class MainActivity : Activity() {
         val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
         column.addView(ui.pageTitle("While it works", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { sub = null; render() }))
         column.addView(ui.text("Myna shows one of these while it turns your voice into text. Make the list yours.", 500, 15f,
-            android.graphics.Color.argb(205, 41, 35, 31)), ui.lp(bottom = 14))
+            Brand.text(205)), ui.lp(bottom = 14))
         val reset = ui.outlineButton("Use Myna's own words") { WorkingWords.reset(this); shown = ""; render() }
         ChipEditor(ui, "Add a word, like Unmumbling", { WorkingWords.list(this) },
             { WorkingWords.add(this, it) }, { WorkingWords.remove(this, it) }) {
@@ -475,7 +506,7 @@ class MainActivity : Activity() {
         val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
         column.addView(ui.pageTitle("Bring your words", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { sub = null; render() }))
         column.addView(ui.text("Myna takes the words you taught your old keyboard, so it suggests them and stops changing them.", 500, 15f,
-            android.graphics.Color.argb(205, 41, 35, 31)), ui.lp(bottom = 14))
+            Brand.text(205)), ui.lp(bottom = 14))
         column.addView(ui.group(
             ui.setting("From a file", "A Gboard or SwiftKey export, or any list of words", chevron()) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_WORDS)
@@ -486,15 +517,15 @@ class MainActivity : Activity() {
             },
         ))
         if (importNote.isNotEmpty()) column.addView(ui.column().apply {
-            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.INK, 18f)
-            addView(ui.text(importNote, 650, 15.5f, Brand.OAT).apply { setLineSpacing(0f, 1.2f) })
+            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.note, 18f)
+            addView(ui.text(importNote, 650, 15.5f, Brand.onNote).apply { setLineSpacing(0f, 1.2f) })
         }, ui.lp(bottom = 12))
 
         column.addView(ui.text("How to get your words out", 700, 17f), ui.lp(top = 8, bottom = 10))
         for ((keyboard, how) in VocabularyImport.HELP) column.addView(ui.column().apply {
-            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.OAT, 18f)
+            setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14)); background = ui.rounded(Brand.card, 18f)
             addView(ui.text(keyboard, 700, 15.5f))
-            addView(ui.text(how, 500, 14.5f, android.graphics.Color.argb(205, 41, 35, 31)).apply { setLineSpacing(0f, 1.2f) }, ui.lp(top = 4))
+            addView(ui.text(how, 500, 14.5f, Brand.text(205)).apply { setLineSpacing(0f, 1.2f) }, ui.lp(top = 4))
         }, ui.lp(bottom = 10))
         return column
     }
@@ -718,11 +749,12 @@ class MainActivity : Activity() {
         column.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(ui.px(18), 0, ui.px(10), 0); minimumHeight = ui.px(62)
-            background = ui.rounded(Brand.INK, 18f)
-            addView(ui.text("Update ready", 650, 18f, Brand.OAT), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(ui.text("Install", 700, 16f).apply {
+            background = ui.rounded(Brand.note, 18f)
+            addView(ui.text("Update ready", 650, 18f, Brand.onNote), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            // an oat pill on the ink card by day; by night the melon main button on the raised card
+            addView(ui.text("Install", 700, 16f, Brand.INK).apply {
                 gravity = Gravity.CENTER; setPadding(ui.px(18), 0, ui.px(18), 0); minHeight = ui.px(42)
-                background = ui.rounded(Brand.OAT, 21f)
+                background = ui.rounded(if (Brand.dark) Brand.MELON else Brand.OAT, 21f)
                 Brand.pressable(this); setOnClickListener { installUpdate() }
             })
         }, ui.lp(bottom = 10))

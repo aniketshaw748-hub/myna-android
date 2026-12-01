@@ -4,7 +4,6 @@ package com.aniket.voicebubble
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaPlayer
 import android.os.Handler
@@ -63,7 +62,7 @@ class HistoryPage(private val ui: Ui) {
                 DateUtils.isToday(e.id + 86_400_000L) -> "Yesterday"
                 else -> DateFormat.format("EEE d MMM", Date(e.id)).toString()
             }
-            if (day != lastDay) { list.addView(ui.text(day, 700, 14f, Color.argb(190, 41, 35, 31)), ui.lp(top = if (lastDay.isEmpty()) 0 else 8, bottom = 10)); lastDay = day }
+            if (day != lastDay) { list.addView(ui.text(day, 700, 14f, Brand.text(190)), ui.lp(top = if (lastDay.isEmpty()) 0 else 8, bottom = 10)); lastDay = day }
             list.addView(item(e))
         }
     }
@@ -74,7 +73,7 @@ class HistoryPage(private val ui: Ui) {
         val dur = "%d:%02d".format(e.ms / 60000, (e.ms / 1000) % 60)
         val card = ui.column().apply {
             setPadding(ui.px(16), ui.px(14), ui.px(16), ui.px(14))
-            background = ui.rounded(Brand.OAT, 18f)
+            background = ui.rounded(Brand.card, 18f)
             layoutParams = ui.lp(bottom = 10)
             if (!open) {
                 // Tap a closed one to copy it; long-press opens it (play bar, Copy, Delete).
@@ -91,12 +90,12 @@ class HistoryPage(private val ui: Ui) {
         if (!open) {
             card.addView(LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(ui.text("$time · $dur", 500, 13.5f, Brand.MUTED), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                addView(ui.text("$time · $dur", 500, 13.5f, Brand.muted), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
                 if (e.audio != null) addView(playButton(e, null), LinearLayout.LayoutParams(ui.px(34), ui.px(34)))
             }, ui.lp(top = 10))
             return card
         }
-        val status = ui.text("$time · $dur", 500, 13.5f, Brand.MUTED)
+        val status = ui.text("$time · $dur", 500, 13.5f, Brand.muted)
         if (e.audio != null) {
             val wave = Wave(e.id)
             card.addView(LinearLayout(a).apply {
@@ -109,12 +108,12 @@ class HistoryPage(private val ui: Ui) {
         card.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(status, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(ui.text(if (e.model > 0) "Myna ${e.model}" else "", 500, 13.5f, Brand.MUTED))
+            addView(ui.text(if (e.model > 0) "Myna ${e.model}" else "", 500, 13.5f, Brand.muted))
         }, ui.lp(top = 10))
         card.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(ui.text("Copy", 700, 15f, Brand.OAT).apply {
-                gravity = Gravity.CENTER; background = ui.rounded(Brand.INK, 20f); Brand.pressable(this)
+            addView(ui.text("Copy", 700, 15f, Brand.onButton).apply {
+                gravity = Gravity.CENTER; background = ui.rounded(Brand.button, 20f); Brand.pressable(this)
                 setOnClickListener { copy(e.text) }
             }, LinearLayout.LayoutParams(0, ui.px(40), 1f).apply { marginEnd = ui.px(8) })
             addView(ui.outlineButton("Delete") { stop(); History.delete(a, e.id); openId = 0; fill() },
@@ -130,8 +129,8 @@ class HistoryPage(private val ui: Ui) {
 
     private fun playButton(e: History.Entry, open: Pair<Wave, TextView>?) = View(a).apply {
         val playing = playingId == e.id && player?.isPlaying == true
-        background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.INK, 17f),
-            Mark(if (playing) Mark.Kind.PAUSE else Mark.Kind.PLAY, ui.dp, Brand.OAT))).apply { setLayerInset(1, ui.px(9), ui.px(9), ui.px(9), ui.px(9)) }
+        background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.solid, 17f),
+            Mark(if (playing) Mark.Kind.PAUSE else Mark.Kind.PLAY, ui.dp, Brand.onSolid))).apply { setLayerInset(1, ui.px(9), ui.px(9), ui.px(9), ui.px(9)) }
         Brand.pressable(this)
         setOnClickListener {
             if (open == null) { openId = e.id; fill(); main.post { toggle(e) }; return@setOnClickListener }
@@ -196,7 +195,7 @@ class HistoryPage(private val ui: Ui) {
             for (i in bars.indices) {
                 val h = 4 * ui.dp + (height - 4 * ui.dp) * bars[i]
                 val x = i * (w + gap)
-                paint.color = if (i / bars.size.toFloat() < progress) Brand.INK else Color.argb(64, 41, 35, 31)
+                paint.color = if (i / bars.size.toFloat() < progress) Brand.text else Brand.text(64)
                 c.drawRoundRect(x, (height - h) / 2, x + w, (height + h) / 2, w / 2, w / 2, paint)
             }
         }

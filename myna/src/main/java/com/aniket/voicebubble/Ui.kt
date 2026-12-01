@@ -29,7 +29,7 @@ class Ui(val a: Activity) {
     fun lp(w: Int = MATCH_PARENT, h: Int = WRAP_CONTENT, top: Int = 0, bottom: Int = 0, weight: Float = 0f) =
         LinearLayout.LayoutParams(w, h, weight).apply { topMargin = px(top); bottomMargin = px(bottom) }
 
-    fun text(s: String, weight: Int, sp: Float, color: Int = Brand.INK) = TextView(a).apply {
+    fun text(s: String, weight: Int, sp: Float, color: Int = Brand.text) = TextView(a).apply {
         text = s; setTextColor(color); Brand.type(this, weight, sp); setLineSpacing(0f, 1.25f)
     }
 
@@ -39,7 +39,7 @@ class Ui(val a: Activity) {
 
     /** The bird above a one-line title: how Setup and Home start. */
     fun header(parent: LinearLayout, title: String, birdTop: Int = 44) {
-        parent.addView(View(a).apply { background = BirdDrawable(Brand.INK) },
+        parent.addView(View(a).apply { background = BirdDrawable(Brand.text) },
             LinearLayout.LayoutParams(px(150), px(99)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = px(birdTop) })
         parent.addView(text(title, 800, 36f).apply { letterSpacing = -0.025f; gravity = Gravity.CENTER; setLineSpacing(0f, 1f) },
             lp(top = 22, bottom = 26))
@@ -54,31 +54,31 @@ class Ui(val a: Activity) {
     }
 
     fun roundButton(icon: Drawable, onClick: () -> Unit) = View(a).apply {
-        background = android.graphics.drawable.LayerDrawable(arrayOf(rounded(Brand.OAT, 20f), icon)).apply {
+        background = android.graphics.drawable.LayerDrawable(arrayOf(rounded(Brand.card, 20f), icon)).apply {
             setLayerInset(1, px(9), px(9), px(9), px(9))
         }
         Brand.pressable(this); setOnClickListener { onClick() }
     }
 
-    fun mainButton(label: String, onClick: () -> Unit) = text(label, 700, 18f, Brand.OAT).apply {
-        gravity = Gravity.CENTER; minHeight = px(58); background = rounded(Brand.INK, 29f)
+    fun mainButton(label: String, onClick: () -> Unit) = text(label, 700, 18f, Brand.onButton).apply {
+        gravity = Gravity.CENTER; minHeight = px(58); background = rounded(Brand.button, 29f)
         Brand.pressable(this); setOnClickListener { onClick() }
         layoutParams = lp()
     }
 
     fun outlineButton(label: String, onClick: () -> Unit) = text(label, 700, 15f).apply {
         gravity = Gravity.CENTER; setPadding(px(18), 0, px(18), 0); minHeight = px(40)
-        background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = 20 * dp; setStroke(px(2), Brand.INK) }
+        background = GradientDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = 20 * dp; setStroke(px(2), Brand.text) }
         Brand.pressable(this); setOnClickListener { onClick() }
     }
 
-    fun smallText(s: String) = text(s, 500, 13.5f, Color.argb(210, 41, 35, 31)).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.3f) }
+    fun smallText(s: String) = text(s, 500, 13.5f, Brand.text(210)).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.3f) }
 
-    /** An oat group of settings rows with hairlines between them. */
+    /** A card of settings rows with hairlines between them. */
     fun group(vararg rows: View) = column().apply {
-        background = rounded(Brand.OAT, 18f)
+        background = rounded(Brand.card, 18f)
         rows.forEachIndexed { i, r ->
-            if (i > 0) addView(View(a).apply { setBackgroundColor(Color.argb(23, 41, 35, 31)) }, LinearLayout.LayoutParams(MATCH_PARENT, 1))
+            if (i > 0) addView(View(a).apply { setBackgroundColor(Brand.text(23)) }, LinearLayout.LayoutParams(MATCH_PARENT, 1))
             addView(r)
         }
         layoutParams = lp(bottom = 12)
@@ -90,7 +90,7 @@ class Ui(val a: Activity) {
         setPadding(px(16), px(8), px(16), px(8))
         addView(column().apply {
             addView(text(label, 650, 16.5f).apply { setLineSpacing(0f, 1.15f) })
-            sub?.let { addView(text(it, 500, 13f, Brand.MUTED), lp(top = 3)) }
+            sub?.let { addView(text(it, 500, 13f, Brand.muted), lp(top = 3)) }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(10) })
         right?.let { addView(it) }
         onClick?.let { c -> Brand.pressable(this, 0.985f); setOnClickListener { c() } }
@@ -107,9 +107,10 @@ class Ui(val a: Activity) {
         }
         override fun onDraw(c: Canvas) {
             val r = height / 2f
-            paint.color = if (value) Brand.INK else Color.argb(52, 41, 35, 31)
+            paint.color = if (value) Brand.solid else Brand.text(52)
             c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
-            paint.color = if (value) Brand.MELON else Brand.OAT
+            // on: a melon knob; off: a card-coloured knob by day, a quiet oat one by night (a dark knob would vanish)
+            paint.color = if (value) Brand.MELON else if (Brand.dark) Brand.text(150) else Brand.card
             c.drawCircle(if (value) width - r else r, r, r - 3 * dp, paint)
         }
     }
@@ -117,13 +118,13 @@ class Ui(val a: Activity) {
     /** A row of choices with one picked, like 7 days / 30 days / Always. */
     fun segments(options: List<String>, picked: Int, onPick: (Int) -> Unit): View = LinearLayout(a).apply {
         orientation = LinearLayout.HORIZONTAL; setPadding(px(3), px(3), px(3), px(3))
-        background = rounded(Color.argb(20, 41, 35, 31), 14f)
+        background = rounded(Brand.text(20), 14f)
         fun draw(sel: Int) {
             removeAllViews()
             options.forEachIndexed { i, o ->
-                addView(text(o, 650, 13f, if (i == sel) Brand.OAT else Brand.INK).apply {
+                addView(text(o, 650, 13f, if (i == sel) Brand.onSolid else Brand.text).apply {
                     setPadding(px(8), px(7), px(8), px(7))
-                    background = if (i == sel) rounded(Brand.INK, 11f) else null
+                    background = if (i == sel) rounded(Brand.solid, 11f) else null
                     setOnClickListener { draw(i); onPick(i) }
                 })
             }
@@ -136,18 +137,18 @@ class Ui(val a: Activity) {
         val prefs = Prefs(a)
         val box = View(a)
         fun paintBox(on: Boolean) {
-            box.background = if (on) android.graphics.drawable.LayerDrawable(arrayOf(rounded(Brand.INK, 8f), Mark(Mark.Kind.CHECK, dp)))
-            else GradientDrawable().apply { cornerRadius = 8 * dp; setStroke(px(2.5f), Brand.INK) }
+            box.background = if (on) android.graphics.drawable.LayerDrawable(arrayOf(rounded(Brand.solid, 8f), Mark(Mark.Kind.CHECK, dp)))
+            else GradientDrawable().apply { cornerRadius = 8 * dp; setStroke(px(2.5f), Brand.text) }
         }
         paintBox(prefs.donate)
         return LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(px(16), px(16), px(16), px(16))
-            background = rounded(Brand.OAT, 18f)
+            background = rounded(Brand.card, 18f)
             addView(box, LinearLayout.LayoutParams(px(26), px(26)).apply { marginEnd = px(14); topMargin = px(1) })
             addView(column().apply {
                 addView(text("Help make Myna better", 700, 17f))
                 addView(text("Share your recordings and your fixes to train the next model. Optional, off by default.", 500, 14f,
-                    Color.argb(200, 41, 35, 31)), lp(top = 5))
+                    Brand.text(200)), lp(top = 5))
                 addView(text("What's shared", 700, 14f).apply {
                     paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
                     setPadding(0, px(8), 0, px(2)); setOnClickListener { whatsShared() }
@@ -165,16 +166,16 @@ class Ui(val a: Activity) {
         val body = column(22).apply {
             setPadding(px(22), px(14), px(22), px(26))
             background = GradientDrawable().apply {
-                setColor(Brand.OAT); cornerRadii = floatArrayOf(28 * dp, 28 * dp, 28 * dp, 28 * dp, 0f, 0f, 0f, 0f)
+                setColor(Brand.card); cornerRadii = floatArrayOf(28 * dp, 28 * dp, 28 * dp, 28 * dp, 0f, 0f, 0f, 0f)
             }
-            addView(View(a).apply { background = rounded(Color.argb(64, 41, 35, 31), 3f) },
+            addView(View(a).apply { background = rounded(Brand.text(64), 3f) },
                 LinearLayout.LayoutParams(px(40), px(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(18) })
             addView(text("What gets shared", 800, 26f).apply { setLineSpacing(0f, 1.05f) }, lp(bottom = 12))
             fun line(yes: Boolean, s: String) = LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(11), 0, px(11))
                 addView(View(a).apply {
                     background = android.graphics.drawable.LayerDrawable(arrayOf(
-                        rounded(if (yes) Brand.MELON else Color.argb(26, 41, 35, 31), 14f),
+                        rounded(if (yes) Brand.MELON else Brand.text(26), 14f),
                         Mark(if (yes) Mark.Kind.CHECK_INK else Mark.Kind.CROSS, dp)))
                 }, LinearLayout.LayoutParams(px(28), px(28)).apply { marginEnd = px(12) })
                 addView(text(s, 500, 15.5f), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -204,7 +205,7 @@ class Ui(val a: Activity) {
 }
 
 /** Small marks drawn in code: tick in a disc, chevron, check, cross, play, pause, gear, plus, tab icons. */
-class Mark(private val kind: Kind, private val dp: Float, private val color: Int = Brand.INK) : Drawable() {
+class Mark(private val kind: Kind, private val dp: Float, private val color: Int = Brand.text) : Drawable() {
     enum class Kind { TICK, CHEVRON, CHECK, CHECK_INK, CROSS, PLAY, PAUSE, GEAR, PLUS, HOME, CLOCK, WORDS, BACK }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -219,13 +220,13 @@ class Mark(private val kind: Kind, private val dp: Float, private val color: Int
         when (kind) {
             Kind.TICK -> {
                 paint.style = Paint.Style.FILL; c.drawCircle(cx, cy, 13 * dp, paint)
-                paint.style = Paint.Style.STROKE; paint.color = Brand.OAT; paint.strokeWidth = 2.4f * dp
+                paint.style = Paint.Style.STROKE; paint.color = Brand.onSolid; paint.strokeWidth = 2.4f * dp
                 path.moveTo(cx - 5 * dp, cy + 0.5f * dp); path.lineTo(cx - 1.5f * dp, cy + 4 * dp); path.lineTo(cx + 5.5f * dp, cy - 4 * dp)
             }
             Kind.CHEVRON -> { paint.strokeWidth = 2.6f * dp
                 path.moveTo(cx - 1 * dp, cy - 6 * dp); path.lineTo(cx + 5 * dp, cy); path.lineTo(cx - 1 * dp, cy + 6 * dp) }
             Kind.BACK -> { p(15f, 5f, true); p(8f, 12f); p(15f, 19f) }
-            Kind.CHECK, Kind.CHECK_INK -> { paint.color = if (kind == Kind.CHECK) Brand.OAT else Brand.INK; paint.strokeWidth = 2.4f * u
+            Kind.CHECK, Kind.CHECK_INK -> { paint.color = if (kind == Kind.CHECK) Brand.onSolid else Brand.INK; paint.strokeWidth = 2.4f * u
                 p(6.5f, 12.5f, true); p(10.5f, 16.5f); p(17.5f, 8f) }
             Kind.CROSS -> { paint.strokeWidth = 2.4f * u; p(8f, 8f, true); p(16f, 16f); p(16f, 8f, true); p(8f, 16f) }
             Kind.PLUS -> { paint.strokeWidth = 2.4f * u; p(12f, 5f, true); p(12f, 19f); p(5f, 12f, true); p(19f, 12f) }
