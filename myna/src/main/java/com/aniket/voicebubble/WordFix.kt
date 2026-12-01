@@ -39,6 +39,20 @@ internal object WordFix {
     private const val JOIN_MIN_LETTERS = 6         // "mule soft" is MuleSoft; "ex a" is not Exa
     private const val GUESS_MIN_LETTERS = 5        // shorter words of yours are matched exactly only
 
+    private const val MAX_FOR_MODEL = 100
+    private val NAME = Regex("\\p{L}+(?:[ -]\\p{L}+)*")
+
+    /**
+     * Your words ([mine]) as the speech model gets them: this is how a name you add reaches the model
+     * itself, which favours a listed word once it has begun to write it. Only names written in letters
+     * go: with an entry that has a dot, a digit or a word in capitals ("CLAUDE.md", "MCP") the model
+     * dropped and invented words in tests, and with a list of a thousand it dropped whole phrases. So
+     * those entries are left to the spelling step ([apply]), and the newest [MAX_FOR_MODEL] go at most.
+     */
+    fun forModel(mine: List<String>): List<String> = mine
+        .filter { w -> NAME.matches(w) && w.split(' ', '-').none { it.length > 1 && it.all(Char::isUpperCase) } }
+        .takeLast(MAX_FOR_MODEL)
+
     // A word: letters and digits, with an apostrophe only inside it ("don't", not the quotes around a word).
     private val TOKEN = Regex("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*(?:['’][\\p{L}\\p{M}\\p{N}]+)*|[^\\p{L}\\p{N}]+")
 

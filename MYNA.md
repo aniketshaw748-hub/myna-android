@@ -75,6 +75,11 @@ changes a word. Same model, code and rules as Myna for desktop.
    word it is really about, never changing a number, never for a word of four letters or fewer, and not
    at all when the dictionary cannot be asked.
 
+Before any of that, the speech model itself gets your words: `Session` passes `Words.forEngine` (names
+written in letters, the newest 100; `WordFix.forModel`) to `Engine.transcribe`, and `engine_jni.cpp` hands
+them to transcribe.cpp as the run's vocabulary. The engine favours a listed word once the model has begun
+to write it (its `docs/prompting.md`), so a name the model half-knows comes out whole.
+
 Corrections come from `MynaLearn` (the keyboard watches the box after a dictation, `Corrections.kt` finds
 the words you changed) through `Words.learn`: a fix that leads to one of your words is remembered; one
 whose heard words are all everyday words only counts from the second time. Changing one of your words

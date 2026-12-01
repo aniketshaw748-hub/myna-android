@@ -16,7 +16,7 @@ object Engine {
     init { System.loadLibrary("voicebubble") }
 
     private external fun nativeOpen(path: String, threads: Int): Long
-    private external fun nativeRun(handle: Long, pcm: FloatArray): String
+    private external fun nativeRun(handle: Long, pcm: FloatArray, words: Array<String>): String
     private external fun nativeClose(handle: Long)
 
     private val lock = Object()
@@ -38,11 +38,14 @@ object Engine {
         handle != 0L
     }
 
-    /** Transcribe 16 kHz mono float PCM. Blocking; call off the main thread. */
-    fun transcribe(pcm: FloatArray): String = synchronized(lock) {
+    /**
+     * Transcribe 16 kHz mono float PCM. [words] are the user's own words: the model favours them while it
+     * listens ([Words.forEngine]). Blocking; call off the main thread.
+     */
+    fun transcribe(pcm: FloatArray, words: List<String> = emptyList()): String = synchronized(lock) {
         if (handle == 0L) return ""
         val t0 = System.currentTimeMillis()
-        val text = nativeRun(handle, pcm).trim()
+        val text = nativeRun(handle, pcm, words.toTypedArray()).trim()
         Log.i(TAG, "transcribed ${pcm.size / 16} ms of audio in ${System.currentTimeMillis() - t0} ms")
         text
     }
