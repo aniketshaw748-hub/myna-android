@@ -9,14 +9,14 @@ import kotlin.math.abs
  * the same rules (audio_toolkit/text.rs and myna/learned.rs there): keep the two in step.
  *
  * Three steps at every word, the first that applies wins:
- * 1. a correction: a run Myna is known to write for one of your words ("hicks field" for
- *    "Higgsfield") is replaced. Exact words only, any capitals.
+ * 1. a correction: a run Myna is known to write for one of your words ("fig ma" for
+ *    "Figma") is replaced. Exact words only, any capitals.
  * 2. your word itself, in other capitals or split in pieces ("mule soft"), is written your way.
  * 3. a near-miss: a run of 1 to 3 heard words close to one of yours by spelling or sound is replaced.
  *
  * Step 3 is a guess, so it is careful on purpose. It never touches a run made only of everyday
- * words ("have" is never "Hapie"), never takes in a neighbour of the word it is really about
- * ("Akhilesh to" stays, and so does the "to" in "akilesh to"), never changes a number, and never
+ * words ("motion" is never "Notion"), never takes in a neighbour of the word it is really about
+ * ("Arvind to" stays, and so does the "to" in "aravind to"), never changes a number, and never
  * guesses for a word of four letters or fewer. A name that is heard as an everyday word is what
  * corrections (step 1) are for; they are learned from your own fixes ([learn]), and changing a word
  * back by hand stops Myna from making that change again.
@@ -70,9 +70,9 @@ internal object WordFix {
      * [all] after you changed [heard] (what Myna typed) to [typed] by hand. Only a fix that leads to one
      * of your words ([mine]) is kept.
      *
-     * When [heard] is made of everyday words ([everyday]: "happy" for "Hapie"), every later "happy" would
-     * become "Hapie", so that only comes into use once you have made the same fix twice. Changing one of
-     * your words back to what you said ("Hapie" to "happy") switches the change off, whether it was a
+     * When [heard] is made of everyday words ([everyday]: "motion" for "Notion"), every later "motion" would
+     * become "Notion", so that only comes into use once you have made the same fix twice. Changing one of
+     * your words back to what you said ("Notion" to "motion") switches the change off, whether it was a
      * correction, a word put together from pieces or a near-miss, and it then takes twice as many fixes
      * as before to bring it back.
      */

@@ -40,7 +40,7 @@ import kotlin.math.sin
  * Myna learns from your fixes. After a dictation is typed, its text box is watched for a few minutes. When
  * you change one of its words by hand (retype it, pick a suggestion, select and replace), Myna learns from
  * it: the new word goes in your words if it is a name or a term, and what Myna wrote for one of your words
- * becomes a correction ([Words.learn]). Whenever a fix teaches Myna something, a small "Learned Hapie" chip
+ * becomes a correction ([Words.learn]). Whenever a fix teaches Myna something, a small "Learned Notion" chip
  * pops up over the suggestions, once (tap it to undo exactly that). A fix that teaches nothing (an
  * ordinary-word fix the first time, a change of mind) shows nothing. Dictations made in incognito teach nothing.
  *
@@ -308,7 +308,7 @@ object MynaLearn {
             forget()
             return
         }
-        if (typing) {                                        // don't learn "Hap" on the way to "Hapie"
+        if (typing) {                                        // don't learn "Not" on the way to "Notion"
             if (r.fixes.isNotEmpty() && same(r.fixes, w.pending)) { w.pending = emptyList(); settle(w, r.fixes) }
             else { w.pending = r.fixes; if (r.fixes.isNotEmpty()) main.postDelayed(check, SETTLE_MS) }
             return

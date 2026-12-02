@@ -3,19 +3,19 @@ package com.aniket.voicebubble
 
 /**
  * Notices your own fixes after a dictation: compares the words Myna typed with what the text box holds
- * now and returns only clean swaps: one word for one ("happy" became "Hapie"), or two or three words
- * in a row for one word that sounds like them together, either way round ("hicks field" became
- * "Higgsfield", how a name Myna does not know is often heard; "NexGen" became "next gen", taking back
+ * now and returns only clean swaps: one word for one ("motion" became "Notion"), or two or three words
+ * in a row for one word that sounds like them together, either way round ("fig ma" became
+ * "Figma", how a name Myna does not know is often heard; "DevOps" became "dev ops", taking back
  * a change Myna made). Pure Kotlin, no Android, so it can be unit-tested.
  *
  * The dictation may sit in the middle of other text, and words may have been added or removed around
  * it. The two word sequences are lined up (longest common subsequence, after trimming the shared start
  * and end), and each stretch between two lined-up words is one edit. Ignored on purpose:
- * - case-only changes and punctuation stuck to a word ("Hapie," is "hapie"),
+ * - case-only changes and punctuation stuck to a word ("Notion," is "notion"),
  * - several words changed into several others, and words merged or split into ones that do not sound like them,
  * - swaps to a word that neither looks nor sounds like the old one (a change of mind, not a mishearing),
  * - a rewrite: more than [MAX_EDITS] edits inside the dictation means nothing is learned from it.
- * It cannot know whether a word is still being typed ("Hap" on the way to "Hapie"): the caller asks only
+ * It cannot know whether a word is still being typed ("Not" on the way to "Notion"): the caller asks only
  * once the edit has settled.
  */
 object Corrections {
@@ -77,7 +77,7 @@ object Corrections {
             if (!similar(gr.joinToString("") { r[it].key }, gt.joinToString("") { t[it].key })) continue
             var heard = gr.joinToString(" ") { r[it].text }
             var typed = gt.joinToString(" ") { t[it].text }
-            if (possessive(heard) && possessive(typed)) { heard = heard.dropLast(2); typed = typed.dropLast(2) }   // "happy's" to "Hapie's" is "happy" to "Hapie"
+            if (possessive(heard) && possessive(typed)) { heard = heard.dropLast(2); typed = typed.dropLast(2) }   // "motion's" to "Notion's" is "motion" to "Notion"
             fixes += Fix(heard, typed, startsSentence(now, t[gt[0]].start))
             fixed += gr.size
         }

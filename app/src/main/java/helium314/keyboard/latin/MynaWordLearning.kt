@@ -59,7 +59,7 @@ object MynaWordLearning {
         return (withWord.ifEmpty { candidates }).maxByOrNull(confidence)
     }
 
-    /** The form protected and counted words are compared in: "Taratala" at the start of a sentence is "taratala". */
+    /** The form protected and counted words are compared in: "Pelicona" at the start of a sentence is "pelicona". */
     fun key(word: String): String = word.trim().lowercase(Locale.ROOT)
 
     /**

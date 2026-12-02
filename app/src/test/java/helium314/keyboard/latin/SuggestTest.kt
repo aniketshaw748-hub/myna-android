@@ -124,16 +124,16 @@ class SuggestTest {
         val locale = Locale.ENGLISH
         MynaLearnedWords.init(latinIME)
         try {
-            // "taratala" is in no dictionary; "tarantula" would win
-            val before = shouldBeAutoCorrected("taratala", listOf(suggestion("tarantula", 900000, locale)),
+            // "pelicona" (a made-up place) is in no dictionary; "pelican" would win
+            val before = shouldBeAutoCorrected("pelicona", listOf(suggestion("pelican", 900000, locale)),
                 null, null, locale, confidenceAggressive)
-            MynaLearnedWords.protect("Taratala")
-            val after = shouldBeAutoCorrected("taratala", listOf(suggestion("tarantula", 900000, locale)),
+            MynaLearnedWords.protect("Pelicona")
+            val after = shouldBeAutoCorrected("pelicona", listOf(suggestion("pelican", 900000, locale)),
                 null, null, locale, confidenceAggressive)
             assert(before.last()) { "expected the unprotected word to be corrected, else this test proves nothing" }
             assert(!after.last())
         } finally {
-            MynaLearnedWords.forget("taratala")
+            MynaLearnedWords.forget("pelicona")
         }
     }
 

@@ -21,7 +21,7 @@ class MynaWordLearningTest {
 
     @Test fun `new word goes to the first group when English and Hinglish are tied`() {
         // the case HeliBoard dropped: two groups close in confidence, word in neither dictionary
-        assertEquals("en", pick(listOf(Group("en", 1), Group("hi-Latn", 1)), "taratala"))
+        assertEquals("en", pick(listOf(Group("en", 1), Group("hi-Latn", 1)), "pelicona"))
     }
 
     @Test fun `new word goes to the more confident group`() {
@@ -29,8 +29,8 @@ class MynaWordLearningTest {
     }
 
     @Test fun `new word stays with the group whose history already has it`() {
-        val groups = listOf(Group("en", 3), Group("hi-Latn", 1, history = setOf("higgsfield")))
-        assertEquals("hi-Latn", pick(groups, "higgsfield"))
+        val groups = listOf(Group("en", 3), Group("hi-Latn", 1, history = setOf("kubernetes")))
+        assertEquals("hi-Latn", pick(groups, "kubernetes"))
     }
 
     @Test fun `no groups, no group`() {
@@ -40,7 +40,7 @@ class MynaWordLearningTest {
     // ---- what may be learned --------------------------------------------------------------------------------------
 
     @Test fun `names and Hinglish spellings are learnable`() {
-        for (w in listOf("Taratala", "nhi", "kya", "Higgsfield", "don't", "e.g.", "MuleSoft"))
+        for (w in listOf("Pelicona", "nhi", "kya", "Kubernetes", "don't", "e.g.", "MuleSoft"))
             assertTrue(MynaWordLearning.isLearnableNewWord(w), w)
     }
 
@@ -54,12 +54,12 @@ class MynaWordLearningTest {
 
     @Test fun `a word is learned on its second kept use, in any capitalization`() {
         val c = KeptWordCounter()
-        assertNull(c.keepAndCheckLearned("Taratala"))
-        assertEquals(1, c.count("taratala"))
-        assertEquals("Taratala", c.keepAndCheckLearned("taratala", spellingKnown = false)) // at a sentence start, auto-capitalized
-        assertEquals(2, c.count("taratala")) // kept until the word is saved (the caller forgets it then)
-        c.forget("taratala")
-        assertEquals(0, c.count("taratala"))
+        assertNull(c.keepAndCheckLearned("Pelicona"))
+        assertEquals(1, c.count("pelicona"))
+        assertEquals("Pelicona", c.keepAndCheckLearned("pelicona", spellingKnown = false)) // at a sentence start, auto-capitalized
+        assertEquals(2, c.count("pelicona")) // kept until the word is saved (the caller forgets it then)
+        c.forget("pelicona")
+        assertEquals(0, c.count("pelicona"))
     }
 
     @Test fun `a word is learned in the spelling the user chose, not the automatic capital`() {
@@ -117,14 +117,14 @@ class MynaWordLearningTest {
     @Test fun `protection matches any capitalization and survives a restart`() {
         val f = File(tmp, "myna/protected_words.txt")
         val a = WordFile(f)
-        assertTrue(a.add("Taratala"))
-        assertFalse(a.add("Taratala")) // already there
-        assertTrue(a.containsKey("taratala"))
-        assertTrue(a.containsKey("TARATALA"))
-        assertFalse(a.containsKey("tarantula"))
+        assertTrue(a.add("Pelicona"))
+        assertFalse(a.add("Pelicona")) // already there
+        assertTrue(a.containsKey("pelicona"))
+        assertTrue(a.containsKey("PELICONA"))
+        assertFalse(a.containsKey("pelican"))
         val b = WordFile(f) // the keyboard process restarted
-        assertTrue(b.containsKey("taratala"))
-        assertEquals(listOf("Taratala"), b.all())
+        assertTrue(b.containsKey("pelicona"))
+        assertEquals(listOf("Pelicona"), b.all())
     }
 
     @Test fun `removing a word removes every capitalization`() {
@@ -180,7 +180,7 @@ class MynaWordLearningTest {
     // ---- a "Learned" chip waiting for the keys (MynaLearn) ---------------------------------------------------------
 
     @Test fun `a waiting chip shows only in its own box, never in a private one, for a minute`() {
-        val chip = MynaLateChip.Pending(listOf("Hapie"), "app/1/1", at = 1_000)
+        val chip = MynaLateChip.Pending(listOf("Notion"), "app/1/1", at = 1_000)
         assertTrue(MynaLateChip.showableIn(chip, "app/1/1", privateField = false))
         assertFalse(MynaLateChip.showableIn(chip, "app/2/129", privateField = false)) // another box
         assertFalse(MynaLateChip.showableIn(chip, "app/1/1", privateField = true)) // password or incognito
@@ -189,9 +189,9 @@ class MynaWordLearningTest {
     }
 
     @Test fun `waiting chips join only within the same box`() {
-        val a = MynaLateChip.Pending(listOf("Hapie"), "app/1/1", at = 0)
-        assertTrue(MynaLateChip.canMerge(a, MynaLateChip.Pending(listOf("Akhilesh"), "app/1/1", at = 5)))
-        assertFalse(MynaLateChip.canMerge(a, MynaLateChip.Pending(listOf("Akhilesh"), "other/1/1", at = 5)))
+        val a = MynaLateChip.Pending(listOf("Notion"), "app/1/1", at = 0)
+        assertTrue(MynaLateChip.canMerge(a, MynaLateChip.Pending(listOf("Arvind"), "app/1/1", at = 5)))
+        assertFalse(MynaLateChip.canMerge(a, MynaLateChip.Pending(listOf("Arvind"), "other/1/1", at = 5)))
     }
 
     @Test fun `a word file without a file still works in memory`() {

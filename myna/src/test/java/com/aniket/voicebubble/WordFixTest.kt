@@ -16,8 +16,8 @@ import java.io.File
 class WordFixTest {
     /** A stand-in for the keyboard's dictionary. */
     private val everyday: (String) -> Boolean = { it.lowercase() in setOf(
-        "a", "able", "after", "and", "check", "down", "ex", "field", "for", "get", "gift", "happy", "have",
-        "he", "her", "hey", "hicks", "i", "in", "is", "it", "model", "mule", "noise", "now", "open", "proceed",
+        "a", "able", "after", "and", "check", "down", "ex", "field", "for", "get", "gift", "have",
+        "he", "her", "hey", "fig", "i", "in", "is", "it", "ma", "model", "motion", "mule", "noise", "now", "open", "proceed",
         "say", "so", "soft", "team", "that", "the", "then", "this", "to", "today", "told", "use", "want", "we",
         "went", "while", "would") }
 
@@ -37,51 +37,51 @@ class WordFixTest {
     }
 
     @Test fun everydayWordsAreNeverChangedOnAGuess() {
-        unchanged("I have to say I am happy", "Hapie")
+        unchanged("I have to say it is in motion", "Notion")
         unchanged("then we proceed", "Parakeet")
         unchanged("I was able to", "Fable")
-        unchanged("use hicks field for that", "Higgsfield")
+        unchanged("use fig ma for that", "Figma")
     }
 
     @Test fun neighboursOfAWordHeardRightStay() {
         unchanged("This is a Parakeet model", "Parakeet")
-        unchanged("check it in Higgsfield, then", "Higgsfield")
-        unchanged("I told Akhilesh to check", "Akhilesh")
-        unchanged("Use Higgsfield for the video.", "Higgsfield")
+        unchanged("check it in Figma, then", "Figma")
+        unchanged("I told Arvind to check", "Arvind")
+        unchanged("Use Figma for the video.", "Figma")
         unchanged("Hugging Face has the model", "Hugging Face")
     }
 
     @Test fun neighboursOfANearMissStayToo() {
-        assertEquals("I told Akhilesh I would check", fix("I told akilesh I would check", listOf("Akhilesh")).first)
-        assertEquals("open Higgsfield to check", fix("open higsfield to check", listOf("Higgsfield")).first)
-        assertEquals("a Akhilesh model", fix("a akilesh model", listOf("Akhilesh")).first)
-        assertEquals("he Higgsfield", fix("he higsfield", listOf("Higgsfield")).first)
-        assertEquals("hey Hapie team", fix("hey hapi team", listOf("Hapie")).first)
+        assertEquals("I told Arvind I would check", fix("I told aravind I would check", listOf("Arvind")).first)
+        assertEquals("open Figma to check", fix("open figmah to check", listOf("Figma")).first)
+        assertEquals("a Arvind model", fix("a aravind model", listOf("Arvind")).first)
+        assertEquals("he Figma", fix("he figmah", listOf("Figma")).first)
+        assertEquals("hey Notion team", fix("hey notin team", listOf("Notion")).first)
     }
 
     @Test fun aNearMissThatIsNoWordIsStillFixed() {
-        val (fixed, changes) = fix("open hixfield for that", listOf("Higgsfield"))
-        assertEquals("open Higgsfield for that", fixed)
-        assertEquals(listOf("hixfield" to "Higgsfield"), changes)
-        assertEquals("use Higgsfield now", fix("use hix field now", listOf("Higgsfield")).first)
+        val (fixed, changes) = fix("open fikma for that", listOf("Figma"))
+        assertEquals("open Figma for that", fixed)
+        assertEquals(listOf("fikma" to "Figma"), changes)
+        assertEquals("use Figma now", fix("use fig mah now", listOf("Figma")).first)
     }
 
     @Test fun shortWordsOfYoursAreMatchedExactlyOnly() {
-        unchanged("so I went", "Sri")
+        unchanged("so I went", "Sam")
         unchanged("the mcq is in", "MCP")
-        assertEquals("then Sri went", fix("then sri went", listOf("Sri")).first)
+        assertEquals("then Sam went", fix("then sam went", listOf("Sam")).first)
     }
 
     @Test fun aLongWordHeardInPiecesIsPutTogether() {
         assertEquals("use MuleSoft for that", fix("use mule soft for that", listOf("MuleSoft")).first)
         unchanged("my ex a while", "Exa")
         assertEquals("the Hugging Face model", fix("the hugging face model", listOf("Hugging Face")).first)
-        assertEquals("it is NexGen", fix("it is nex-gen", listOf("NexGen")).first)
+        assertEquals("it is DevOps", fix("it is dev-ops", listOf("DevOps")).first)
     }
 
     @Test fun aPossessiveKeepsItsEnding() {
-        assertEquals("it is Akhilesh's model", fix("it is akhilesh's model", listOf("Akhilesh")).first)
-        assertEquals("it is Higgsfield's model", fix("it is hixfield's model", listOf("Higgsfield")).first)
+        assertEquals("it is Arvind's model", fix("it is arvind's model", listOf("Arvind")).first)
+        assertEquals("it is Figma's model", fix("it is fikma's model", listOf("Figma")).first)
         // A word of yours that ends in 's itself.
         unchanged("we went to Haldiram's today", "Haldiram's")
         assertEquals("we went to Haldiram's today", fix("we went to haldiram's today", listOf("Haldiram's")).first)
@@ -94,10 +94,10 @@ class WordFixTest {
     }
 
     @Test fun quotesAndHyphensStay() {
-        unchanged("say 'Higgsfield' now", "Higgsfield")
+        unchanged("say 'Figma' now", "Figma")
         unchanged("it is Chris' model", "Chris")
         unchanged("Wi-Fi is down", "Wi-Fi")
-        assertEquals("say 'Higgsfield' now", fix("say 'higgsfield' now", listOf("Higgsfield")).first)
+        assertEquals("say 'Figma' now", fix("say 'figma' now", listOf("Figma")).first)
     }
 
     @Test fun onlyCapitalsIsNotAFix() {
@@ -107,38 +107,38 @@ class WordFixTest {
     }
 
     @Test fun correctionsReplaceExactRuns() {
-        val learned = known("hicks field" to "Higgsfield", "happy" to "Hapie")
-        val (fixed, changes) = fix("Use hicks field, then (Happy) is in.", listOf("Higgsfield", "Hapie"), learned)
-        assertEquals("Use Higgsfield, then (Hapie) is in.", fixed)
+        val learned = known("fig ma" to "Figma", "motion" to "Notion")
+        val (fixed, changes) = fix("Use fig ma, then (Motion) is in.", listOf("Figma", "Notion"), learned)
+        assertEquals("Use Figma, then (Notion) is in.", fixed)
         assertEquals(2, changes.size)
         // Only the whole word, and the possessive goes along.
-        assertEquals("unhappy, Hapie's", fix("unhappy, happy's", listOf("Hapie"), learned).first)
+        assertEquals("emotion, Notion's", fix("emotion, motion's", listOf("Notion"), learned).first)
         // The longest correction wins.
-        assertEquals("so HF", fix("so happy field", listOf("Hapie", "HF"), known("happy" to "Hapie", "happy field" to "HF")).first)
+        assertEquals("so HF", fix("so motion field", listOf("Notion", "HF"), known("motion" to "Notion", "motion field" to "HF")).first)
         // Not for a word that has left your words, and not away from a word you added since.
-        assertEquals("so happy", fix("so happy", listOf("HF"), learned).first)
-        assertEquals("so Happy", fix("so happy", listOf("Hapie", "Happy"), learned).first)
+        assertEquals("so motion", fix("so motion", listOf("HF"), learned).first)
+        assertEquals("so Motion", fix("so motion", listOf("Notion", "Motion"), learned).first)
     }
 
     @Test fun keys() {
         assertEquals("next gen", WordFix.key("Next-Gen's"))
-        assertEquals("hicks field", WordFix.key("  Hicks   field, "))
+        assertEquals("fig ma", WordFix.key("  Fig   ma, "))
         assertEquals("", WordFix.key("..."))
     }
 
     @Test fun nothingIsGuessedWithoutADictionary() {
-        assertEquals("open hixfield", fix("open hixfield", listOf("Higgsfield"), ordinary = null).first)
-        assertEquals("open Higgsfield", fix("open higgsfield", listOf("Higgsfield"), ordinary = null).first)
+        assertEquals("open fikma", fix("open fikma", listOf("Figma"), ordinary = null).first)
+        assertEquals("open Figma", fix("open figma", listOf("Figma"), ordinary = null).first)
     }
 
     @Test fun lineBreaksAreKept() {
-        unchanged("the model\n\nHiggsfield is in", "Higgsfield")
+        unchanged("the model\n\nFigma is in", "Figma")
         assertEquals("mule\nsoft", fix("mule\nsoft", listOf("MuleSoft")).first)
     }
 
     @Test fun theModelGetsNamesWrittenInLettersOnly() {
-        val mine = listOf("Hapie", "Hugging Face", "CLAUDE.md", "MCP", "T3 Code", "yt-dlp", "Kling 3.0")
-        assertEquals(listOf("Hapie", "Hugging Face", "yt-dlp"), WordFix.forModel(mine))
+        val mine = listOf("Notion", "Hugging Face", "CLAUDE.md", "MCP", "VS Code", "yt-dlp", "Kling 3.0")
+        assertEquals(listOf("Notion", "Hugging Face", "yt-dlp"), WordFix.forModel(mine))
         assertEquals(100, WordFix.forModel(List(250) { "Name" + ('a' + it % 26) + ('a' + it / 26) }).size)
     }
 
@@ -147,63 +147,63 @@ class WordFixTest {
     private fun inUse(all: List<WordFix.Learned>) = all.filter { it.inUse }.map { it.from to it.to }
 
     @Test fun aFixToOneOfYourWordsIsLearned() {
-        val mine = listOf("Higgsfield", "Hapie")
+        val mine = listOf("Figma", "Notion")
         // A word that is no everyday word: at once.
-        var all = WordFix.learn(emptyList(), mine, "Hixfeld", "Higgsfield", everyday = false)
-        assertEquals(listOf("hixfeld" to "Higgsfield"), inUse(all))
+        var all = WordFix.learn(emptyList(), mine, "Figmuh", "Figma", everyday = false)
+        assertEquals(listOf("figmuh" to "Figma"), inUse(all))
         // Everyday words: only the second time.
-        all = WordFix.learn(all, mine, "happy", "hapie", everyday = true)
+        all = WordFix.learn(all, mine, "motion", "notion", everyday = true)
         assertEquals(1, inUse(all).size)
-        all = WordFix.learn(all, mine, "Happy", "Hapie", everyday = true)
-        assertEquals(listOf("hixfeld" to "Higgsfield", "happy" to "Hapie"), inUse(all))
+        all = WordFix.learn(all, mine, "Motion", "Notion", everyday = true)
+        assertEquals(listOf("figmuh" to "Figma", "motion" to "Notion"), inUse(all))
         // A fix to a word that is not yours teaches nothing, and neither does a change of capitals.
         assertEquals(all, WordFix.learn(all, mine, "their", "there", everyday = true))
-        assertEquals(all, WordFix.learn(all, mine, "hapie", "Hapie", everyday = false))
+        assertEquals(all, WordFix.learn(all, mine, "notion", "Notion", everyday = false))
         // One of your words is never corrected into another.
-        assertEquals(all, WordFix.learn(all, mine, "Hapie", "Higgsfield", everyday = false))
+        assertEquals(all, WordFix.learn(all, mine, "Notion", "Figma", everyday = false))
         // A name heard as two words.
-        all = WordFix.learn(all, mine, "hicks field", "Higgsfield", everyday = false)
-        assertTrue(("hicks field" to "Higgsfield") in inUse(all))
+        all = WordFix.learn(all, mine, "fig ma", "Figma", everyday = false)
+        assertTrue(("fig ma" to "Figma") in inUse(all))
     }
 
     @Test fun changingItBackSwitchesACorrectionOff() {
-        val mine = listOf("Hapie")
-        var all = WordFix.learn(emptyList(), mine, "happy", "Hapie", everyday = true)
-        all = WordFix.learn(all, mine, "happy", "Hapie", everyday = true)
-        assertEquals("so Hapie", fix("so happy", mine, all).first)
-        all = WordFix.learn(all, mine, "Hapie", "happy", everyday = true)
-        assertEquals("so happy", fix("so happy", mine, all).first)
+        val mine = listOf("Notion")
+        var all = WordFix.learn(emptyList(), mine, "motion", "Notion", everyday = true)
+        all = WordFix.learn(all, mine, "motion", "Notion", everyday = true)
+        assertEquals("so Notion", fix("so motion", mine, all).first)
+        all = WordFix.learn(all, mine, "Notion", "motion", everyday = true)
+        assertEquals("so motion", fix("so motion", mine, all).first)
         // It now takes four fixes, not two.
-        repeat(3) { all = WordFix.learn(all, mine, "happy", "Hapie", everyday = true) }
+        repeat(3) { all = WordFix.learn(all, mine, "motion", "Notion", everyday = true) }
         assertTrue(inUse(all).isEmpty())
-        all = WordFix.learn(all, mine, "happy", "Hapie", everyday = true)
-        assertEquals(listOf("happy" to "Hapie"), inUse(all))
+        all = WordFix.learn(all, mine, "motion", "Notion", everyday = true)
+        assertEquals(listOf("motion" to "Notion"), inUse(all))
     }
 
     @Test fun changingItBackStopsAWordPutTogetherOrGuessed() {
         // "to get her" is Together in pieces, until you say otherwise.
-        val mine = listOf("Together", "Higgsfield")
+        val mine = listOf("Together", "Figma")
         assertEquals("I want Together a gift", fix("I want to get her a gift", mine).first)
         var all = WordFix.learn(emptyList(), mine, "Together", "to get her", everyday = true)
         assertEquals("I want to get her a gift", fix("I want to get her a gift", mine, all).first)
         // The same for a near-miss.
-        assertEquals("open Higgsfield", fix("open hixfield", mine, all).first)
-        all = WordFix.learn(all, mine, "Higgsfield", "hixfield", everyday = false)
-        assertEquals("open hixfield", fix("open hixfield", mine, all).first)
-        assertEquals("open Higgsfield", fix("open higgsfield", mine, all).first)
+        assertEquals("open Figma", fix("open fikma", mine, all).first)
+        all = WordFix.learn(all, mine, "Figma", "fikma", everyday = false)
+        assertEquals("open fikma", fix("open fikma", mine, all).first)
+        assertEquals("open Figma", fix("open figma", mine, all).first)
     }
 
     @Test fun fixesThatAreNoticed() {
-        assertEquals(listOf("happy" to "Hapie"), Corrections.changedWords("I work at happy now", "I work at Hapie now"))
+        assertEquals(listOf("motion" to "Notion"), Corrections.changedWords("I work at motion now", "I work at Notion now"))
         // A name heard as a few words, and one of your words taken back to a few.
-        assertEquals(listOf("hicks field" to "Higgsfield"),
-            Corrections.changedWords("please use hicks field for this one", "please use Higgsfield for this one"))
-        assertEquals(listOf("NexGen" to "next gen"),
-            Corrections.changedWords("these NexGen models are fast", "these next gen models are fast"))
+        assertEquals(listOf("fig ma" to "Figma"),
+            Corrections.changedWords("please use fig ma for this one", "please use Figma for this one"))
+        assertEquals(listOf("DevOps" to "dev ops"),
+            Corrections.changedWords("these DevOps models are fast", "these dev ops models are fast"))
         // The possessive is not part of the word.
-        assertEquals(listOf("happy" to "Hapie"), Corrections.changedWords("it is happy's model now", "it is Hapie's model now"))
+        assertEquals(listOf("motion" to "Notion"), Corrections.changedWords("it is motion's model now", "it is Notion's model now"))
         // Words that do not sound like the new one are a rewrite, not a mishearing.
-        assertTrue(Corrections.changedWords("send it to the big boss today", "send it to Akhilesh today").isEmpty())
+        assertTrue(Corrections.changedWords("send it to the big boss today", "send it to Arvind today").isEmpty())
     }
 
     /**

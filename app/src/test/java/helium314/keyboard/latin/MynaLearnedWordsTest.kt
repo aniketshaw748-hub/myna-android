@@ -35,9 +35,9 @@ class MynaLearnedWordsTest {
     }
 
     @Test fun `two kept uses learn a word, across a keyboard restart`() {
-        assertEquals(null, MynaLearnedWords.countKeptUse("Taratala"))
+        assertEquals(null, MynaLearnedWords.countKeptUse("Pelicona"))
         MynaLearnedWords.init(context) // the keyboard process was killed in between
-        assertEquals("Taratala", MynaLearnedWords.countKeptUse("taratala", spellingKnown = false))
+        assertEquals("Pelicona", MynaLearnedWords.countKeptUse("pelicona", spellingKnown = false))
     }
 
     @Test fun `a learned count is kept until the word is saved`() {
@@ -51,44 +51,44 @@ class MynaLearnedWordsTest {
 
     @Test fun `clearing what was learned from typing clears protection and counts, not personal words`() {
         MynaLearnedWords.protect("nhi")
-        MynaLearnedWords.countKeptUse("Taratala")
-        MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Higgsfield"))
+        MynaLearnedWords.countKeptUse("Pelicona")
+        MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Kubernetes"))
         MynaLearnedWords.clearLearning()
         MynaLearnedWords.init(context)
         assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("nhi"))
-        assertEquals(null, MynaLearnedWords.countKeptUse("Taratala")) // counting starts again
-        assertEquals(listOf("Higgsfield"), MynaLearnedWords.fallbackPersonalWords())
+        assertEquals(null, MynaLearnedWords.countKeptUse("Pelicona")) // counting starts again
+        assertEquals(listOf("Kubernetes"), MynaLearnedWords.fallbackPersonalWords())
     }
 
     @Test fun `a learned word goes only to Myna's store, and removing it never touches Android's dictionary`() {
         Robolectric.setupContentProvider(WorkingUserDictionary::class.java, UserDictionary.AUTHORITY)
-        assertTrue(MynaLearnedWords.addLearnedWord("Higgsfield"))
+        assertTrue(MynaLearnedWords.addLearnedWord("Kubernetes"))
         assertEquals(emptyList(), WorkingUserDictionary.inserted) // the user's own rows and shortcuts live there
         MynaLearnedWords.init(context)
-        assertEquals(listOf("Higgsfield"), MynaLearnedWords.fallbackPersonalWords())
-        MynaLearnedWords.forget("higgsfield")
+        assertEquals(listOf("Kubernetes"), MynaLearnedWords.fallbackPersonalWords())
+        MynaLearnedWords.forget("kubernetes")
         assertEquals(emptyList(), MynaLearnedWords.fallbackPersonalWords())
         assertEquals(emptyList(), WorkingUserDictionary.deleted)
     }
 
     @Test fun `a learned word queued before its removal is not saved`() {
         val before = MynaLearnedWords.ticket()
-        MynaLearnedWords.forget("Taratala")
-        assertFalse(MynaLearnedWords.addLearnedWord("Taratala", before))
+        MynaLearnedWords.forget("Pelicona")
+        assertFalse(MynaLearnedWords.addLearnedWord("Pelicona", before))
         assertEquals(emptyList(), MynaLearnedWords.fallbackPersonalWords())
     }
 
     @Test fun `learning queued before a removal or an opt-out is dropped at its write`() {
         val before = MynaLearnedWords.ticket()
-        MynaLearnedWords.forget("Taratala")
-        assertFalse(MynaLearnedWords.protect("taratala", before))
-        assertEquals(null, MynaLearnedWords.countKeptUse("taratala", t = before))
+        MynaLearnedWords.forget("Pelicona")
+        assertFalse(MynaLearnedWords.protect("pelicona", before))
+        assertEquals(null, MynaLearnedWords.countKeptUse("pelicona", t = before))
         assertTrue(MynaLearnedWords.stillValid(before, "nhi")) // other words are not affected
         val fresh = MynaLearnedWords.ticket()
-        assertTrue(MynaLearnedWords.protect("taratala", fresh)) // typed again after the removal: learned again
+        assertTrue(MynaLearnedWords.protect("pelicona", fresh)) // typed again after the removal: learned again
         MynaLearnedWords.clearLearning()
         assertFalse(MynaLearnedWords.stillValid(fresh, "nhi"))
-        assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("taratala"))
+        assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("pelicona"))
     }
 
     @Test fun `opting out stops protection at once`() {
@@ -112,10 +112,10 @@ class MynaLearnedWordsTest {
     }
 
     @Test fun `fallback personal dictionary keeps new words once`() {
-        assertEquals(2, MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Higgsfield", "Taratala")))
-        assertEquals(0, MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Higgsfield")))
+        assertEquals(2, MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Kubernetes", "Pelicona")))
+        assertEquals(0, MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Kubernetes")))
         MynaLearnedWords.init(context)
-        assertEquals(listOf("Higgsfield", "Taratala"), MynaLearnedWords.fallbackPersonalWords())
+        assertEquals(listOf("Kubernetes", "Pelicona"), MynaLearnedWords.fallbackPersonalWords())
     }
 }
 

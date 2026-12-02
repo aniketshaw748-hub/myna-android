@@ -9,6 +9,7 @@ The binary format the app reads (v2, "format 202") stores, per word, a 0..255 va
 from __future__ import annotations
 
 import gzip
+import hashlib
 import math
 import os
 import re
@@ -104,9 +105,20 @@ def header_line(dict_type: str, locale: str, description: str, version: int) -> 
             f"date={int(time.time())},version={version}")
 
 
+# Words never written to any list, whatever the sources say: names of private people and small businesses that
+# came in from the corpora. Kept as hashes (first 16 hex digits of the SHA-256 of the lower-case word) so the
+# names themselves are not published here.
+LEFT_OUT = {"c1890f800f81d6f0", "579be61436853d71"}
+
+
+def left_out(w: str) -> bool:
+    return hashlib.sha256(w.lower().encode("utf-8")).hexdigest()[:16] in LEFT_OUT
+
+
 def write_combined(path, header: str, entries) -> int:
-    """Writes entries (iterable of Entry, any order) sorted by value, as HeliBoard's own lists are. gz if path ends .gz."""
-    entries = sorted(entries, key=lambda e: (-e.f, e.word))
+    """Writes entries (iterable of Entry, any order) sorted by value, as HeliBoard's own lists are. gz if path ends .gz.
+    Words in LEFT_OUT are dropped, and so are next-word pairs that lead to them."""
+    entries = sorted((e for e in entries if not left_out(e.word)), key=lambda e: (-e.f, e.word))
     opener = gzip.open if str(path).endswith(".gz") else open
     n = 0
     with opener(path, "wt", encoding="utf-8", newline="\n") as fh:
@@ -123,7 +135,8 @@ def write_combined(path, header: str, entries) -> int:
             for t, f in e.shortcuts:
                 fh.write(f"  shortcut={t},f={f}\n")
             for b, f in e.bigrams:
-                fh.write(f"  bigram={b},f={f}\n")
+                if not left_out(b):
+                    fh.write(f"  bigram={b},f={f}\n")
             n += 1
     return n
 

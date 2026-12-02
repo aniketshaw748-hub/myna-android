@@ -73,7 +73,7 @@ object Vocabulary {
     internal fun gather(words: List<String>, texts: List<String>, link: KeyboardLink): List<String> {
         val out = LinkedHashSet<String>()
 
-        // Your Words: single words as they are; for a phrase ("Hapie AI") the parts that are not ordinary words,
+        // Your Words: single words as they are; for a phrase ("Kubernetes Engine") the parts that are not ordinary words,
         // because the keyboard suggests one word at a time.
         for (entry in words) {
             val w = entry.trim().replace(Regex("\\s+"), " ")

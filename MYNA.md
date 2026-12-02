@@ -91,7 +91,7 @@ changes a word. Same model, code and rules as Myna for desktop.
 `Words.clean` spells your words your way in every dictation, before the polish step. The rules are in
 `WordFix.kt` (pure Kotlin, tested by `myna/src/test/.../WordFixTest.kt`):
 
-1. a correction learned from your own fixes ("hicks field" is written "Higgsfield"): exact words only;
+1. a correction learned from your own fixes ("fig ma" is written "Figma"): exact words only;
 2. your word itself in other capitals, or heard in pieces ("mule soft");
 3. a near-miss by spelling or sound, which is a guess and so is careful: never for a run made only of
    everyday words (the keyboard's dictionary, `KeyboardLink.isWord`), never taking in a neighbour of the
