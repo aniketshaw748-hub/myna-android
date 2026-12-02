@@ -143,6 +143,9 @@ public interface DictionaryFacilitator {
 
     boolean isValidSuggestionWord(final String word);
 
+    /** Myna: whether the word is in the personal (user) dictionary or contacts of any active language. */
+    default boolean isInPersonalDictionaryOrContacts(final String word) { return false; }
+
     void clearUserHistoryDictionary(final Context context);
 
     @NonNull List<DictionaryStats> getDictionaryStats(final Context context);

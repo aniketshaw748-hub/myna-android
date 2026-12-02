@@ -279,6 +279,8 @@ public final class BinaryDictionary extends Dictionary {
             session.mNativeSuggestOptions.setIsSpaceAwareGesture(settingsValuesForSuggestion.mSpaceAwareGesture);
         session.mNativeSuggestOptions.setBlockOffensiveWords(settingsValuesForSuggestion.mBlockPotentiallyOffensive);
         session.mNativeSuggestOptions.setWeightForLocale(weightForLocale);
+        // Myna: aim assist touch model, tap typing only (gestures keep their own model)
+        session.mNativeSuggestOptions.setMynaAimAssist(!isGesture && settingsValuesForSuggestion.mMynaAimAssist);
         if (inOutWeightOfLangModelVsSpatialModel != null) {
             session.mInputOutputWeightOfLangModelVsSpatialModel[0] =
                     inOutWeightOfLangModelVsSpatialModel[0];

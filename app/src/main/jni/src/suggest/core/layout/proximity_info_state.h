@@ -147,6 +147,8 @@ class ProximityInfoState {
     float getPointToKeyByIdLength(const int inputIndex, const int keyId) const;
     // TODO: Rename s/Length/NormalizedSquaredLength/
     float getPointToKeyLength(const int inputIndex, const int codePoint) const;
+    // Myna: like getPointToKeyLength, but x is divided by the key width and y by the key height.
+    float getMynaPointToKeyEllipticLength(const int inputIndex, const int codePoint) const;
 
     ProximityType getProximityType(const int index, const int codePoint,
             const bool checkProximityChars, int *proximityIndex = 0) const;

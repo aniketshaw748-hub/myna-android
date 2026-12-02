@@ -74,6 +74,13 @@ class ScoringParams {
     static const float LOCALE_WEIGHT_THRESHOLD_FOR_SPACE_OMISSION;
     static const float LOCALE_WEIGHT_THRESHOLD_FOR_SMALL_CACHE_SIZE;
 
+    // Myna: aim assist (used by TypingWeighting when SuggestOptions::mynaAimAssist() is on).
+    // Mirrored by MynaAimAssist.kt and design/keyboard-research/bench/aim_bench.py: change all three.
+    static const float MYNA_AIM_COST_PER_NAT;
+    static const float MYNA_AIM_SIGMA;
+    static const float MYNA_AIM_MAX_SQUARED_DISTANCE;
+    static const float MYNA_AIM_PROXIMITY_COST_SCALE;
+
  private:
     DISALLOW_IMPLICIT_CONSTRUCTORS(ScoringParams);
 };

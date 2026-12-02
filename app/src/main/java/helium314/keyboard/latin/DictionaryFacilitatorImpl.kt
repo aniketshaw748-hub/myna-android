@@ -603,6 +603,13 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         return isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroups[0])
     }
 
+    // Myna: used by aim assist, which never replaces the user's own words
+    override fun isInPersonalDictionaryOrContacts(word: String): Boolean {
+        val types = arrayOf(Dictionary.TYPE_USER, Dictionary.TYPE_CONTACTS)
+        val lowerCase = word.lowercase(getMainLocale())
+        return dictionaryGroups.any { isValidWord(word, types, it) || (lowerCase != word && isValidWord(lowerCase, types, it)) }
+    }
+
     // todo: move into dictionaryGroup?
     private fun isValidWord(word: String, dictionariesToCheck: Array<String>, dictionaryGroup: DictionaryGroup): Boolean {
         if (word.isEmpty() || dictionaryGroup.isBlacklisted(word)) return false

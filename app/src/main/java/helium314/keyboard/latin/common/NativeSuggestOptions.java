@@ -13,7 +13,8 @@ public class NativeSuggestOptions {
     private static final int BLOCK_OFFENSIVE_WORDS = 2;
     private static final int SPACE_AWARE_GESTURE_ENABLED = 3;
     private static final int WEIGHT_FOR_LOCALE_IN_THOUSANDS = 4;
-    private static final int OPTIONS_SIZE = 5;
+    private static final int MYNA_AIM_ASSIST = 5; // Myna
+    private static final int OPTIONS_SIZE = 6;
 
     private final int[] mOptions;
 
@@ -41,6 +42,11 @@ public class NativeSuggestOptions {
         // We're passing this option as a fixed point value, in thousands. This is decoded in
         // native code by SuggestOptions#weightForLocale().
         setIntegerOption(WEIGHT_FOR_LOCALE_IN_THOUSANDS, (int) (value * 1000));
+    }
+
+    // Myna: aim assist touch model in the native typing decoder (TypingWeighting). Typing only.
+    public void setMynaAimAssist(final boolean value) {
+        setBooleanOption(MYNA_AIM_ASSIST, value);
     }
 
     public int[] getOptions() {

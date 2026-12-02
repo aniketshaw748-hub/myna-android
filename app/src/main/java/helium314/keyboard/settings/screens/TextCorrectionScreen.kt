@@ -64,6 +64,7 @@ fun TextCorrectionScreen(
         Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE,
         Settings.PREF_AUTO_CORRECTION,
         if (autocorrectEnabled) Settings.PREF_MORE_AUTO_CORRECTION else null,
+        if (autocorrectEnabled) Settings.PREF_MYNA_AIM_ASSIST else null, // Myna
         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_SHORTCUTS else null,
         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION else null,
         if (autocorrectEnabled) Settings.PREF_AUTO_CORRECT_CONFIDENCE else null,
@@ -125,6 +126,11 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.more_autocorrect, R.string.more_autocorrect_summary
     ) {
         SwitchPreference(it, Defaults.PREF_MORE_AUTO_CORRECTION)
+    },
+    Setting(context, Settings.PREF_MYNA_AIM_ASSIST, // Myna
+        R.string.myna_aim_assist, R.string.myna_aim_assist_summary
+    ) {
+        SwitchPreference(it, Defaults.PREF_MYNA_AIM_ASSIST)
     },
     Setting(context, Settings.PREF_AUTOCORRECT_SHORTCUTS,
         R.string.auto_correct_shortcuts, R.string.auto_correct_shortcuts_summary

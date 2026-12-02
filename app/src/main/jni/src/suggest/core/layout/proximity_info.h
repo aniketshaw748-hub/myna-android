@@ -39,6 +39,9 @@ class ProximityInfo {
     bool hasSpaceProximity(const int x, const int y) const;
     float getNormalizedSquaredDistanceFromCenterFloatG(
             const int keyId, const int x, const int y, const bool isGeometric) const;
+    // Myna: squared distance from the key centre with x in key widths and y in key heights
+    // (getNormalizedSquaredDistanceFromCenterFloatG divides both by the key width). Typing only.
+    float getMynaEllipticSquaredDistanceFromCenter(const int keyId, const int x, const int y) const;
     int getCodePointOf(const int keyIndex) const;
     int getOriginalCodePointOf(const int keyIndex) const;
     bool hasSweetSpotData(const int keyIndex) const {
@@ -96,6 +99,7 @@ class ProximityInfo {
     const int GRID_HEIGHT;
     const int MOST_COMMON_KEY_WIDTH;
     const int MOST_COMMON_KEY_WIDTH_SQUARE;
+    const int MOST_COMMON_KEY_HEIGHT; // Myna
     const float NORMALIZED_SQUARED_MOST_COMMON_KEY_HYPOTENUSE;
     const int CELL_WIDTH;
     const int CELL_HEIGHT;

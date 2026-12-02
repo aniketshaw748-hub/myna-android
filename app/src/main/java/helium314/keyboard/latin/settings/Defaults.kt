@@ -66,6 +66,9 @@ object Defaults {
     const val PREF_AUTO_CORRECTION = true
     const val PREF_MORE_AUTO_CORRECTION = true // Myna: correct in every text field like Gboard, not only those that ask (URL, email, password, no-suggestion fields stay untouched)
     const val PREF_AUTO_CORRECT_CONFIDENCE = 0.45f // Myna: was 0.24 (AOSP "modest"); fixes more typos, while personal words and Hinglish keep his own words safe
+    // Myna: Gboard-style aim assist: a sloppy tap that spells another real word ("if" for "of") is fixed when the other
+    // word is clearly more likely (MynaAimAssist), and misses are measured in key widths and heights
+    const val PREF_MYNA_AIM_ASSIST = true
     const val PREF_AUTOCORRECT_SHORTCUTS = true
     const val PREF_BACKSPACE_REVERTS_AUTOCORRECT = true
     const val PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION = true

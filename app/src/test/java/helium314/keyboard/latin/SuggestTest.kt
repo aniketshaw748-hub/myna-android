@@ -17,6 +17,7 @@ import helium314.keyboard.latin.common.StringUtils
 import helium314.keyboard.latin.dictionary.Dictionary
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
+import helium314.keyboard.latin.suggestions.MynaAimAssist
 import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo.Companion.KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION
@@ -632,6 +633,81 @@ class SuggestTest {
         assert(result4.willAutoCorrect)
         assertEquals(listOf("bur", "BUR", "BUT", "BIT", "BUY", "😢", "BUTTER"), result4.suggestedWordInfoList.map { it.word })
     }
+
+    // Myna: aim assist. Native score of a 2-letter word: 1 - cost / 1.3214, the typed word gets +1.1 (exact match),
+    // and one nat of evidence costs 0.05076. "if" (raw 0.30) against "of" a bit above or below the margin.
+    private val typedIf get() = exactMatch("if", 1_400_000) // raw 0.30
+    private fun scoreBeatingRawBy(raw: Float, nats: Float) =
+        ((raw + nats * MynaAimAssist.COST_PER_NAT / 1.3214f) * 1_000_000).toInt()
+
+    @Test fun `aim assist replaces a real word when another is clearly more likely`() {
+        val result = shouldBeAutoCorrected("if",
+            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1))),
+            null, null, Locale.ENGLISH, 0.45f)
+        assert(result.last())
+    }
+
+    @Test fun `aim assist keeps a real word when the other is only a bit more likely`() {
+        val result = shouldBeAutoCorrected("if",
+            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS - 1))),
+            null, null, Locale.ENGLISH, 0.45f)
+        assert(!result.last())
+    }
+
+    @Test fun `aim assist off keeps HeliBoard's rule, which keeps the real word`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_AIM_ASSIST, false) }
+        val result = shouldBeAutoCorrected("if",
+            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1))),
+            null, null, Locale.ENGLISH, 0.45f)
+        assert(!result.last())
+    }
+
+    @Test fun `aim assist never replaces a protected word`() {
+        MynaLearnedWords.init(latinIME)
+        try {
+            MynaLearnedWords.protect("if")
+            val result = shouldBeAutoCorrected("if",
+                listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1))),
+                null, null, Locale.ENGLISH, 0.45f)
+            assert(!result.last())
+        } finally {
+            MynaLearnedWords.forget("if")
+        }
+    }
+
+    @Test fun `aim assist only fixes slips, not other lengths, single letters or case`() {
+        val strong = scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1)
+        // a completion or insertion is not a slip of the finger
+        val longer = shouldBeAutoCorrected("if", listOf(typedIf, correction("its", strong)),
+            null, null, Locale.ENGLISH, 0.45f)
+        assert(!longer.last())
+        // "k" is a whole word in Hinglish chat
+        val single = shouldBeAutoCorrected("k", listOf(exactMatch("k", 1_400_000), correction("l", strong)),
+            null, null, Locale.ENGLISH, 0.45f)
+        assert(!single.last())
+        // a case change is not a different word
+        val case = shouldBeAutoCorrected("us", listOf(exactMatch("us", 1_400_000), correction("US", strong)),
+            null, null, Locale.ENGLISH, 0.45f)
+        assert(!case.last())
+    }
+
+    @Test fun `aim assist margin is in nats and respects the locale weight`() {
+        // typed word from a dictionary with locale weight 0.9: its raw score is 0.9 * (1.4 - 1.1) = 0.27
+        val typed = exactMatch("ki", 1_260_000).apply { originalScore = 1_400_000 }
+        assertEquals(270_000f, MynaAimAssist.scoreWithoutPromotion(typed), 1f)
+        assertEquals(0.576f * 1.3214f / 0.05076f, MynaAimAssist.natsBetterThanTyped(typed, correction("ko", 846_000), 2), 0.01f)
+        assert(MynaAimAssist.shouldReplaceTypedWord("ki", typed,
+            correction("ko", scoreBeatingRawBy(0.27f, MynaAimAssist.MARGIN_NATS + 0.5f))))
+        assert(!MynaAimAssist.shouldReplaceTypedWord("ki", typed,
+            correction("ko", scoreBeatingRawBy(0.27f, MynaAimAssist.MARGIN_NATS - 0.5f))))
+    }
+
+    private fun exactMatch(word: String, score: Int) = SuggestedWordInfo(word, "", score,
+        SuggestedWordInfo.KIND_CORRECTION or SuggestedWordInfo.KIND_FLAG_EXACT_MATCH or KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION,
+        TestDict(currentTypingLocale), 0, 0)
+
+    private fun correction(word: String, score: Int) = SuggestedWordInfo(word, "", score,
+        SuggestedWordInfo.KIND_CORRECTION or KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION, TestDict(currentTypingLocale), 0, 0)
 
     private fun getSuggestedWords(gesture: Boolean, typedWord: String, capsMode: CapsMode): SuggestedWords {
         val wc = WordComposer()

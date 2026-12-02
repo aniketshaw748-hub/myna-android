@@ -180,6 +180,25 @@ float ProximityInfoState::getPointToKeyLength(
     return static_cast<float>(MAX_VALUE_FOR_WEIGHTING);
 }
 
+// Myna: aim assist. Computed on demand (a handful of operations) instead of a second cache.
+float ProximityInfoState::getMynaPointToKeyEllipticLength(
+        const int inputIndex, const int codePoint) const {
+    const int keyId = mProximityInfo->getKeyIndexOf(codePoint);
+    if (keyId == NOT_AN_INDEX || inputIndex < 0
+            || inputIndex >= static_cast<int>(mSampledInputXs.size())
+            || inputIndex >= static_cast<int>(mSampledInputYs.size())) {
+        // Not a key, or no coordinates: same answer as HeliBoard's measure.
+        return getPointToKeyLength(inputIndex, codePoint);
+    }
+    const int x = mSampledInputXs[inputIndex];
+    const int y = mSampledInputYs[inputIndex];
+    if (x < 0 || y < 0) { // NOT_A_COORDINATE, e.g. a word picked up again from the text
+        return getPointToKeyLength(inputIndex, codePoint);
+    }
+    // Not clamped to mMaxPointToKeyLength (1.0 for typing): the caller applies its own cap.
+    return mProximityInfo->getMynaEllipticSquaredDistanceFromCenter(keyId, x, y);
+}
+
 float ProximityInfoState::getPointToKeyByIdLength(
         const int inputIndex, const int keyId) const {
     return ProximityInfoStateUtils::getPointToKeyByIdLength(mMaxPointToKeyLength,

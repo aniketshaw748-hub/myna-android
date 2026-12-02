@@ -11,11 +11,15 @@ public class SettingsValuesForSuggestion {
 
     public SettingsValuesForSuggestion(
             final boolean blockPotentiallyOffensive,
-            final boolean spaceAwareGesture
+            final boolean spaceAwareGesture,
+            final boolean mynaAimAssist
             ) {
         mBlockPotentiallyOffensive = blockPotentiallyOffensive;
         mSpaceAwareGesture = spaceAwareGesture;
+        mMynaAimAssist = mynaAimAssist;
     }
 
     public final boolean mSpaceAwareGesture;
+    // Myna: aim assist touch model in the native typing decoder (tap typing only)
+    public final boolean mMynaAimAssist;
 }
