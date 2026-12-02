@@ -170,6 +170,7 @@ class MainActivity : Activity() {
         if (Updater.modelFile(this) == null && Updater.isUnmetered(this)) Updater.run(this, force = false)
         else Updater.maybeCheck(this)
         Donor.flush(this)                        // anything queued while off Wi-Fi
+        Analytics.appOpened(this)                // anonymous: at most once per half hour
         Updater.schedule(this)                   // the hourly background check, any network
         Vocabulary.syncAsync(this)               // names and terms from Words and History, taught to the keyboard
         shown = ""                               // history and words may have changed while we were away
@@ -387,6 +388,9 @@ class MainActivity : Activity() {
             }),
             ui.setting("What's shared", right = View(this).apply { background = Mark(Mark.Kind.CHEVRON, ui.dp) }
                 .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(26), ui.px(26)) }) { ui.whatsShared() })
+        shareRows += ui.setting("Anonymous usage stats",
+            if (Analytics.enabled(this)) "On. Counts like how fast dictation is. Never your words or voice" else "Off. Nothing is sent",
+            ui.switch(Analytics.enabled(this)) { Analytics.setEnabled(this, it); shown = ""; render() })
         if (forgetting) shareRows += ui.setting("Deleting what you shared", "Takes about half a minute")
         else if (count > 0) shareRows += ui.setting("Delete everything I shared", right = View(this).apply { background = Mark(Mark.Kind.CROSS, ui.dp) }
             .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(24), ui.px(24)) }) { confirmForget() }
@@ -417,7 +421,7 @@ class MainActivity : Activity() {
                 else { shown = ""; render() }
             }),
             ui.setting("Hinglish too", "Suggest and correct Hinglish alongside English",
-                ui.switch(Keyboard.link?.hinglish == true) { Keyboard.link?.hinglish = it }),
+                ui.switch(Keyboard.link?.hinglish == true) { Keyboard.link?.hinglish = it; Analytics.setting("hinglish", it) }),
             ui.setting("Bring your words", "From your old keyboard or WhatsApp", chevron()) { sub = Sub.BRING_WORDS; render() },
             swipeRow(),
         ))

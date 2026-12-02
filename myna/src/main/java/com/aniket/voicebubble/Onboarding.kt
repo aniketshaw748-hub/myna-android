@@ -301,6 +301,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
 
     private fun show(s: Step, forward: Boolean, first: Boolean = false) {
         step = s
+        if (forward || first) Analytics.onboardingStep(s.name.lowercase())
         bigBird = null; micArt = null; mainButton = null; slotText = null; lineText = null; field = null; readyBird = null
         view.removeCallbacks(listen)
         val next = build(s)
@@ -348,7 +349,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
     private fun build(s: Step): View = when (s) {
         Step.DOWNLOAD -> {
             val bird = LevelBird(a, 330f).also { bigBird = it }
-            screen(bird, "Talk. Myna types.", "Your voice never leaves this phone.", one("") { onDownloadTap() }, slot = "")
+            screen(bird, "Talk. Myna types.", "Your voice never leaves this phone. Anonymous usage counts do; turn them off in Settings.", one("") { onDownloadTap() }, slot = "")
                 .also { downloadTexts() }
         }
         Step.MIC -> screen(MicArt(a, level()).also { micArt = it }, "Let Myna hear you", "It listens only after you tap the bird.",
