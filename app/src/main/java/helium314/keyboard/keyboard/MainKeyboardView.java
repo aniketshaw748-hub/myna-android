@@ -45,6 +45,7 @@ import helium314.keyboard.keyboard.internal.SlidingKeyInputDrawingPreview;
 import helium314.keyboard.keyboard.internal.TimerHandler;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.latin.MynaAim;
+import helium314.keyboard.latin.MynaKeyTargets;
 import helium314.keyboard.latin.R;
 import helium314.keyboard.latin.RichInputMethodSubtype;
 import helium314.keyboard.latin.common.ColorType;
@@ -328,6 +329,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         // Myna: aim offsets (part of aim assist) move taps on letter layouts before the key is chosen
         MynaAim.setKeyboard(keyboard, Settings.getValues().mMynaAimAssist, Settings.getValues().mUsePersonalizedDicts);
+        // Myna: "Bigger likely keys" (off by default), after aim offsets in the same key choice
+        MynaKeyTargets.setKeyboard(keyboard, Settings.getValues().mMynaBiggerLikelyKeys,
+                Settings.getValues().mInputAttributes.mIsPasswordField);
         mKeyDetector.setMynaAim(true);
         PointerTracker.setKeyDetector(mKeyDetector);
         mPopupKeysKeyboardCache.clear();

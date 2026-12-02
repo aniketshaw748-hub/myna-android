@@ -169,6 +169,7 @@ public class SettingsValues {
     public final float mAutoCorrectionThreshold;
     public final int mScoreLimitForAutocorrect;
     public final boolean mMynaAimAssist; // Myna: see MynaAimAssist
+    public final boolean mMynaBiggerLikelyKeys; // Myna: see MynaKeyTargets
     public final SettingsValuesForSuggestion mSettingsValuesForSuggestion;
     public final boolean mIsLocked;
 
@@ -234,6 +235,7 @@ public class SettingsValues {
                 : Float.MAX_VALUE;
         mScoreLimitForAutocorrect = (int)((1.14 - 0.2 * Math.pow(autoCorrectConfidence + 0.47, 3.5)) * 900000);
         mMynaAimAssist = prefs.getBoolean(Settings.PREF_MYNA_AIM_ASSIST, Defaults.PREF_MYNA_AIM_ASSIST);
+        mMynaBiggerLikelyKeys = prefs.getBoolean(Settings.PREF_MYNA_BIGGER_LIKELY_KEYS, Defaults.PREF_MYNA_BIGGER_LIKELY_KEYS);
         mAutoCorrectCapitalizedSuggestion = prefs.getBoolean(Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION, Defaults.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION);
         mAutoCorrectShortcuts = prefs.getBoolean(Settings.PREF_AUTOCORRECT_SHORTCUTS, Defaults.PREF_AUTOCORRECT_SHORTCUTS);
         mBackspaceRevertsAutocorrect = prefs.getBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, Defaults.PREF_BACKSPACE_REVERTS_AUTOCORRECT);

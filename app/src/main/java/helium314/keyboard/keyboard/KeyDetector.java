@@ -8,6 +8,7 @@ package helium314.keyboard.keyboard;
 
 import helium314.keyboard.latin.MynaAim;
 import helium314.keyboard.latin.MynaAimOffsets;
+import helium314.keyboard.latin.MynaKeyTargets;
 
 import java.util.List;
 
@@ -103,8 +104,9 @@ public class KeyDetector {
      */
     private void resolve(final int x, final int y) {
         final int version = MynaAim.getVersion();
+        final int targets = mMynaAim ? MynaKeyTargets.stamp() : 0; // the word so far changes "Bigger likely keys"
         if (x == mResolveInX && y == mResolveInY && version == mResolveVersion && mKeyboard == mResolveKeyboard
-                && mMynaAim == mResolveAim) {
+                && mMynaAim == mResolveAim && targets == mResolveTargets) {
             return;
         }
         mResolveInX = x;
@@ -112,12 +114,23 @@ public class KeyDetector {
         mResolveVersion = version;
         mResolveKeyboard = mKeyboard;
         mResolveAim = mMynaAim;
+        mResolveTargets = targets;
         final int touchX = getTouchX(x);
         final int touchY = getTouchY(y);
         mResolvedX = touchX;
         mResolvedY = touchY;
         mResolvedKey = mKeyboard == null ? null : keyAt(touchX, touchY);
-        if (!mMynaAim || mKeyboard == null || !MynaAim.isEnabled()) return;
+        if (!mMynaAim || mKeyboard == null) return;
+        aim(touchX, touchY);
+        // Myna: "Bigger likely keys" (off by default): near a letter's border, the letter that fits the word so far
+        mResolvedKey = MynaKeyTargets.choose(mKeyboard, mResolvedKey, mResolvedX, mResolvedY);
+    }
+
+    private int mResolveTargets;
+
+    // Myna: aim offsets, part of resolve
+    private void aim(final int touchX, final int touchY) {
+        if (!MynaAim.isEnabled()) return;
         final int rawCode = mResolvedKey == null ? MynaAimOffsets.NO_KEY : mResolvedKey.getCode();
         if (rawCode != MynaAimOffsets.NO_KEY && !MynaAimOffsets.isLetterCode(rawCode)) return;
         final int shiftedX = MynaAim.aimX(touchX, touchY);

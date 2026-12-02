@@ -146,6 +146,10 @@
     <string name="myna_aim_assist" translatable="false">Aim assist</string>
     <!-- Myna: description for myna_aim_assist -->
     <string name="myna_aim_assist_summary" translatable="false">Fix a tap that slips onto the next key, even when it spells another real word (\"if\" for \"of\"), and learn where your thumbs land</string>
+    <!-- Myna: title of the "letter-by-letter guessing" switch (MynaKeyTargets) -->
+    <string name="myna_bigger_likely_keys" translatable="false">Bigger likely keys</string>
+    <!-- Myna: description for myna_bigger_likely_keys -->
+    <string name="myna_bigger_likely_keys_summary" translatable="false">Near the edge of a key, type the letter that fits the word so far (experimental)</string>
     <!-- Option to change the confidence level of the auto correction -->
     <string name="auto_correction_confidence">Auto-correction confidence</string>
     <!-- Option to enable auto correction for shortcuts (will correct shortcut to the actual word) -->

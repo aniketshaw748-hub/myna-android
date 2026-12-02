@@ -326,6 +326,11 @@ public final class WordComposer {
         return mTypedWordCache.toString();
     }
 
+    /** Myna: the word typed so far without copying it (read it at once, UI thread; MynaKeyTargets). */
+    public CharSequence getTypedWordSequence() {
+        return mTypedWordCache;
+    }
+
     /**
      * Whether this composer is composing or about to compose a word in which only the first letter
      * is a capital.

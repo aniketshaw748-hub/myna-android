@@ -70,6 +70,8 @@ object Defaults {
     // word is clearly more likely (MynaAimAssist), misses are measured in key widths and heights, and taps are moved by
     // where this user's thumbs land (MynaAim: a static thumb correction, then learned from kept words)
     const val PREF_MYNA_AIM_ASSIST = true
+    // Myna: letter-by-letter guessing near key borders (MynaKeyTargets), an experiment the user turns on
+    const val PREF_MYNA_BIGGER_LIKELY_KEYS = false
     const val PREF_AUTOCORRECT_SHORTCUTS = true
     const val PREF_BACKSPACE_REVERTS_AUTOCORRECT = true
     const val PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION = true
