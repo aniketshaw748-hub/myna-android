@@ -7,7 +7,6 @@ package helium314.keyboard.latin
 
 import android.Manifest
 import android.content.Context
-import android.provider.UserDictionary
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.emoji.SupportedEmojis
 import helium314.keyboard.latin.DictionaryFacilitator.DictionaryInitializationListener
@@ -296,15 +295,14 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             return // could be word caps text field, too much danger of adding wrong capitalization
 
         // Add word to user dictionary if it is in no other dictionary except user history dictionary (i.e. typed again).
+        // Myna: HeliBoard's check (addToPersonalDictionaryIfInvalidButInHistory) needed one clearly preferred language,
+        // so it never ran with English + Hinglish. Kept uses are now counted across languages in addWordToUserHistory.
         val sv = Settings.getValues()
-        if (sv.mAddToPersonalDictionary // require the opt-in
+        val mayLearnPersonalWord = (sv.mAddToPersonalDictionary // require the opt-in
             && sv.mAutoCorrectEnabled == sv.mAutoCorrectionEnabledPerUserSettings // don't add if user wants autocorrect but input field does not, see https://github.com/HeliBorg/HeliBoard/issues/427#issuecomment-1905438000
             && dictionaryGroups[0].hasDict(Dictionary.TYPE_USER_HISTORY) // require personalized suggestions
             && !wasAutoCapitalized // we can't be 100% sure about what the user intended to type, so better don't add it
-            && words.size == 1 // only single words
-        ) {
-            addToPersonalDictionaryIfInvalidButInHistory(suggestion)
-        }
+            && words.size == 1) // only single words
 
         var ngramContextForCurrentWord = ngramContext
         for (i in words.indices) {
@@ -315,7 +313,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             // add to history for preferred dictionary group, to avoid mixing languages in history
             addWordToUserHistory(
                 dictGroup, ngramContextForCurrentWord, currentWord,
-                wasCurrentWordAutoCapitalized, timeStampInSeconds.toInt(), blockPotentiallyOffensive
+                wasCurrentWordAutoCapitalized, timeStampInSeconds.toInt(), blockPotentiallyOffensive, mayLearnPersonalWord
             )
             ngramContextForCurrentWord = ngramContextForCurrentWord.getNextNgramContext(WordInfo(currentWord))
         }
@@ -338,9 +336,14 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
         // we could try finding the most suitable dict group if the word was capitalized too,
         // but that's a lot of effort and danger of adding words incorrectly for little gain (todo: maybe later)
-        return if ((wasAutoCapitalized || isBeginningOfSentence) && Character.isUpperCase(word.codePointAt(0))) null
-        else maybe.filter { isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
+        if ((wasAutoCapitalized || isBeginningOfSentence) && Character.isUpperCase(word.codePointAt(0))) return null
+        return maybe.filter { isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
             .maxByOrNull { it.confidence }
+            // Myna: a word in no dictionary (a name, a Hinglish spelling) was dropped here whenever two languages were
+            // close in confidence (English + Hinglish nearly always are), so new words were never learned.
+            ?: if (!MynaWordLearning.isLearnableNewWord(word)) null
+            else MynaWordLearning.groupForNewWord(maybe, { it.confidence },
+                { it.getSubDict(Dictionary.TYPE_USER_HISTORY)?.isInDictionary(word) == true })
     }
 
     private fun determineWordToUse(word: String, wasAutoCapitalizedOrIsBeginningOfSentence: Boolean, dictionaryGroup: DictionaryGroup): String? {
@@ -395,7 +398,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     private fun addWordToUserHistory(
         dictionaryGroup: DictionaryGroup, ngramContext: NgramContext, word: String, wasAutoCapitalized: Boolean,
-        timeStampInSeconds: Int, blockPotentiallyOffensive: Boolean
+        timeStampInSeconds: Int, blockPotentiallyOffensive: Boolean, mayLearnPersonalWord: Boolean
     ) {
         val userHistoryDictionary = dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY) ?: return
 
@@ -412,6 +415,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         // We don't add words with 0-frequency (assuming they would be profanity etc.).
         val isValid = mainFreq > 0
 
+        // Myna: a word in no language's dictionaries (personal, contacts and apps included) counts as one kept use
+        // once the unlearn delay below has passed, whichever language it went to; enough uses and it is learned.
+        val countAsNewWord = mayLearnPersonalWord && wordToUse.length > 1 && MynaWordLearning.isLearnableNewWord(wordToUse)
+            && dictionaryGroups.none { isValidWord(wordToUse, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
+
         var addJob: Job? = null
         addJob = scope.launch(Dispatchers.IO) {
             delay(unlearnDuration)
@@ -425,33 +433,47 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             }
 
             UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
+            if (countAsNewWord && MynaLearnedWords.countKeptUse(wordToUse))
+                learnPersonalWord(userHistoryDictionary.mContext, wordToUse)
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
         synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
     }
 
-    private fun addToPersonalDictionaryIfInvalidButInHistory(word: String) {
-        if (word.length <= 1) return
-        val dictionaryGroup = clearlyPreferredDictionaryGroup ?: return
-        val userDict = dictionaryGroup.getSubDict(Dictionary.TYPE_USER) ?: return
-        val userHistoryDict = dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY) ?: return
-        if (isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroup))
-            return // valid word, no reason to auto-add it to personal dict
-        if (userDict.isInDictionary(word))
-            return // should never happen, but better be safe
+    /**
+     * Myna: [word] is the user's own: it goes to the personal dictionary for all languages (Android's, or Myna's own
+     * store on phones without one) and is never autocorrected away again. Call off the main thread.
+     */
+    private fun learnPersonalWord(context: Context, word: String) {
+        MynaLearnedWords.protect(word)
+        MynaLearnedWords.addToPersonalDictionary(context, word)
+    }
 
-        // User history always reports words as invalid, so we check the frequency instead.
-        // Testing shows that after 2 times adding, the frequency is 111, and then rises slowly with usage (values vary slightly).
-        // 120 is after 3 uses of the word, so we simply require more than that. todo: Could be made configurable.
-        // Words added to dictionaries (user and history) seem to be found only after some delay.
-        // This is not too bad, but it delays adding in case a user wants to fill a dictionary using this functionality
-        if (userHistoryDict.getFrequency(word) > 120) {
-            scope.launch(Dispatchers.IO) {
-                // adding can throw IllegalArgumentException: Unknown URL content://user_dictionary/words
-                // https://stackoverflow.com/q/41474623 https://github.com/AnySoftKeyboard/AnySoftKeyboard/issues/490
-                // apparently some devices don't have a dictionary? or it's just sporadic hiccups?
-                runCatching { UserDictionary.Words.addWord(userDict.mContext, word, 250, null, dictionaryGroup.locale) }
+    override fun learnUndoneAutoCorrection(
+        typedWord: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext, timeStampInSeconds: Long,
+        addToPersonalDictionary: Boolean
+    ) {
+        // Myna: the user backspaced an autocorrection and kept what they typed. HeliBoard only cancelled learning the
+        // correction, so the same correction came back every time. Now the typed word is protected from autocorrect,
+        // goes to user history as a valid word (suggested from now on, a strong signal), and, with the setting on,
+        // to the personal dictionary.
+        val word = typedWord.trim()
+        if (!MynaWordLearning.isLearnableNewWord(word)) return
+        val isBeginningOfSentence = ngramContext.isBeginningOfSentenceContext
+        val dictGroup = findDictGroupForAddingWord(word, wasAutoCapitalized, isBeginningOfSentence)
+            ?: currentlyPreferredDictionaryGroup
+        val wordToUse = determineWordToUse(word, wasAutoCapitalized || isBeginningOfSentence, dictGroup)
+            ?: if (wasAutoCapitalized) word.decapitalize(dictGroup.locale) else word
+        val historyDict = dictGroup.getSubDict(Dictionary.TYPE_USER_HISTORY)
+        scope.launch(Dispatchers.IO) {
+            MynaLearnedWords.protect(wordToUse)
+            if (historyDict != null) {
+                dictGroup.removeFromBlacklist(wordToUse)
+                UserHistoryDictionary.addToDictionary(historyDict, ngramContext, wordToUse, true, timeStampInSeconds.toInt())
             }
+            val alreadyKnown = isValidWord(wordToUse, arrayOf(Dictionary.TYPE_USER), dictGroup)
+            if (addToPersonalDictionary && !alreadyKnown && historyDict != null)
+                MynaLearnedWords.addToPersonalDictionary(historyDict.mContext, wordToUse)
         }
     }
 
@@ -486,17 +508,6 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     /** the dictionaryGroup with most confidence, first group when tied  */
     private val currentlyPreferredDictionaryGroup: DictionaryGroup get() = dictionaryGroups.maxBy { it.confidence }
-
-    /** the only dictionary group, or the dictionaryGroup confidence >= DictionaryGroup.MAX_CONFIDENCE if all others have 0 */
-    private val clearlyPreferredDictionaryGroup: DictionaryGroup? get() {
-        if (dictionaryGroups.size == 1) return dictionaryGroups.first() // confidence not used if we only have a single group
-
-        val preferred = currentlyPreferredDictionaryGroup
-        if (preferred.confidence < DictionaryGroup.MAX_CONFIDENCE) return null
-        if (dictionaryGroups.any { it.confidence > 0 && it !== preferred })
-            return null
-        return preferred
-    }
 
     override fun unlearnFromUserHistory(word: String, ngramContext: NgramContext,
                     timeStampInSeconds: Long, event: DictionaryFacilitator.UnlearnEvent) {
@@ -592,6 +603,13 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         return isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, dictionaryGroups[0])
     }
 
+    // Myna: used by aim assist, which never replaces the user's own words
+    override fun isInPersonalDictionaryOrContacts(word: String): Boolean {
+        val types = arrayOf(Dictionary.TYPE_USER, Dictionary.TYPE_CONTACTS)
+        val lowerCase = word.lowercase(getMainLocale())
+        return dictionaryGroups.any { isValidWord(word, types, it) || (lowerCase != word && isValidWord(lowerCase, types, it)) }
+    }
+
     // todo: move into dictionaryGroup?
     private fun isValidWord(word: String, dictionariesToCheck: Array<String>, dictionaryGroup: DictionaryGroup): Boolean {
         if (word.isEmpty() || dictionaryGroup.isBlacklisted(word)) return false
@@ -604,6 +622,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         for (dictionaryGroup in dictionaryGroups) {
             dictionaryGroup.removeWord(word)
         }
+        scope.launch(Dispatchers.IO) { MynaLearnedWords.forget(word) } // Myna: no longer protected, counted or in Myna's own store
     }
 
     override fun clearUserHistoryDictionary(context: Context) {

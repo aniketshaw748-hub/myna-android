@@ -17,12 +17,15 @@
 #ifndef LATINIME_TYPING_WEIGHTING_H
 #define LATINIME_TYPING_WEIGHTING_H
 
+#include <algorithm>
+
 #include "defines.h"
 #include "suggest/core/dicnode/dic_node_utils.h"
 #include "suggest/core/dictionary/error_type_utils.h"
 #include "suggest/core/layout/touch_position_correction_utils.h"
 #include "suggest/core/policy/weighting.h"
 #include "suggest/core/session/dic_traverse_session.h"
+#include "suggest/core/suggest_options.h"
 #include "suggest/policyimpl/typing/scoring_params.h"
 #include "utils/char_utils.h"
 
@@ -44,7 +47,8 @@ class TypingWeighting : public Weighting {
             cost += ScoringParams::HAS_MULTI_WORD_TERMINAL_COST;
         }
         if (dicNode->getProximityCorrectionCount() > 0) {
-            cost += ScoringParams::HAS_PROXIMITY_TERMINAL_COST;
+            cost += ScoringParams::HAS_PROXIMITY_TERMINAL_COST
+                    * getMynaProximityCostScale(traverseSession);
         }
         if (dicNode->getEditCorrectionCount() > 0) {
             cost += ScoringParams::HAS_EDIT_CORRECTION_TERMINAL_COST;
@@ -75,12 +79,9 @@ class TypingWeighting : public Weighting {
     float getMatchedCost(const DicTraverseSession *const traverseSession,
             const DicNode *const dicNode, DicNode_InputStateG *inputStateG) const {
         const int pointIndex = dicNode->getInputIndex(0);
-        const float normalizedSquaredLength = traverseSession->getProximityInfoState(0)
-                ->getPointToKeyLength(pointIndex,
-                        CharUtils::toBaseLowerCase(dicNode->getNodeCodePoint()));
-        const float normalizedDistance = TouchPositionCorrectionUtils::getSweetSpotFactor(
-                traverseSession->isTouchPositionCorrectionEnabled(), normalizedSquaredLength);
-        const float weightedDistance = ScoringParams::DISTANCE_WEIGHT_LENGTH * normalizedDistance;
+        const float weightedDistance = isMynaAimAssist(traverseSession)
+                ? getMynaAimTouchCost(traverseSession, dicNode, pointIndex)
+                : getHeliBoardTouchCost(traverseSession, dicNode, pointIndex);
 
         const bool isFirstChar = pointIndex == 0;
         const bool isProximity = isProximityDicNode(traverseSession, dicNode);
@@ -89,6 +90,7 @@ class TypingWeighting : public Weighting {
         if (isProximity && dicNode->getProximityCorrectionCount() == 0) {
             cost += ScoringParams::FIRST_PROXIMITY_COST;
         }
+        cost *= getMynaProximityCostScale(traverseSession);
         if (dicNode->getNodeCodePointCount() == 2) {
             // At the second character of the current word, we check if the first char is uppercase
             // and the word is a second or later word of a multiple word suggestion. We demote it
@@ -100,6 +102,41 @@ class TypingWeighting : public Weighting {
             }
         }
         return weightedDistance + cost;
+    }
+
+    // HeliBoard's touch cost: squared distance divided by the key width only, capped.
+    AK_FORCE_INLINE float getHeliBoardTouchCost(const DicTraverseSession *const traverseSession,
+            const DicNode *const dicNode, const int pointIndex) const {
+        const float normalizedSquaredLength = traverseSession->getProximityInfoState(0)
+                ->getPointToKeyLength(pointIndex,
+                        CharUtils::toBaseLowerCase(dicNode->getNodeCodePoint()));
+        const float normalizedDistance = TouchPositionCorrectionUtils::getSweetSpotFactor(
+                traverseSession->isTouchPositionCorrectionEnabled(), normalizedSquaredLength);
+        return ScoringParams::DISTANCE_WEIGHT_LENGTH * normalizedDistance;
+    }
+
+    // Myna: aim assist. A Gaussian touch model in nats, x in key widths and y in key heights:
+    // -log p(tap | key) = d^2 / (2 sigma^2), turned into the same cost units as the language cost.
+    AK_FORCE_INLINE float getMynaAimTouchCost(const DicTraverseSession *const traverseSession,
+            const DicNode *const dicNode, const int pointIndex) const {
+        const float ellipticSquaredLength = traverseSession->getProximityInfoState(0)
+                ->getMynaPointToKeyEllipticLength(pointIndex,
+                        CharUtils::toBaseLowerCase(dicNode->getNodeCodePoint()));
+        const float cappedLength =
+                std::min(ellipticSquaredLength, ScoringParams::MYNA_AIM_MAX_SQUARED_DISTANCE);
+        return ScoringParams::MYNA_AIM_COST_PER_NAT * cappedLength
+                / (2.0f * ScoringParams::MYNA_AIM_SIGMA * ScoringParams::MYNA_AIM_SIGMA);
+    }
+
+    AK_FORCE_INLINE static bool isMynaAimAssist(const DicTraverseSession *const traverseSession) {
+        return traverseSession->getSuggestOptions() != nullptr
+                && traverseSession->getSuggestOptions()->mynaAimAssist();
+    }
+
+    AK_FORCE_INLINE static float getMynaProximityCostScale(
+            const DicTraverseSession *const traverseSession) {
+        return isMynaAimAssist(traverseSession) ? ScoringParams::MYNA_AIM_PROXIMITY_COST_SCALE
+                : 1.0f;
     }
 
     bool isProximityDicNode(const DicTraverseSession *const traverseSession,

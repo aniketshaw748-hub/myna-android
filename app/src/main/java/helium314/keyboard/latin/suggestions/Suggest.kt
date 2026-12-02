@@ -13,6 +13,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.getEmojiDefaultVersi
 import helium314.keyboard.latin.CapsMode
 import helium314.keyboard.latin.DictionaryFacilitator
 import helium314.keyboard.latin.InputStyle
+import helium314.keyboard.latin.MynaLearnedWords
 import helium314.keyboard.latin.NgramContext
 import helium314.keyboard.latin.WordComposer
 import helium314.keyboard.latin.common.ComposedData
@@ -195,10 +196,21 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val firstAndTypedEmptyInfos by lazy { getEmptyWordSuggestions() }
 
         val scoreLimit = Settings.getValues().mScoreLimitForAutocorrect
+        // Myna: aim assist decides for a typed word that is itself a word (exact match from a dictionary): it is
+        // replaced only when another word of the same length is clearly more likely (MynaAimAssist), instead of
+        // HeliBoard's exact-match bonus + score limit, which never replaces it
+        val mynaAimDecides = Settings.getValues().mMynaAimAssist && typedWordInfo != null && typedWordInfo.isExactMatch
+        val mynaAimReplaces by lazy {
+            mynaAimDecides && firstSuggestionInContainer != null && typedWordInfo != null
+                && MynaAimAssist.shouldReplaceTypedWord(consideredWord, typedWordInfo, firstSuggestionInContainer)
+                && !isUsersOwnWord(consideredWord, wordComposer)
+        }
         // We allow auto-correction if whitelisting is not required or the word is whitelisted,
         // or if the word had more than one char and was not suggested.
         val allowsToBeAutoCorrected: Boolean
-        if (SHOULD_AUTO_CORRECT_USING_NON_WHITE_LISTED_SUGGESTION
+        if (mynaAimDecides) {
+            allowsToBeAutoCorrected = mynaAimReplaces
+        } else if (SHOULD_AUTO_CORRECT_USING_NON_WHITE_LISTED_SUGGESTION
                 || firstSuggestionInContainer?.isKindOf(SuggestedWordInfo.KIND_WHITELIST) == true
                 || (consideredWord.length > 1
                     && typedWordInfo?.sourceDict == null // more than 1 letter and not in dictionary
@@ -232,6 +244,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             || wordComposer.hasDigits() // If the word has digits, we never auto-correct because it's likely the word was type with a lot of care // todo: but what if user touched the number row?
             || (wordComposer.isMostlyCaps && !wordComposer.isAllUpperCase) // If the word is mostly caps, we never auto-correct because this is almost certainly intentional
             || wordComposer.isResumed // We never auto-correct when suggestions are resumed because it would be unexpected
+            // Myna: a word the user taught (undid its autocorrect, or kept it often enough) is never replaced
+            || MynaLearnedWords.isProtectedFromAutoCorrection(consideredWord)
             // If we don't have a main dictionary, we never want to auto-correct. The reason
             // for this is, the user may have a contact whose name happens to match a valid
             // word in their language, and it will unexpectedly auto-correct. For example, if
@@ -242,6 +256,10 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             || !mDictionaryFacilitator.hasAtLeastOneInitializedMainDictionary()
         ) {
             hasAutoCorrection = false
+        } else if (mynaAimDecides) {
+            // Myna: aim assist made the decision above (allowsToBeAutoCorrected), the guards above still apply
+            hasAutoCorrection = firstSuggestionInContainer != null
+                && isAllowedByAutoCorrectionWithSpaceFilter(firstSuggestionInContainer)
         } else {
             val firstSuggestion = firstSuggestionInContainer ?: suggestionResults.first()
             if (suggestionResults.firstSuggestionExceedsConfidenceThreshold && firstOccurrenceOfTypedWordInSuggestions != 0) {
@@ -286,6 +304,15 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         return allowsToBeAutoCorrected to hasAutoCorrection
+    }
+
+    // Myna: words aim assist never replaces even when another word looks more likely: words in the personal dictionary
+    // or contacts, and words the user capitalised by hand (not the automatic capital at a sentence start).
+    // Protected words (undone autocorrects, learned words) are checked for every autocorrection in shouldBeAutoCorrected.
+    private fun isUsersOwnWord(word: String, wordComposer: WordComposer): Boolean {
+        if (word.isEmpty()) return false
+        if (Character.isUpperCase(word.codePointAt(0)) && !wordComposer.wasAutoCapitalized()) return true
+        return mDictionaryFacilitator.isInPersonalDictionaryOrContacts(word)
     }
 
     // Retrieves suggestions for the batch input

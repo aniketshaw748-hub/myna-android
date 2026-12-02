@@ -42,6 +42,8 @@ import java.util.Locale
  * (the user can see and delete them), survive a reinstall of the keyboard's own data, are used for every language
  * (locale is left empty), and need no new storage. The cost: Android only lets the enabled keyboard read and write that
  * dictionary, so nothing is saved until Myna is enabled as a keyboard (checked in [canUsePersonalDictionary]).
+ * Phones with no personal dictionary at all get the words in the keyboard's own store instead ([MynaLearnedWords]),
+ * which [UserBinaryDictionary] reads too (words only: shortcuts need the system dictionary).
  */
 class MynaKeyboardLink(context: Context) : KeyboardLink {
     private val context: Context = context.applicationContext
@@ -92,7 +94,9 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
     override fun addWords(words: Collection<String>): Int {
         val clean = words.asSequence().map { it.trim().replace(SPACES, " ") }.filter(::isStorable).distinct().toList()
         if (clean.isEmpty() || !canUsePersonalDictionary()) return 0
-        val knownWords = knownEntries()?.mapTo(hashSetOf()) { it.first } ?: return 0
+        val knownWords = knownEntries()?.mapTo(hashSetOf()) { it.first }
+            // the phone has no personal dictionary: keep them in the keyboard's own store (MynaLearnedWords)
+            ?: return MynaLearnedWords.addToFallbackPersonalDictionary(clean)
         return insert(clean.filter { it !in knownWords }.map { it to null })
     }
 

@@ -58,6 +58,7 @@ ProximityInfo::ProximityInfo(JNIEnv *env, const int keyboardWidth, const int key
         const jfloatArray sweetSpotRadii)
         : GRID_WIDTH(gridWidth), GRID_HEIGHT(gridHeight), MOST_COMMON_KEY_WIDTH(mostCommonKeyWidth),
           MOST_COMMON_KEY_WIDTH_SQUARE(mostCommonKeyWidth * mostCommonKeyWidth),
+          MOST_COMMON_KEY_HEIGHT(mostCommonKeyHeight),
           NORMALIZED_SQUARED_MOST_COMMON_KEY_HYPOTENUSE(1.0f +
                   GeometryUtils::SQUARE_FLOAT(static_cast<float>(mostCommonKeyHeight) /
                           static_cast<float>(mostCommonKeyWidth))),
@@ -134,6 +135,20 @@ float ProximityInfo::getNormalizedSquaredDistanceFromCenterFloatG(
     const float touchY = static_cast<float>(y);
     return ProximityInfoUtils::getSquaredDistanceFloat(centerX, centerY, touchX, touchY)
             / GeometryUtils::SQUARE_FLOAT(static_cast<float>(getMostCommonKeyWidth()));
+}
+
+// Myna: aim assist measures a miss in key sizes along each axis, so a vertical miss of half a key
+// counts the same as a horizontal one (keys are about 1.4x taller than wide on a phone).
+float ProximityInfo::getMynaEllipticSquaredDistanceFromCenter(
+        const int keyId, const int x, const int y) const {
+    const float keyWidth = static_cast<float>(std::max(1, MOST_COMMON_KEY_WIDTH));
+    const float keyHeight = static_cast<float>(std::max(1,
+            MOST_COMMON_KEY_HEIGHT > 0 ? MOST_COMMON_KEY_HEIGHT : MOST_COMMON_KEY_WIDTH));
+    const float dx = static_cast<float>(x - getKeyCenterXOfKeyIdG(keyId, x, false /* isGeometric */))
+            / keyWidth;
+    const float dy = static_cast<float>(y - getKeyCenterYOfKeyIdG(keyId, y, false /* isGeometric */))
+            / keyHeight;
+    return dx * dx + dy * dy;
 }
 
 int ProximityInfo::getCodePointOf(const int keyIndex) const {

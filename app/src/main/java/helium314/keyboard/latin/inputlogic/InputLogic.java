@@ -130,6 +130,11 @@ public final class InputLogic {
 
     private boolean mJustRevertedACommit = false;
 
+    // Myna: the word the user got back by backspacing its autocorrection. It is learned once the user moves on with it
+    // still there (types on, or leaves the field), and forgotten if the next key is another backspace (they are
+    // deleting it after all) or a suggestion replaces it.
+    @Nullable private LastComposedWord mMynaUndoneAutoCorrection = null;
+
     private long mCursorMoveExpectedUntil = 0L;
 
     /**
@@ -218,6 +223,7 @@ public final class InputLogic {
      * Clean up the input logic after input is finished.
      */
     public void finishInput() {
+        learnMynaUndoneAutoCorrection(); // Myna: leaving the field with the undone word in it keeps it
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
@@ -290,6 +296,9 @@ public final class InputLogic {
         if (isInlineEmojiSearchAction()) {
             deleteTextReplacedByEmoji();
         }
+        // Myna: a picked suggestion replaces an undone word that is still being composed; otherwise it comes after it
+        if (mWordComposer.isComposingWord()) mMynaUndoneAutoCorrection = null;
+        else learnMynaUndoneAutoCorrection();
 
         SuggestedWords suggestedWords = mSuggestedWords;
         String suggestion = suggestionInfo.getWord();
@@ -489,6 +498,10 @@ public final class InputLogic {
             BackgroundGatheringCache.INSTANCE.onEditWord(mWordComposer.getTypedWord());
 
         Event processedEvent = mWordComposer.processEvent(event);
+        // Myna: any key but backspace (which forgets it, see handleBackspaceEvent) and the shift/symbol keys means the
+        // user moves on with the word they got back from an autocorrection: learn it.
+        if (processedEvent.getKeyCode() != KeyCode.DELETE && !isMynaModeKey(processedEvent.getKeyCode()))
+            learnMynaUndoneAutoCorrection();
         InputTransaction inputTransaction = new InputTransaction(settingsValues,
                 processedEvent, SystemClock.uptimeMillis(), mSpaceState,
                 getActualCapsMode(settingsValues, keyboardCapsMode));
@@ -531,6 +544,7 @@ public final class InputLogic {
     }
 
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
+        learnMynaUndoneAutoCorrection(); // Myna: swiping the next word keeps the undone one
         mInputLogicHandler.onStartBatchInput();
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
         handler.cancelUpdateSuggestionStrip();
@@ -1256,6 +1270,7 @@ public final class InputLogic {
         mSpaceState = SpaceState.NONE;
         mDeleteCount++;
         SettingsValues sv = inputTransaction.getSettingsValues();
+        mMynaUndoneAutoCorrection = null; // Myna: deleting into a word just got back from autocorrect: don't learn it
 
         // In many cases after backspace, we need to update the shift state. Normally we need
         // to do this right away to avoid the shift state being out of date in case the user types
@@ -1312,7 +1327,9 @@ public final class InputLogic {
         }
         if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
+            final LastComposedWord undone = mLastComposedWord; // Myna: revertCommit forgets it
             revertCommit(inputTransaction);
+            rememberMynaUndoneAutoCorrection(undone, sv);
             StatsUtils.onRevertAutoCorrect();
             StatsUtils.onWordCommitUserTyped(lastComposedWord, mWordComposer.isBatchMode());
             // Restart suggestions when backspacing into a reverted word. This is required for
@@ -1469,6 +1486,39 @@ public final class InputLogic {
         NgramContext ngramContext = mConnection.getNgramContextFromNthPreviousWord(settingsValues.mSpacingAndPunctuations, 2);
         long timeStampInSeconds = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
         mDictionaryFacilitator.unlearnFromUserHistory(word, ngramContext, timeStampInSeconds, event);
+    }
+
+    // Myna: remembered so the next key can decide (see mMynaUndoneAutoCorrection). Same exclusions as learning from
+    // typing: no incognito (password fields included), no field without suggestions (numbers), no URL or email field,
+    // no slow connection (backspaces are not tracked there). Languages without spaces resume the word right away.
+    private boolean mMynaUndoneAddToPersonal;
+
+    private void rememberMynaUndoneAutoCorrection(final LastComposedWord undone, final SettingsValues sv) {
+        mMynaUndoneAutoCorrection = null;
+        if (undone.mNgramContext == null || TextUtils.isEmpty(undone.mTypedWord)
+                || sv.mIncognitoModeEnabled
+                || !sv.needsToLookupSuggestions()
+                || InputTypeUtils.isUriOrEmailType(sv.mInputAttributes.mInputType)
+                || mConnection.hasSlowInputConnection()
+                || !sv.mSpacingAndPunctuations.mCurrentLanguageHasSpaces)
+            return;
+        mMynaUndoneAutoCorrection = undone;
+        mMynaUndoneAddToPersonal = sv.mAddToPersonalDictionary;
+    }
+
+    private void learnMynaUndoneAutoCorrection() {
+        final LastComposedWord undone = mMynaUndoneAutoCorrection;
+        if (undone == null) return;
+        mMynaUndoneAutoCorrection = null;
+        final boolean wasAutoCapitalized = undone.mCapitalizedMode == CapsMode.AUTO
+                || undone.mCapitalizedMode == CapsMode.AUTO_LOCKED;
+        mDictionaryFacilitator.learnUndoneAutoCorrection(undone.mTypedWord, wasAutoCapitalized, undone.mNgramContext,
+                TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()), mMynaUndoneAddToPersonal);
+    }
+
+    private static boolean isMynaModeKey(final int keyCode) {
+        return keyCode == KeyCode.SHIFT || keyCode == KeyCode.CAPS_LOCK || keyCode == KeyCode.SYMBOL_ALPHA
+                || keyCode == KeyCode.ALPHA || keyCode == KeyCode.SYMBOL;
     }
 
     /**
@@ -1667,7 +1717,8 @@ public final class InputLogic {
             return;
         boolean wasAutoCapitalized = mWordComposer.wasAutoCapitalized() && !mWordComposer.isMostlyCaps();
         String word = StringUtilsKt.stripTrailingSeparatorsAndConnectors(suggestion, settingsValues.mSpacingAndPunctuations);
-        if (settingsValues.mIncognitoModeEnabled) {
+        // Myna: now that words in no dictionary are learned too, URL and email fields must not teach their pieces
+        if (settingsValues.mIncognitoModeEnabled || InputTypeUtils.isUriOrEmailType(settingsValues.mInputAttributes.mInputType)) {
             // don't add to history, but still adjust confidences
             // otherwise incognito input fields can be very annoying when the wrong language is active
             mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);

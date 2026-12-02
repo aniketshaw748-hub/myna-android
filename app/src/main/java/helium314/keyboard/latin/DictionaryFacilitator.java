@@ -117,6 +117,14 @@ public interface DictionaryFacilitator {
             @NonNull final NgramContext ngramContext, final long timeStampInSeconds,
             final boolean blockPotentiallyOffensive);
 
+    /**
+     * Myna: the user backspaced an autocorrection and then kept {@code typedWord} (see InputLogic): learn it at once and
+     * never autocorrect it away again. Default: nothing (spell checker, tests).
+     */
+    default void learnUndoneAutoCorrection(final String typedWord, final boolean wasAutoCapitalized,
+            @NonNull final NgramContext ngramContext, final long timeStampInSeconds,
+            final boolean addToPersonalDictionary) {}
+
     /** adjust confidences for multilingual typing */
     void adjustConfidences(final String word, final boolean wasAutoCapitalized);
 
@@ -134,6 +142,9 @@ public interface DictionaryFacilitator {
     boolean isValidSpellingWord(final String word);
 
     boolean isValidSuggestionWord(final String word);
+
+    /** Myna: whether the word is in the personal (user) dictionary or contacts of any active language. */
+    default boolean isInPersonalDictionaryOrContacts(final String word) { return false; }
 
     void clearUserHistoryDictionary(final Context context);
 
