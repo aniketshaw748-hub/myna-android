@@ -125,7 +125,7 @@ class MynaAimOffsetsTest {
         assertTrue(k.keepsShift('B'.code, 'G'.code))
         assertTrue(k.keepsShift('ड'.code, 'ए'.code))
         // a point on no key (a gap) may still be moved onto a letter
-        assertTrue(k.keepsShift(null, 'e'.code))
+        assertTrue(k.keepsShift(MynaAimOffsets.NO_KEY, 'e'.code))
         // the top of the space bar stays a space: never moved from a non-letter key
         assertFalse(k.keepsShift(' '.code, 'b'.code))
         for (special in listOf(-1, -5, -7, -11, ','.code, '.'.code, '?'.code, '\n'.code, '1'.code, '\''.code))
@@ -133,7 +133,7 @@ class MynaAimOffsetsTest {
         // and a letter is never moved onto a non-letter key, nor off every key
         for (special in listOf(' '.code, -1, ','.code, '.'.code, '\n'.code))
             assertFalse(k.keepsShift('v'.code, special), "to $special")
-        assertFalse(k.keepsShift('v'.code, null))
+        assertFalse(k.keepsShift('v'.code, MynaAimOffsets.NO_KEY))
     }
 
     private fun gauss(rnd: Random): Float {

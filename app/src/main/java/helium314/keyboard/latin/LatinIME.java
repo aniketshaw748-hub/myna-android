@@ -947,6 +947,7 @@ public class LatinIME extends InputMethodService implements
         mDictionaryFacilitator.onFinishInput();
         closeMainKeyboard();
         MynaLearn.INSTANCE.onInputFinished(); // Myna: a dictation watch ends with its input session
+        MynaAim.onEditorExit(); // Myna: leaving the editor keeps the last word: aim offsets learn it
     }
 
     void onFinishInputViewInternal(final boolean finishingInput) {

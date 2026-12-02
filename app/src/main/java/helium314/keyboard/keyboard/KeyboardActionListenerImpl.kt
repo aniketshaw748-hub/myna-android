@@ -19,6 +19,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
 import helium314.keyboard.latin.EmojiAltPhysicalKeyDetector
 import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.MynaAim
 import helium314.keyboard.latin.RichInputMethodManager
 import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.InputPointers
@@ -108,6 +109,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             KeyCode.TOGGLE_AUTOCORRECT -> return settings.toggleAutoCorrect()
             KeyCode.TOGGLE_INCOGNITO_MODE -> {
                 settings.toggleAlwaysIncognitoMode()
+                MynaAim.onPrivacyChanged() // Myna: taps typed before the switch never teach aim offsets
                 BackgroundGatheringCache.clear()
                 latinIME.setGestureDataGatheringMode(latinIME.currentInputEditorInfo, false)
                 return
@@ -152,6 +154,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
                 mkv?.getKeyX(x, y) ?: Constants.NOT_A_COORDINATE, mkv?.getKeyY(x, y) ?: Constants.NOT_A_COORDINATE, isKeyRepeat)
         }
         latinIME.onEvent(event)
+        mkv?.mynaOnTap(primaryCode, x, y) // Myna: after the event, so a separator first commits the word it ends
         metaAfterCodeInput(primaryCode)
     }
 
@@ -256,6 +259,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onMoveDeletePointer(steps: Int) {
+        MynaAim.forgetPendingWord() // Myna: a swipe-delete edits the text: the last word is not learned
         inputLogic.finishInput()
         val end = connection.expectedSelectionEnd
         val actualSteps = actualSteps(steps)
@@ -279,6 +283,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
 
     override fun onUpWithDeletePointerActive() {
         if (!connection.hasSelection()) return
+        MynaAim.forgetPendingWord() // Myna: a swipe-delete edits the text: the last word is not learned
         inputLogic.finishInput()
         onCodeInput(KeyCode.DELETE, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
     }
@@ -386,6 +391,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             return true
         }
 
+        MynaAim.forgetPendingWord() // Myna: moving the cursor away, maybe to fix the last word: not learned
         inputLogic.finishInput()
         val newPosition = connection.expectedSelectionStart + moveSteps
         connection.setSelection(newPosition, newPosition)

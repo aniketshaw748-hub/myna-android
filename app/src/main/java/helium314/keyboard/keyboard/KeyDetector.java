@@ -9,6 +9,8 @@ package helium314.keyboard.keyboard;
 import helium314.keyboard.latin.MynaAim;
 import helium314.keyboard.latin.MynaAimOffsets;
 
+import java.util.List;
+
 /**
  * This class handles key detection.
  */
@@ -49,6 +51,7 @@ public class KeyDetector {
         mCorrectionX = (int)correctionX;
         mCorrectionY = (int)correctionY;
         mKeyboard = keyboard;
+        mResolveKeyboard = null; // Myna: the corrections may have changed: resolve taps again
     }
 
     public int getKeyHysteresisDistanceSquared(final boolean isSlidingFromModifier) {
@@ -72,31 +75,60 @@ public class KeyDetector {
 
     /** Myna: x of a tap at (x, y) in keyboard coordinates, after aim offsets: where the key is chosen and decoded. */
     public int getAimedTouchX(final int x, final int y) {
-        final int touchX = getTouchX(x);
-        final int touchY = getTouchY(y);
-        return keepsAim(touchX, touchY) ? MynaAim.aimX(touchX, touchY) : touchX;
+        resolve(x, y);
+        return mResolvedX;
     }
 
     /** Myna: y of a tap at (x, y) in keyboard coordinates, after aim offsets. */
     public int getAimedTouchY(final int x, final int y) {
-        final int touchX = getTouchX(x);
-        final int touchY = getTouchY(y);
-        return keepsAim(touchX, touchY) ? MynaAim.aimY(touchX, touchY) : touchY;
+        resolve(x, y);
+        return mResolvedY;
     }
 
+    // Myna: the last point resolved (key choice, the decoder's coordinates and hysteresis all ask about the same tap)
+    private int mResolveInX = Integer.MIN_VALUE;
+    private int mResolveInY = Integer.MIN_VALUE;
+    private int mResolveVersion = -1;
+    private Keyboard mResolveKeyboard;
+    private boolean mResolveAim;
+    private int mResolvedX;
+    private int mResolvedY;
+    private Key mResolvedKey;
+
     /**
-     * Myna: whether the tap at (touchX, touchY) (keyboard coordinates) is moved by the aim offsets. Only between
-     * letters: a tap on a key that is not a letter (space, shift, delete, ?123, comma, enter...) stays where it is, and
-     * a letter tap is never moved onto such a key (MynaAimOffsets.keepsShift).
+     * Myna: the key under the tap at (x, y) and the point it is judged at, once per tap from one model state (cached
+     * until the point, the keyboard or MynaAim's model changes). The aim offsets move a tap only between letters: a tap
+     * on a key that is not a letter (space, shift, delete, ?123, comma, enter...) stays where it is, and a letter tap is
+     * never moved onto such a key or off every key (MynaAimOffsets.keepsShift). At most two hit tests, no allocation.
      */
-    private boolean keepsAim(final int touchX, final int touchY) {
-        if (!mMynaAim || mKeyboard == null) return false;
+    private void resolve(final int x, final int y) {
+        final int version = MynaAim.getVersion();
+        if (x == mResolveInX && y == mResolveInY && version == mResolveVersion && mKeyboard == mResolveKeyboard
+                && mMynaAim == mResolveAim) {
+            return;
+        }
+        mResolveInX = x;
+        mResolveInY = y;
+        mResolveVersion = version;
+        mResolveKeyboard = mKeyboard;
+        mResolveAim = mMynaAim;
+        final int touchX = getTouchX(x);
+        final int touchY = getTouchY(y);
+        mResolvedX = touchX;
+        mResolvedY = touchY;
+        mResolvedKey = mKeyboard == null ? null : keyAt(touchX, touchY);
+        if (!mMynaAim || mKeyboard == null || !MynaAim.isEnabled()) return;
+        final int rawCode = mResolvedKey == null ? MynaAimOffsets.NO_KEY : mResolvedKey.getCode();
+        if (rawCode != MynaAimOffsets.NO_KEY && !MynaAimOffsets.isLetterCode(rawCode)) return;
         final int shiftedX = MynaAim.aimX(touchX, touchY);
         final int shiftedY = MynaAim.aimY(touchX, touchY);
-        if (shiftedX == touchX && shiftedY == touchY) return false;
-        final Key raw = keyAt(touchX, touchY);
+        if (shiftedX == touchX && shiftedY == touchY) return;
         final Key shifted = keyAt(shiftedX, shiftedY);
-        return MynaAimOffsets.keepsShift(raw == null ? null : raw.getCode(), shifted == null ? null : shifted.getCode());
+        if (MynaAimOffsets.keepsShift(rawCode, shifted == null ? MynaAimOffsets.NO_KEY : shifted.getCode())) {
+            mResolvedX = shiftedX;
+            mResolvedY = shiftedY;
+            mResolvedKey = shifted;
+        }
     }
 
     public Keyboard getKeyboard() {
@@ -118,14 +150,17 @@ public class KeyDetector {
         if (mKeyboard == null) {
             return null;
         }
-        return keyAt(getAimedTouchX(x, y), getAimedTouchY(x, y)); // Myna: was getTouchX(x), getTouchY(y)
+        resolve(x, y); // Myna: was a hit test at getTouchX(x), getTouchY(y)
+        return mResolvedKey;
     }
 
-    // Myna: the key under a point in keyboard coordinates (HeliBoard's detectHitKey body, unchanged)
+    // Myna: the key under a point in keyboard coordinates (HeliBoard's detectHitKey body, with an indexed loop)
     private Key keyAt(final int touchX, final int touchY) {
         int minDistance = Integer.MAX_VALUE;
         Key primaryKey = null;
-        for (final Key key: mKeyboard.getNearestKeys(touchX, touchY)) {
+        final List<Key> keys = mKeyboard.getNearestKeys(touchX, touchY);
+        for (int i = 0, n = keys.size(); i < n; i++) {
+            final Key key = keys.get(i);
             // An edge key always has its enlarged hitbox to respond to an event that occurred in
             // the empty area around the key. (@see Key#markAsLeftEdge(KeyboardParams)} etc.)
             if (!key.isOnKey(touchX, touchY)) {

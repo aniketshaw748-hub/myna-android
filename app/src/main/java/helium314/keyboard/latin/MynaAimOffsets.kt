@@ -61,14 +61,17 @@ class MynaAimOffsets {
             return o
         }
 
+        /** The code of "no key" in [keepsShift] (a point on no key's hit box). */
+        const val NO_KEY = Int.MIN_VALUE
+
         /**
-         * Whether a tap may be moved from the key with code [rawCode] (null: on no key) to the key with code
+         * Whether a tap may be moved from the key with code [rawCode] ([NO_KEY]: on no key) to the key with code
          * [shiftedCode]: only between letters. A tap on space, shift, delete, ?123, comma, enter, emoji... is never
          * moved, and a letter tap is never moved onto one of them (a tap on the top of the space bar stays a space).
          */
         @JvmStatic
-        fun keepsShift(rawCode: Int?, shiftedCode: Int?): Boolean =
-            (rawCode == null || isLetterCode(rawCode)) && shiftedCode != null && isLetterCode(shiftedCode)
+        fun keepsShift(rawCode: Int, shiftedCode: Int): Boolean =
+            (rawCode == NO_KEY || isLetterCode(rawCode)) && isLetterCode(shiftedCode)
 
         /** A key that types a letter (special keys have negative codes; space, digits, punctuation are not letters). */
         @JvmStatic

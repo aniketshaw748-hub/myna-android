@@ -1236,7 +1236,10 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         // Here curKey points to the different key from newKey.
         final int keyHysteresisDistanceSquared = mKeyDetector.getKeyHysteresisDistanceSquared(mIsInSlidingKeyInput);
-        final int distanceFromKeyEdgeSquared = curKey.squaredDistanceToEdge(x, y);
+        // Myna: measured at the point the new key was chosen at (after aim offsets, keyboard coordinates), not the raw
+        // touch, so a one-pixel jitter near a moved key boundary is not taken for a slide (cached: no new hit test)
+        final int distanceFromKeyEdgeSquared = curKey.squaredDistanceToEdge(
+                mKeyDetector.getAimedTouchX(x, y), mKeyDetector.getAimedTouchY(x, y));
         if (distanceFromKeyEdgeSquared >= keyHysteresisDistanceSquared) {
             if (DEBUG_MODE) {
                 final float distanceToEdgeRatio = (float)Math.sqrt(distanceFromKeyEdgeSquared) / mKeyboard.mMostCommonKeyWidth;

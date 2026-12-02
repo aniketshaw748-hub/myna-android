@@ -225,7 +225,6 @@ public final class InputLogic {
      */
     public void finishInput() {
         learnMynaUndoneAutoCorrection(); // Myna: leaving the field with the undone word in it keeps it
-        MynaAim.onFinishInput(); // Myna: and the last word, for aim offsets
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
@@ -1310,6 +1309,7 @@ public final class InputLogic {
             } else {
                 if (GestureDataGatheringKt.useBackgroundGathering)
                     BackgroundGatheringCache.INSTANCE.removeLast(mWordComposer.getTypedWord());
+                MynaAim.onDeleteInWord(deleteWord); // Myna: the word's taps lose what backspace removed
                 if (deleteWord) {
                     int length = mWordComposer.size();
                     mWordComposer.reset();
@@ -2490,8 +2490,8 @@ public final class InputLogic {
         // LastComposedWord#didCommitTypedWord by string equality of the remembered
         // strings.
         // Myna: aim offsets learn from the taps of words the user keeps (never in password / incognito fields)
-        MynaAim.onWordCommitted(chosenWord, mWordComposer.getTypedWord(), mWordComposer.getInputPointers(),
-                mWordComposer.isBatchMode(), !settingsValues.mIncognitoModeEnabled && settingsValues.mUsePersonalizedDicts
+        MynaAim.onWordCommitted(chosenWord, mWordComposer.getTypedWord(),
+                mWordComposer.isBatchMode(),!settingsValues.mIncognitoModeEnabled && settingsValues.mUsePersonalizedDicts
                         && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null));
         mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
         if (DebugFlags.DEBUG_ENABLED) {

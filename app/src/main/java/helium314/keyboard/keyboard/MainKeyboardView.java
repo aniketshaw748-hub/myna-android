@@ -55,6 +55,7 @@ import helium314.keyboard.latin.define.DebugFlags;
 import helium314.keyboard.latin.settings.DebugSettings;
 import helium314.keyboard.latin.settings.Defaults;
 import helium314.keyboard.latin.settings.Settings;
+import helium314.keyboard.latin.settings.SettingsValues;
 import helium314.keyboard.latin.suggestions.SuggestedWords;
 import helium314.keyboard.latin.utils.KtxKt;
 import helium314.keyboard.latin.utils.LanguageOnSpacebarUtils;
@@ -283,6 +284,19 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     public void setKeyboardActionListener(final KeyboardActionListener listener) {
         mKeyboardActionListener = listener;
         PointerTracker.setKeyboardActionListener(listener);
+    }
+
+    /**
+     * Myna: a key typed code from a touch at view (x, y). Aim offsets learn from the raw touch (keyboard coordinates
+     * before the offsets); the tap is private while incognito (which includes password and no-learning fields) or with
+     * personalized suggestions off.
+     */
+    public void mynaOnTap(final int code, final int x, final int y) {
+        final boolean valid = Constants.isValidCoordinate(x) && Constants.isValidCoordinate(y);
+        final SettingsValues sv = Settings.getValues();
+        MynaAim.onTap(code, valid ? mKeyDetector.getTouchX(x) : Constants.NOT_A_COORDINATE,
+                valid ? mKeyDetector.getTouchY(y) : Constants.NOT_A_COORDINATE,
+                sv.mIncognitoModeEnabled || !sv.mUsePersonalizedDicts);
     }
 
     // TODO: We should reconsider which coordinate system should be used to represent keyboard event.
