@@ -34,7 +34,10 @@ SIL Open Font License.
    history and settings stay in normal app storage, voice history never goes to a cloud backup, and before the first
    unlock Android uses the system keyboard. `SystemBroadcastReceiver` no longer kills the process (it also hosts the
    floating bird).
-5. Dictionaries shipped: English (US, UK) and Hinglish. The others are a download in Keyboard settings > Dictionaries.
+5. Dictionaries shipped: English (US, UK), Hinglish, and a names add-on (companies, brands, places) that loads next
+   to English and Hinglish (`DictionaryFactory.mynaAddOnForHinglish`). All four are Myna's own builds (see
+   "Dictionaries" below); English (India) phones get the UK one. The others are a download in Keyboard settings >
+   Dictionaries.
 
 ## Build
 
@@ -45,6 +48,26 @@ Output: `app/build/outputs/apk/<type>/Myna_<version>-<type>.apk`. Log: `build.lo
 Needs Gradle 9.7.1 (`../_tools/gradle-9.7.1`), NDK 27.1, and `../keystore` + `../secrets.properties` for signing.
 The version is in `gradle.properties` (`mynaVersionCode`, `mynaVersionName`). The id `com.aniket.voicebubble` and the
 signing key must never change, or phones stop taking updates.
+
+## Dictionaries
+
+`dictionaries/` holds the build of Myna's own dictionaries: the scripts (`scripts/`), the word lists they make
+(`wordlists/*.combined.gz`, compiled into `app/src/main/assets/dicts/`), the benchmark scripts (`bench/`) and
+`SOURCES.md`, which lists every source with its link and licence and says how to rebuild. In short:
+
+- English (US, and UK spelling for UK and India): HeliBoard's AOSP lists plus words real text uses, every word weighted by how often it is used in
+  news/web text (Leipzig Corpora Collection, CC BY 4.0) and film subtitles (HermitDave FrequencyWords from
+  OpenSubtitles, CC BY-SA 4.0), next-word pairs from Leipzig.
+- Hinglish: only words people really write in Hindi in English letters, each spelling its own word with its own
+  frequency, from CMU Hinglish DoG (CC BY-SA 3.0), PHINC and HinGE (CC BY 4.0), Hinglish-TOP (Apache-2.0),
+  Dakshina (CC BY-SA 4.0) and Hinglish Everyday Conversations (MIT); English words stay in the English list.
+- Names: Wikidata (CC0) and GeoNames (CC BY 4.0), in a middle frequency band so names are offered but do not
+  take over autocorrect.
+
+The dictionaries are distributed under CC BY-SA 4.0 (`LICENSE-CC-BY-SA-4.0`). Credit: Leipzig Corpora Collection
+(Universität Leipzig), HermitDave/OpenSubtitles, CMU and festvox, LingoIITGN (PHINC, HinGE), Google Research
+(Hinglish-TOP, Dakshina), Abhishek Khatri, the Wikidata community, GeoNames, and HeliBoard/AOSP for the base list
+and the `dicttool` compiler.
 
 ## The polish step
 

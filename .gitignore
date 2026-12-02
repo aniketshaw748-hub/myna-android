@@ -23,3 +23,4 @@ myna/polish/build.log
 myna/src/main/jniLibs
 emulator.log
 shot*.png
+__pycache__
