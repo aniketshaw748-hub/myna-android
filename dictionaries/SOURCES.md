@@ -19,7 +19,7 @@ downloading anything.
 The word lists and `.dict` files are derived from the sources below. Because some of them are share-alike
 (CC BY-SA), the dictionaries as a whole are distributed under **CC BY-SA 4.0** (`../LICENSE-CC-BY-SA-4.0`),
 which may be combined with Myna's GPL-3.0 code (CC BY-SA 4.0 is one-way compatible with GPLv3). The build
-scripts in `build/` are GPL-3.0 like the rest of Myna.
+scripts in `scripts/` are GPL-3.0 like the rest of Myna.
 
 ## Sources
 
@@ -35,7 +35,7 @@ form it has ("center" when it has "centre").
 | HeliBoard experimental en_US and en_GB word lists, `wordlists/main_en_US__experimental.combined` and `main_en_GB__experimental.combined` from the same repository, built from Leipzig corpora | extra words that real text attests (2,927 US, 8,858 UK) | source lists CC BY 4.0 |
 | Leipzig Corpora Collection, `eng_news_2024_1M` and `eng_newscrawl-public_2018_1M`, https://wortschatz.uni-leipzig.de/en/download/English (D. Goldhahn, T. Eckart, U. Quasthoff: Building Large Monolingual Dictionaries at the Leipzig Corpora Collection, LREC 2012) | half of each word's frequency; new words; 166,409 next-word pairs from the left-neighbour co-occurrence lists | CC BY 4.0 |
 | HermitDave FrequencyWords, `content/2018/en/en_full.txt`, https://github.com/hermitdave/FrequencyWords (word counts from OpenSubtitles 2018, http://www.opensubtitles.org/, via OPUS, P. Lison and J. Tiedemann 2016) | the other half of each word's frequency (subtitles read like chat) | content CC BY-SA 4.0 |
-| `build/en_chat_words.txt` | 35 chat words news and subtitles lack (lol, idk, btw, ok, ur...) | written for Myna |
+| `scripts/en_chat_words.txt` | 35 chat words news and subtitles lack (lol, idk, btw, ok, ur...) | written for Myna |
 
 ### Hinglish (`main_hi-Latn.dict`)
 
@@ -47,7 +47,7 @@ form it has ("center" when it has "centre").
 | Hinglish-TOP, https://github.com/google-research-datasets/Hinglish-TOP-Dataset (Agarwal et al. 2022), human and generated queries | words, frequencies (0.05), pairs | Apache-2.0 |
 | Dakshina dataset v1.0, https://github.com/google-research-datasets/dakshina (Roark et al. 2020): Hindi romanisation lexicons, romanised Wikipedia sentences, Hindi Wikipedia text | words (romanisations written by annotators), frequencies (0.05 sentences + 0.10 Wikipedia spelled out with those romanisations) | CC BY-SA 4.0 |
 | Hinglish Everyday Conversations 1M, https://huggingface.co/datasets/Abhishekcr448/Hinglish-Everyday-Conversations-1M (generated with GPT-4o-mini) | frequencies only (0.15) and pairs; it never brings in a word | MIT |
-| `build/hinglish_core.txt` | everyday words, slang and chat short forms that must be in (each still has to appear in the corpora above) | written for Myna |
+| `scripts/hinglish_core.txt` | everyday words, slang and chat short forms that must be in (each still has to appear in the corpora above) | written for Myna |
 
 ### Names add-on (`names_en.dict`)
 
@@ -67,19 +67,19 @@ sentences (PHINC test split, CMU Hinglish DoG test split) are kept out of the bu
 
 Needs Python 3.10+ with `pyarrow`, and Java.
 
-    python build/fetch.py <data folder outside the repo>      # downloads ~3.5 GB, keeps ~1.2 GB
+    python scripts/fetch.py <data folder outside the repo>      # downloads ~3.5 GB, keeps ~1.2 GB
     (scan the folder with your antivirus)
-    python build/build_en.py    --data <data folder>
-    python build/build_en.py    --data <data folder> --region GB
-    python build/build_names.py --data <data folder>             # queries Wikidata once, caches the answer
-    python build/build_hi.py    --data <data folder> --bench-test <keyboard-research>/bench/data/hi_test.txt
+    python scripts/build_en.py    --data <data folder>
+    python scripts/build_en.py    --data <data folder> --region GB
+    python scripts/build_names.py --data <data folder>             # queries Wikidata once, caches the answer
+    python scripts/build_hi.py    --data <data folder> --bench-test <keyboard-research>/bench/data/hi_test.txt
 
 Order matters: names leave English words to the English list; Hinglish leaves names to the names list.
 Each script writes `wordlists/<name>.combined.gz` and compiles it with HeliBoard's `dicttool_aosp.jar`
 (`makedict`, binary format v2, the format the app reads; it holds next-word pairs but no 3-word sequences).
 To only recompile a word list: `common.compile_dict("wordlists/x.combined.gz", "out.dict", "<path>/dicttool_aosp.jar")`.
 
-The value of a word is `248.3 + 8 * log2(share of running words)`, clamped to 1..254 (`build/common.py`): 8 points
+The value of a word is `248.3 + 8 * log2(share of running words)`, clamped to 1..254 (`scripts/common.py`): 8 points
 mean twice as common, as in HeliBoard's engine; 248.3 keeps the overall level of the old English list, so the
 autocorrect thresholds keep their meaning. Hinglish uses the same scale, so the two languages compete fairly;
 names sit in a band of 60..120.

@@ -51,7 +51,7 @@ signing key must never change, or phones stop taking updates.
 
 ## Dictionaries
 
-`dictionaries/` holds the build of Myna's own dictionaries: the scripts (`build/`), the word lists they make
+`dictionaries/` holds the build of Myna's own dictionaries: the scripts (`scripts/`), the word lists they make
 (`wordlists/*.combined.gz`, compiled into `app/src/main/assets/dicts/`), the benchmark scripts (`bench/`) and
 `SOURCES.md`, which lists every source with its link and licence and says how to rebuild. In short:
 
