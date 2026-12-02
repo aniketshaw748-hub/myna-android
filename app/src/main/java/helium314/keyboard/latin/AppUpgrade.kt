@@ -63,6 +63,22 @@ fun checkVersionUpgrade(context: Context) {
     val oldVersion = prefs.getInt(Settings.PREF_VERSION_CODE, 0)
     if (oldVersion != KEYBOARD_VERSION)
         AppUpgrade.onUpgrade(context)
+    mynaRefreshBuiltInDicts(context)
+}
+
+/**
+ * Myna: HeliBoard clears its extracted built-in dictionaries only when HeliBoard's own version changes, which never
+ * happens in Myna (see [KEYBOARD_VERSION]). So a Myna update that ships new dictionaries would keep using the copies
+ * extracted by an older Myna. Clear them whenever Myna's own version changes; dictionaries the user added stay.
+ */
+private fun mynaRefreshBuiltInDicts(context: Context) {
+    val prefs = context.prefs()
+    val key = "myna_dicts_app_version"
+    if (prefs.getInt(key, -1) == BuildConfig.VERSION_CODE) return
+    DictionaryInfoUtils.getCacheDirectories(context).forEach { dir ->
+        dir.listFiles()?.forEach { if (!it.name.endsWith(DictionaryInfoUtils.USER_DICTIONARY_SUFFIX)) it.delete() }
+    }
+    prefs.edit { putInt(key, BuildConfig.VERSION_CODE) }
 }
 
 fun transferOldPinnedClips(context: Context) {
