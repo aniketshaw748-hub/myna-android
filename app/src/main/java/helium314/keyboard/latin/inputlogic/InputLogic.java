@@ -42,6 +42,7 @@ import helium314.keyboard.latin.dictionary.Dictionary;
 import helium314.keyboard.latin.DictionaryFacilitator;
 import helium314.keyboard.latin.LastComposedWord;
 import helium314.keyboard.latin.LatinIME;
+import helium314.keyboard.latin.MynaAim;
 import helium314.keyboard.latin.NgramContext;
 import helium314.keyboard.latin.RichInputConnection;
 import helium314.keyboard.latin.SingleDictionaryFacilitator;
@@ -224,6 +225,7 @@ public final class InputLogic {
      */
     public void finishInput() {
         learnMynaUndoneAutoCorrection(); // Myna: leaving the field with the undone word in it keeps it
+        MynaAim.onFinishInput(); // Myna: and the last word, for aim offsets
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
@@ -421,6 +423,7 @@ public final class InputLogic {
         // We set this to NONE because after a cursor move, we don't want the space
         // state-related special processing to kick in.
         mSpaceState = SpaceState.NONE;
+        MynaAim.forgetPendingWord(); // Myna: the user moved the cursor, maybe to fix the last word: don't learn it
 
         final boolean selectionChangedOrSafeToReset =
                 oldSelStart != newSelStart || oldSelEnd != newSelEnd // selection changed
@@ -1325,6 +1328,7 @@ public final class InputLogic {
             inputTransaction.setRequiresUpdateSuggestions();
             return;
         }
+        MynaAim.forgetPendingWord(); // Myna: deleting into committed text: the last word was not kept as is
         if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
             final LastComposedWord undone = mLastComposedWord; // Myna: revertCommit forgets it
@@ -2485,6 +2489,10 @@ public final class InputLogic {
         // what user typed. Note: currently this is done much later in
         // LastComposedWord#didCommitTypedWord by string equality of the remembered
         // strings.
+        // Myna: aim offsets learn from the taps of words the user keeps (never in password / incognito fields)
+        MynaAim.onWordCommitted(chosenWord, mWordComposer.getTypedWord(), mWordComposer.getInputPointers(),
+                mWordComposer.isBatchMode(), !settingsValues.mIncognitoModeEnabled && settingsValues.mUsePersonalizedDicts
+                        && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null));
         mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = SystemClock.elapsedRealtime() - startTimeMillis;

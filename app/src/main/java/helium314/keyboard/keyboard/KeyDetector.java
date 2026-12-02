@@ -6,6 +6,8 @@
 
 package helium314.keyboard.keyboard;
 
+import helium314.keyboard.latin.MynaAim;
+
 /**
  * This class handles key detection.
  */
@@ -16,6 +18,8 @@ public class KeyDetector {
     private Keyboard mKeyboard;
     private int mCorrectionX;
     private int mCorrectionY;
+    // Myna: the main keyboard's detector moves taps by the user's aim offsets (MynaAim) before choosing the key
+    private boolean mMynaAim;
 
     public KeyDetector() {
         this(0.0f /* keyHysteresisDistance */, 0.0f /* keyHysteresisDistanceForSlidingModifier */);
@@ -60,6 +64,23 @@ public class KeyDetector {
         return y + mCorrectionY;
     }
 
+    // Myna: aim offsets. Only MainKeyboardView turns them on; MynaAim itself applies them only on letter layouts.
+    public void setMynaAim(final boolean enabled) {
+        mMynaAim = enabled;
+    }
+
+    /** Myna: x of a tap at (x, y) in keyboard coordinates, after aim offsets: where the key is chosen and decoded. */
+    public int getAimedTouchX(final int x, final int y) {
+        final int touchX = getTouchX(x);
+        return mMynaAim ? MynaAim.aimX(touchX, getTouchY(y)) : touchX;
+    }
+
+    /** Myna: y of a tap at (x, y) in keyboard coordinates, after aim offsets. */
+    public int getAimedTouchY(final int x, final int y) {
+        final int touchY = getTouchY(y);
+        return mMynaAim ? MynaAim.aimY(getTouchX(x), touchY) : touchY;
+    }
+
     public Keyboard getKeyboard() {
         return mKeyboard;
     }
@@ -79,8 +100,8 @@ public class KeyDetector {
         if (mKeyboard == null) {
             return null;
         }
-        final int touchX = getTouchX(x);
-        final int touchY = getTouchY(y);
+        final int touchX = getAimedTouchX(x, y); // Myna: was getTouchX(x)
+        final int touchY = getAimedTouchY(x, y); // Myna: was getTouchY(y)
 
         int minDistance = Integer.MAX_VALUE;
         Key primaryKey = null;

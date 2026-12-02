@@ -145,7 +145,7 @@
     <!-- Myna: option to turn aim assist on or off -->
     <string name="myna_aim_assist" translatable="false">Aim assist</string>
     <!-- Myna: description for myna_aim_assist -->
-    <string name="myna_aim_assist_summary" translatable="false">Fix a tap that slips onto the next key, even when it spells another real word (\"if\" for \"of\")</string>
+    <string name="myna_aim_assist_summary" translatable="false">Fix a tap that slips onto the next key, even when it spells another real word (\"if\" for \"of\"), and learn where your thumbs land</string>
     <!-- Option to change the confidence level of the auto correction -->
     <string name="auto_correction_confidence">Auto-correction confidence</string>
     <!-- Option to enable auto correction for shortcuts (will correct shortcut to the actual word) -->

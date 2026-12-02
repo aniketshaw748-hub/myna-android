@@ -44,6 +44,7 @@ import helium314.keyboard.keyboard.internal.NonDistinctMultitouchHelper;
 import helium314.keyboard.keyboard.internal.SlidingKeyInputDrawingPreview;
 import helium314.keyboard.keyboard.internal.TimerHandler;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
+import helium314.keyboard.latin.MynaAim;
 import helium314.keyboard.latin.R;
 import helium314.keyboard.latin.RichInputMethodSubtype;
 import helium314.keyboard.latin.common.ColorType;
@@ -285,13 +286,16 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     }
 
     // TODO: We should reconsider which coordinate system should be used to represent keyboard event.
-    public int getKeyX(final int x) {
-        return Constants.isValidCoordinate(x) ? mKeyDetector.getTouchX(x) : x;
+    // Myna: takes both coordinates, so the decoder gets the tap after aim offsets, like the key detector (MynaAim)
+    public int getKeyX(final int x, final int y) {
+        return Constants.isValidCoordinate(x) && Constants.isValidCoordinate(y) ? mKeyDetector.getAimedTouchX(x, y)
+                : Constants.isValidCoordinate(x) ? mKeyDetector.getTouchX(x) : x;
     }
 
     // TODO: We should reconsider which coordinate system should be used to represent keyboard event.
-    public int getKeyY(final int y) {
-        return Constants.isValidCoordinate(y) ? mKeyDetector.getTouchY(y) : y;
+    public int getKeyY(final int x, final int y) {
+        return Constants.isValidCoordinate(x) && Constants.isValidCoordinate(y) ? mKeyDetector.getAimedTouchY(x, y)
+                : Constants.isValidCoordinate(y) ? mKeyDetector.getTouchY(y) : y;
     }
 
     /**
@@ -308,6 +312,9 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         super.setKeyboard(keyboard);
         mKeyDetector.setKeyboard(
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
+        // Myna: aim offsets (part of aim assist) move taps on letter layouts before the key is chosen
+        MynaAim.setKeyboard(keyboard, Settings.getValues().mMynaAimAssist, Settings.getValues().mUsePersonalizedDicts);
+        mKeyDetector.setMynaAim(true);
         PointerTracker.setKeyDetector(mKeyDetector);
         mPopupKeysKeyboardCache.clear();
 
