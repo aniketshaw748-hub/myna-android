@@ -7,6 +7,7 @@
 package helium314.keyboard.keyboard;
 
 import helium314.keyboard.latin.MynaAim;
+import helium314.keyboard.latin.MynaAimOffsets;
 
 /**
  * This class handles key detection.
@@ -72,13 +73,30 @@ public class KeyDetector {
     /** Myna: x of a tap at (x, y) in keyboard coordinates, after aim offsets: where the key is chosen and decoded. */
     public int getAimedTouchX(final int x, final int y) {
         final int touchX = getTouchX(x);
-        return mMynaAim ? MynaAim.aimX(touchX, getTouchY(y)) : touchX;
+        final int touchY = getTouchY(y);
+        return keepsAim(touchX, touchY) ? MynaAim.aimX(touchX, touchY) : touchX;
     }
 
     /** Myna: y of a tap at (x, y) in keyboard coordinates, after aim offsets. */
     public int getAimedTouchY(final int x, final int y) {
+        final int touchX = getTouchX(x);
         final int touchY = getTouchY(y);
-        return mMynaAim ? MynaAim.aimY(getTouchX(x), touchY) : touchY;
+        return keepsAim(touchX, touchY) ? MynaAim.aimY(touchX, touchY) : touchY;
+    }
+
+    /**
+     * Myna: whether the tap at (touchX, touchY) (keyboard coordinates) is moved by the aim offsets. Only between
+     * letters: a tap on a key that is not a letter (space, shift, delete, ?123, comma, enter...) stays where it is, and
+     * a letter tap is never moved onto such a key (MynaAimOffsets.keepsShift).
+     */
+    private boolean keepsAim(final int touchX, final int touchY) {
+        if (!mMynaAim || mKeyboard == null) return false;
+        final int shiftedX = MynaAim.aimX(touchX, touchY);
+        final int shiftedY = MynaAim.aimY(touchX, touchY);
+        if (shiftedX == touchX && shiftedY == touchY) return false;
+        final Key raw = keyAt(touchX, touchY);
+        final Key shifted = keyAt(shiftedX, shiftedY);
+        return MynaAimOffsets.keepsShift(raw == null ? null : raw.getCode(), shifted == null ? null : shifted.getCode());
     }
 
     public Keyboard getKeyboard() {
@@ -100,9 +118,11 @@ public class KeyDetector {
         if (mKeyboard == null) {
             return null;
         }
-        final int touchX = getAimedTouchX(x, y); // Myna: was getTouchX(x)
-        final int touchY = getAimedTouchY(x, y); // Myna: was getTouchY(y)
+        return keyAt(getAimedTouchX(x, y), getAimedTouchY(x, y)); // Myna: was getTouchX(x), getTouchY(y)
+    }
 
+    // Myna: the key under a point in keyboard coordinates (HeliBoard's detectHitKey body, unchanged)
+    private Key keyAt(final int touchX, final int touchY) {
         int minDistance = Integer.MAX_VALUE;
         Key primaryKey = null;
         for (final Key key: mKeyboard.getNearestKeys(touchX, touchY)) {

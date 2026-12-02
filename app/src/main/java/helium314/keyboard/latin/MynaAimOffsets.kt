@@ -61,6 +61,19 @@ class MynaAimOffsets {
             return o
         }
 
+        /**
+         * Whether a tap may be moved from the key with code [rawCode] (null: on no key) to the key with code
+         * [shiftedCode]: only between letters. A tap on space, shift, delete, ?123, comma, enter, emoji... is never
+         * moved, and a letter tap is never moved onto one of them (a tap on the top of the space bar stays a space).
+         */
+        @JvmStatic
+        fun keepsShift(rawCode: Int?, shiftedCode: Int?): Boolean =
+            (rawCode == null || isLetterCode(rawCode)) && shiftedCode != null && isLetterCode(shiftedCode)
+
+        /** A key that types a letter (special keys have negative codes; space, digits, punctuation are not letters). */
+        @JvmStatic
+        fun isLetterCode(code: Int): Boolean = code > 0 && Character.isLetter(code)
+
         private fun shrink(prior: Float, n: Float, mean: Float, k: Float) = (k * prior + n * mean) / (k + n)
     }
 
