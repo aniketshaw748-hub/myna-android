@@ -32,6 +32,7 @@ object Updater {
         val progress: Float = 0f,
         val message: String = "",
         val liveModelVersion: Int = 0,
+        val liveModelName: String = "",           // what people see for the live model ("Myna 4.4"); "" = not given
         val liveAppVersion: Int = 0,
     )
 
@@ -50,6 +51,20 @@ object Updater {
         prefs(c).getString("model_path", null)?.let(::File)?.takeIf { it.exists() }
 
     fun modelVersion(c: Context) = prefs(c).getInt("model_version", 0)
+
+    /**
+     * The name people see for model [version] ("Myna 4.4"), the same one Myna for desktop shows. The manifest's
+     * model_names says it (remembered from the last check); before a manifest had names the known ones are below;
+     * anything else is shown as "Myna <version>" like before. [version] 0 = no model yet: just "Myna".
+     */
+    fun modelLabel(c: Context, version: Int): String {
+        if (version <= 0) return "Myna"
+        val saved = runCatching { JSONObject(prefs(c).getString("model_names", "{}")!!).optString(version.toString()) }.getOrNull()
+        return saved?.takeIf { it.isNotBlank() } ?: KNOWN_MODEL_NAMES[version] ?: "Myna $version"
+    }
+
+    /** Model versions published before the manifest carried their names (publish.py names every new one). */
+    private val KNOWN_MODEL_NAMES = mapOf(4 to "Myna 4", 5 to "Myna 4.1", 6 to "Myna 4.4")
 
     /** The folder with the polish model's files ([Polish]), or null before they are downloaded. */
     fun polishDir(c: Context): File? =
@@ -115,7 +130,9 @@ object Updater {
                 prefs(app).edit().putLong("last_check", System.currentTimeMillis()).apply()
                 val liveModel = m.optInt("model_version", 0)
                 val liveApp = m.optInt("app_version_code", 0)
-                set(state.copy(liveModelVersion = liveModel, liveAppVersion = liveApp))
+                m.optJSONObject("model_names")?.let { prefs(app).edit().putString("model_names", it.toString()).apply() }
+                val liveName = m.optString("model_name").ifBlank { modelLabel(app, liveModel) }
+                set(state.copy(liveModelVersion = liveModel, liveModelName = liveName, liveAppVersion = liveApp))
 
                 val bigDownloadOk = force || isUnmetered(app) || Prefs(app).modelOnMobileData
                 // The first model waits for the user's tap on Download in setup ([wantModel]); updates to it don't.
@@ -124,7 +141,7 @@ object Updater {
                 if ((liveModel > modelVersion(app) || modelFile(app) == null) && bigDownloadOk && wanted) {
                     val target = File(app.filesDir, "model-v$liveModel.gguf")
                     download(m.getString("model_file"), target, m.optString("model_sha256"), Phase.DOWNLOADING_MODEL,
-                        "Downloading speech model v$liveModel")
+                        "Downloading $liveName")
                     val old = modelFile(app)
                     prefs(app).edit().putString("model_path", target.path).putInt("model_version", liveModel).apply()
                     if (old != null && old != target) { Engine.close(); old.delete() }

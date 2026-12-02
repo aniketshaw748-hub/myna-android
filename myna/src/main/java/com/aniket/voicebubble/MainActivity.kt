@@ -609,18 +609,16 @@ class MainActivity : Activity() {
         val last = getSharedPreferences("updates", MODE_PRIVATE).getLong("last_check", 0)
         val checked = if (last == 0L) "Never checked"
         else "Checked ${android.text.format.DateUtils.getRelativeTimeSpanString(last).toString().lowercase()}"
-        val versions = "App ${BuildConfig.VERSION_NAME} · ${modelName(Updater.modelVersion(this))}"
+        val versions = "App ${BuildConfig.VERSION_NAME} · ${Updater.modelLabel(this, Updater.modelVersion(this))}"
         val size = st.message.substringAfterLast(" · ")
         footer?.text = when (st.phase) {
             Updater.Phase.CHECKING -> "Checking for updates"
-            Updater.Phase.DOWNLOADING_MODEL -> "Getting ${modelName(st.liveModelVersion)} · $size"
+            Updater.Phase.DOWNLOADING_MODEL -> "Getting ${st.liveModelName.ifBlank { Updater.modelLabel(this, st.liveModelVersion) }} · $size"
             Updater.Phase.DOWNLOADING_APP -> "Getting the app update · $size"
             Updater.Phase.ERROR -> "$versions\n${st.message}"
             Updater.Phase.IDLE -> "$versions · $checked"
         }
     }
-
-    private fun modelName(version: Int) = if (version > 0) "Myna $version" else "Myna"
 
     // ---- actions -------------------------------------------------------------------------
 

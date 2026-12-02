@@ -108,7 +108,7 @@ class HistoryPage(private val ui: Ui) {
         card.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(status, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(ui.text(if (e.model > 0) "Myna ${e.model}" else "", 500, 13.5f, Brand.muted))
+            addView(ui.text(if (e.model > 0) Updater.modelLabel(a, e.model) else "", 500, 13.5f, Brand.muted))
         }, ui.lp(top = 10))
         card.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL

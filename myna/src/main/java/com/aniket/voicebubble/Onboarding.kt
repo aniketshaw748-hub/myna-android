@@ -284,7 +284,7 @@ class Onboarding(private val ui: Ui, private val host: Host) {
         updatePill()
     }
 
-    private fun modelName() = Updater.state.liveModelVersion.let { if (it > 0) "Myna $it" else "Myna" }
+    private fun modelName() = Updater.state.let { it.liveModelName.ifBlank { Updater.modelLabel(ui.a, it.liveModelVersion) } }
 
     private fun onWifi() = Updater.isUnmetered(a)
     private fun online() = a.getSystemService(ConnectivityManager::class.java).activeNetwork != null
