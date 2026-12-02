@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package helium314.keyboard.latin
 
-import android.content.ContentValues
 import android.content.Context
-import android.net.Uri
-import android.provider.UserDictionary
 import helium314.keyboard.latin.dictionary.ExpandableDictionaryUtils
 import helium314.keyboard.latin.dictionary.UserBinaryDictionary
 import helium314.keyboard.latin.settings.Settings
-import helium314.keyboard.latin.utils.Log
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Myna: the words the keyboard has learned, and where they are kept. The rules are in [MynaWordLearning].
@@ -18,12 +15,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Protected words: undone autocorrects and words kept [MynaWordLearning.KEPT_USES_TO_LEARN] times. The autocorrect
  *   decision never replaces one of them ([isProtectedFromAutoCorrection], used by Suggest). Kept in
  *   `files/myna/protected_words.txt`; lookups read an immutable snapshot, so they never wait for a write to disk.
- * - Personal dictionary: learned words go to Android's own personal dictionary (the one Keyboard settings > Personal
- *   dictionary shows and edits). Some phones have none ("Unknown URL content://user_dictionary/words"); there they go
- *   to `files/myna/personal_words.txt` instead, which [UserBinaryDictionary] reads alongside the system one. It holds
- *   at most [FALLBACK_MAX_WORDS]; beyond that new words are refused, never earlier ones dropped. The rows Myna itself
- *   inserts there while learning are remembered (`files/myna/learned_rows.txt`): removing a word deletes only those,
- *   never a row the user added by hand or a shortcut.
+ * - Myna's personal store, `files/myna/personal_words.txt`, which [UserBinaryDictionary] reads alongside Android's
+ *   personal dictionary, for all languages. Words learned from typing go only here, never into Android's dictionary,
+ *   so removing one never touches a row the user made there. Words the Myna app teaches go to Android's dictionary
+ *   ([MynaKeyboardLink.addWords]) and land here only on phones without one. It holds at most [FALLBACK_MAX_WORDS];
+ *   beyond that new words are refused, never earlier ones dropped.
  * - Kept-use counts of new words, across languages: `files/myna/kept_counts.txt`.
  *
  * Protection and counts are learned from typing, so they follow the "Personalized suggestions" switch: while it is
@@ -42,29 +38,28 @@ object MynaLearnedWords {
 
     /** Writers of protected words, counts and removals; lookups never take it ([protectedKeys]). */
     private val lock = Any()
-    /** The fallback personal dictionary and Myna's provider rows, apart, so a big import never holds up learning. */
+    /** Myna's personal store, apart, so a big import never holds up learning. */
     private val personalLock = Any()
-    private var context: Context? = null
     private var dir: File? = null
     private var protected = WordFile(null)
     /** What [isProtectedFromAutoCorrection] reads: the protected words' keys, replaced whole after every change. */
     @Volatile private var protectedKeys: Set<String> = emptySet()
     private var fallbackPersonal = WordFile(null, FALLBACK_MAX_WORDS, evictOldest = false)
-    /** "word<TAB>uri" of the provider rows Myna inserted while learning. */
-    private var learnedRows = WordFile(null, evictOldest = false, maxEntries = 100_000)
     private val kept = KeptWordCounter()
     private var keptLoaded = false
     private var keptUnsaved = false
     /** Bumped by every opt-out: learning queued before it is dropped. */
     private val epoch = AtomicInteger()
-    /** Removals so far, and the last one of each word (by key): learning queued before a word's removal is dropped. */
-    private var removals = 0L
+    /**
+     * Removals so far (published, so a [ticket] is taken without any lock), and the last one of each word (by key,
+     * under [lock]): learning queued before a word's removal is dropped.
+     */
+    private val removals = AtomicLong()
     private val removedAt = HashMap<String, Long>()
 
     fun init(context: Context) {
         val d = File(context.filesDir, "myna")
         synchronized(lock) {
-            this.context = context.applicationContext
             dir = d
             protected = WordFile(File(d, "protected_words.txt"))
             publishProtected()
@@ -73,7 +68,6 @@ object MynaLearnedWords {
         }
         synchronized(personalLock) {
             fallbackPersonal = WordFile(File(d, "personal_words.txt"), FALLBACK_MAX_WORDS, evictOldest = false)
-            learnedRows = WordFile(File(d, "learned_rows.txt"), maxEntries = 100_000, evictOldest = false)
         }
     }
 
@@ -90,7 +84,8 @@ object MynaLearnedWords {
     /** What a learning job saw when it was queued; [stillValid] tells whether it may still write. */
     class Ticket internal constructor(internal val epoch: Int, internal val removals: Long)
 
-    fun ticket(): Ticket = synchronized(lock) { Ticket(epoch.get(), removals) }
+    /** Lock-free (taken on the typing thread, which must never wait for a disk write); validated under [lock]. */
+    fun ticket(): Ticket = Ticket(epoch.get(), removals.get())
 
     /** No opt-out since [t], [word] was not removed since, and learning is on. */
     fun stillValid(t: Ticket, word: String): Boolean = synchronized(lock) { validLocked(t, word) }
@@ -113,33 +108,20 @@ object MynaLearnedWords {
 
     /**
      * The user removed the word (long-press on a suggestion > remove): it is no longer protected or counted, learning
-     * queued for it is dropped, and the entries Myna itself made for it in a personal dictionary (Android's rows it
-     * inserted, or its own store) go too, so the next rebuild of the keyboard's copy does not bring it back. Rows the
-     * user added by hand and shortcuts are left alone. Call off the main thread.
+     * queued for it is dropped, and it leaves Myna's personal store. Android's personal dictionary is not touched
+     * (learning never writes there). Call off the main thread.
      */
     fun forget(word: String) {
-        val k = MynaWordLearning.key(word)
-        val c = synchronized(lock) {
-            removedAt[k] = ++removals
+        synchronized(lock) {
+            removedAt[MynaWordLearning.key(word)] = removals.incrementAndGet()
             protected.remove(word)
             publishProtected()
             loadKept()
             kept.forget(word)
             saveKept()
-            context
         }
-        val (inFallback, rows) = synchronized(personalLock) {
-            fallbackPersonal.remove(word) to learnedRows.all().filter { MynaWordLearning.key(it.substringBefore('\t')) == k }
-        }
-        var inSystem = false
-        for (row in rows) {
-            val uri = row.substringAfter('\t', "").takeIf { it.isNotEmpty() } ?: continue
-            val deleted = c != null && runCatching { c.contentResolver.delete(Uri.parse(uri), null, null) >= 0 }
-                .onFailure { Log.w(TAG, "could not delete a learned row", it) }.getOrDefault(false)
-            if (deleted) synchronized(personalLock) { learnedRows.removeExact(row) }
-            inSystem = inSystem || deleted
-        }
-        if (inFallback || inSystem) ExpandableDictionaryUtils.setNeedsUpdate(UserBinaryDictionary.NAME)
+        val inStore = synchronized(personalLock) { fallbackPersonal.remove(word) }
+        if (inStore) ExpandableDictionaryUtils.setNeedsUpdate(UserBinaryDictionary.NAME)
     }
 
     /**
@@ -166,7 +148,7 @@ object MynaLearnedWords {
     /**
      * Records one kept use of a word that is in no dictionary ([spellingKnown] false: its first capital was the
      * keyboard's). Returns the spelling to learn when this use made it learned, else null: the caller then saves it
-     * ([protect], [addToPersonalDictionary]) and calls [doneCounting]. Nothing is counted with learning off or [t] stale.
+     * ([protect], [addLearnedWord]) and calls [doneCounting]. Nothing is counted with learning off or [t] stale.
      */
     fun countKeptUse(word: String, spellingKnown: Boolean = true, t: Ticket? = null): String? = synchronized(lock) {
         if (!validLocked(t, word)) return null
@@ -199,27 +181,11 @@ object MynaLearnedWords {
     }
 
     /**
-     * Adds [word], learned from typing, to the personal dictionary for all languages (English and Hinglish alike):
-     * Android's own if the phone has one (the row is remembered, so a removal deletes exactly it), else Myna's
-     * fallback file. Returns true when the word is saved in one of them. Call off the main thread.
+     * Adds [word], learned from typing, to Myna's personal store (all languages). Returns true when it is saved there.
+     * Call off the main thread.
      */
-    fun addToPersonalDictionary(context: Context, word: String, t: Ticket? = null): Boolean {
+    fun addLearnedWord(word: String, t: Ticket? = null): Boolean {
         if (t != null && !stillValid(t, word)) return false
-        val values = ContentValues(5).apply {
-            put(UserDictionary.Words.WORD, word)
-            put(UserDictionary.Words.FREQUENCY, PERSONAL_FREQUENCY)
-            putNull(UserDictionary.Words.LOCALE)
-            put(UserDictionary.Words.APP_ID, 0)
-            putNull(UserDictionary.Words.SHORTCUT)
-        }
-        val uri = runCatching { context.contentResolver.insert(UserDictionary.Words.CONTENT_URI, values) }
-            .onFailure { Log.w(TAG, "no system personal dictionary, keeping the word in Myna's own", it) }
-            .getOrNull()
-        // with a system dictionary, StuffReceiver's observer marks the keyboard's copy for reloading
-        if (uri != null) {
-            synchronized(personalLock) { learnedRows.add("$word\t$uri") }
-            return true
-        }
         return addToFallbackPersonalDictionary(listOf(word)) == 1 || synchronized(personalLock) { fallbackPersonal.contains(word) }
     }
 

@@ -26,12 +26,13 @@ object Words {
         return List(a.length()) { a.getString(it) }
     }
 
-    fun add(c: Context, word: String) {
+    /** Adds [word] to your words; [mayWrite] is asked right before the write (the keyboard's privacy check). */
+    fun add(c: Context, word: String, mayWrite: () -> Boolean = { true }) {
         val w = word.trim().replace(Regex("\\s+"), " ")
         if (w.isEmpty()) return
         synchronized(lock) {
             val now = list(c)
-            if (now.any { it.equals(w, ignoreCase = true) }) return
+            if (now.any { it.equals(w, ignoreCase = true) } || !mayWrite()) return
             save(c, now + w)
         }
     }
@@ -55,11 +56,12 @@ object Words {
      * of your words, Myna remembers what it wrote for it; if [heard] is, that it should not have. The rules
      * are [WordFix.learn].
      */
-    fun learn(c: Context, heard: String, typed: String): Taught {
+    fun learn(c: Context, heard: String, typed: String, mayWrite: () -> Boolean = { true }): Taught {
         val known = everydayWords()
         // Cannot ask the dictionary: treat the words as everyday ones, the careful answer.
         val everyday = known == null || WordFix.key(heard).split(' ').all { w -> w.none { it.isLetter() } || known(w) }
         val (old, new) = synchronized(lock) {
+            if (!mayWrite()) return Taught(emptyList())     // asked after the dictionary lookups, right before the write
             val old = learned(c)
             val new = WordFix.learn(old, list(c), heard, typed, everyday).takeLast(MAX_LEARNED)
             saveLearned(c, new)

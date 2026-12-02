@@ -60,16 +60,22 @@ class MynaLearnedWordsTest {
         assertEquals(listOf("Higgsfield"), MynaLearnedWords.fallbackPersonalWords())
     }
 
-    @Test fun `removing a word deletes only the row Myna inserted while learning`() {
+    @Test fun `a learned word goes only to Myna's store, and removing it never touches Android's dictionary`() {
         Robolectric.setupContentProvider(WorkingUserDictionary::class.java, UserDictionary.AUTHORITY)
-        MynaLearnedWords.forget("Higgsfield") // never learned: a row the user added by hand, or a shortcut, stays
-        assertEquals(emptyList(), WorkingUserDictionary.deleted)
-        assertTrue(MynaLearnedWords.addToPersonalDictionary(context, "Higgsfield"))
-        MynaLearnedWords.init(context) // the row is remembered across a restart
+        assertTrue(MynaLearnedWords.addLearnedWord("Higgsfield"))
+        assertEquals(emptyList(), WorkingUserDictionary.inserted) // the user's own rows and shortcuts live there
+        MynaLearnedWords.init(context)
+        assertEquals(listOf("Higgsfield"), MynaLearnedWords.fallbackPersonalWords())
         MynaLearnedWords.forget("higgsfield")
-        assertEquals(listOf("Higgsfield"), WorkingUserDictionary.deleted)
-        MynaLearnedWords.forget("Higgsfield") // and deleted once
-        assertEquals(listOf("Higgsfield"), WorkingUserDictionary.deleted)
+        assertEquals(emptyList(), MynaLearnedWords.fallbackPersonalWords())
+        assertEquals(emptyList(), WorkingUserDictionary.deleted)
+    }
+
+    @Test fun `a learned word queued before its removal is not saved`() {
+        val before = MynaLearnedWords.ticket()
+        MynaLearnedWords.forget("Taratala")
+        assertFalse(MynaLearnedWords.addLearnedWord("Taratala", before))
+        assertEquals(emptyList(), MynaLearnedWords.fallbackPersonalWords())
     }
 
     @Test fun `learning queued before a removal or an opt-out is dropped at its write`() {
@@ -111,21 +117,8 @@ class MynaLearnedWordsTest {
         MynaLearnedWords.init(context)
         assertEquals(listOf("Higgsfield", "Taratala"), MynaLearnedWords.fallbackPersonalWords())
     }
-
-    @Test fun `phone without a personal dictionary keeps the word in the fallback`() {
-        // like the phones that throw "Unknown URL content://user_dictionary/words": the word must not be lost
-        Robolectric.setupContentProvider(NoUserDictionary::class.java, UserDictionary.AUTHORITY)
-        MynaLearnedWords.addToPersonalDictionary(context, "Higgsfield")
-        assertTrue("Higgsfield" in MynaLearnedWords.fallbackPersonalWords())
-    }
-
-    @Test fun `phone with a personal dictionary gets the word there, not in the fallback`() {
-        Robolectric.setupContentProvider(WorkingUserDictionary::class.java, UserDictionary.AUTHORITY)
-        MynaLearnedWords.addToPersonalDictionary(context, "Higgsfield")
-        assertEquals(listOf("Higgsfield"), WorkingUserDictionary.inserted)
-        assertFalse("Higgsfield" in MynaLearnedWords.fallbackPersonalWords())
-    }
 }
+
 
 class NoUserDictionary : ContentProvider() {
     override fun onCreate() = true

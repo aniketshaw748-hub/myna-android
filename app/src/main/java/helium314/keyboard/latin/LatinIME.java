@@ -756,6 +756,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     private void onStartInputInternal(EditorInfo editorInfo, boolean restarting) {
+        MynaLearn.INSTANCE.onInputStarted(restarting); // Myna: a new editor is a new home for chips and watches
         super.onStartInput(editorInfo, restarting);
 
         RichInputMethodSubtype subtypeForApp = editorInfo == null

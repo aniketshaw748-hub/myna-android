@@ -29,6 +29,7 @@ import com.aniket.voicebubble.Words
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.settings.Settings
 import android.os.Build
+import android.view.inputmethod.InputConnection
 import java.lang.ref.WeakReference
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -90,6 +91,10 @@ object MynaLearn {
     private var session = 0
     /** Bumped when a private session begins (incognito, a password field): learning queued before it is not saved. */
     @Volatile private var privacy = 0
+    /** Bumped when the keyboard is destroyed: learning and chips from before are dropped. */
+    @Volatile private var generation = 0
+    /** Bumped for every new editor (not a restart of the same one): a chip and a watch stay with their editor. */
+    private var editorInstance = 0
     private var typing = false                               // the box has a word being composed
     private var shown = true                                 // the keys are up (false between hide and show)
     private var chip: Chip? = null
@@ -112,38 +117,57 @@ object MynaLearn {
 
     /** What some fixes taught: the words for the chip, and how to take exactly that back (application context only). */
     private class Lesson(
-        words: List<String>, val undo: () -> Unit, field: String?, val privacy: Int, at: Long = SystemClock.uptimeMillis()
+        words: List<String>, val undo: () -> Unit, field: String?, val privacy: Int, val generation: Int,
+        at: Long = SystemClock.uptimeMillis()
     ) : MynaLateChip.Pending(words, field, at)
 
-    /** The voice panel's "type": types [text] at the cursor, then watches it for fixes unless [keep] is false. */
+    /**
+     * The voice panel's "type": types [text] at the cursor, then watches it for fixes unless [keep] is false. The text
+     * goes in first and nothing is read from the box on the main thread: the watch is built from a snapshot taken on
+     * the worker after the insertion ([startWatch]), and only if that snapshot shows the dictation right before the cursor.
+     */
     fun type(ime: LatinIME, text: String, keep: Boolean) {
-        val watchIt = keep && !privateField()
-        val anchors = if (watchIt) anchors(ime) else null
+        val watchIt = keep && !privateField() && text.isNotBlank()
         ime.onDictatedText(text)
         forget()
         session++
         shown = true
         keys = WeakReference(ime)
-        if (anchors == null || text.isBlank()) return
+        if (!watchIt) return
+        val ic = ime.currentInputConnection ?: return
         this.ime = ime
-        watch = Watch(text, edged(anchors.first, CONTEXT, start = true), edged(anchors.second, CONTEXT, start = false),
-            field(ime), SystemClock.uptimeMillis() + WATCH_MS, session, privacy)
+        val s = session; val p = privacy; val f = field(ime)
+        val n = CONTEXT + text.length + 1                    // one char more than the anchor: tells whether the box start was reached
+        worker.execute {
+            val around = runCatching { readAround(ic, n, CONTEXT) }.getOrNull()
+            main.post { startWatch(text, around, s, p, f) }
+        }
+    }
+
+    /** Main thread: the post-insert snapshot is back. The watch starts only in the same session, box and privacy. */
+    private fun startWatch(text: String, around: Pair<String, String>?, s: Int, p: Int, f: String?) {
+        if (s != session || p != privacy || watch != null) return
+        val c = ime ?: return
+        if (field(c) != f || privateField() || around == null) return
+        val (before, after) = around
+        if (!before.endsWith(text)) return                   // the dictation is not where it went in: nothing to verify against
+        watch = Watch(text, edged(before.dropLast(text.length), CONTEXT, start = true), edged(after, CONTEXT, start = false),
+            f, SystemClock.uptimeMillis() + WATCH_MS, s, p)
     }
 
     /**
-     * The text around the cursor before the dictation goes in, at most [CONTEXT] chars each side. One snapshot call
-     * where Android has it (both sides seen at the same moment), else HeliBoard's two bounded reads.
+     * Text before and after the cursor, at most [before] and [after] chars (worker thread). One snapshot where Android
+     * has it (both sides seen at the same moment), else two reads. Null if the app does not answer.
      */
-    private fun anchors(ime: LatinIME): Pair<String, String>? {
+    private fun readAround(ic: InputConnection, before: Int, after: Int): Pair<String, String>? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val s = runCatching { ime.currentInputConnection?.getSurroundingText(CONTEXT, CONTEXT, 0) }.getOrNull()
-            if (s != null && s.selectionStart in 0..s.text.length && s.selectionEnd in s.selectionStart..s.text.length)
-                return s.text.subSequence(0, s.selectionStart).toString() to s.text.subSequence(s.selectionEnd, s.text.length).toString()
+            val t = ic.getSurroundingText(before, after, 0)
+            if (t != null && t.selectionStart in 0..t.text.length && t.selectionEnd in t.selectionStart..t.text.length)
+                return t.text.subSequence(0, t.selectionStart).toString() to t.text.subSequence(t.selectionEnd, t.text.length).toString()
         }
-        val ic = ime.mInputLogic.mConnection
-        val before = ic.getTextBeforeCursor(CONTEXT, 0)?.toString() ?: return null
-        val after = ic.getTextAfterCursor(CONTEXT, 0)?.toString() ?: return null
-        return before to after
+        val b = ic.getTextBeforeCursor(before, 0)?.toString() ?: return null
+        val a = ic.getTextAfterCursor(after, 0)?.toString() ?: return null
+        return b to a
     }
 
     /** From LatinIME.onUpdateSelection: the cursor moved or the text changed. Cheap: no reading here. */
@@ -176,8 +200,12 @@ object MynaLearn {
     /** From LatinIME.onFinishInput: the editor is done. A watch or a read still running for it is dropped. */
     fun onInputFinished() = endSession()
 
+    /** From LatinIME.onStartInput: [restarting] false is a new editor, even one with the same app, id and type. */
+    fun onInputStarted(restarting: Boolean) { if (!restarting) editorInstance++ }
+
     /** From LatinIME.onDestroy: nothing of this keyboard instance is kept. */
     fun onDestroy() {
+        generation++
         endSession()
         main.removeCallbacks(showLate)
         hideChip()
@@ -252,16 +280,7 @@ object MynaLearn {
         w.reading = true
         worker.execute {
             val r = runCatching {
-                val before: String; val after: String
-                val s = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ic.getSurroundingText(n, n, 0) else null
-                if (s != null && s.selectionStart in 0..s.text.length && s.selectionEnd in s.selectionStart..s.text.length) {
-                    // one snapshot: both sides of the cursor seen at the same moment
-                    before = s.text.subSequence(0, s.selectionStart).toString()
-                    after = s.text.subSequence(s.selectionEnd, s.text.length).toString()
-                } else {
-                    before = ic.getTextBeforeCursor(n, 0)?.toString() ?: return@runCatching null
-                    after = ic.getTextAfterCursor(n, 0)?.toString() ?: return@runCatching null
-                }
+                val (before, after) = readAround(ic, n, n) ?: return@runCatching null
                 Corrections.check(w.dictated, edged(before, n, start = true) + edged(after, n, start = false), w.before, w.after)
             }.getOrNull()
             main.post { onRead(w, edits, r) }
@@ -309,8 +328,9 @@ object MynaLearn {
         if (fresh.isEmpty()) return
         val field = w.field
         val p = w.privacy
+        val g = generation
         worker.execute {
-            val lesson = runCatching { learn(app, fresh, field, p) }
+            val lesson = runCatching { learn(app, fresh, field, p, g) }
                 .onFailure { android.util.Log.w("MynaLearn", "could not learn from a fix", it) }.getOrNull()
                 ?: return@execute
             main.post { deliver(lesson) }
@@ -318,22 +338,23 @@ object MynaLearn {
     }
 
     /** Learning from [p]'s time may still be saved: no private session began since. Any thread. */
-    private fun maySave(p: Int) = p == privacy && !privateField()
+    private fun maySave(p: Int, g: Int) = p == privacy && g == generation && !privateField()
 
     /** Learns from [fixes] (worker thread). Null when they taught nothing Myna will do differently, or may not be saved. */
-    private fun learn(app: Context, fixes: List<Corrections.Fix>, field: String?, p: Int): Lesson? {
+    private fun learn(app: Context, fixes: List<Corrections.Fix>, field: String?, p: Int, g: Int): Lesson? {
+        val mayWrite = { maySave(p, g) }                        // checked again inside Words, right before each write
         val words = ArrayList<String>()
         val undo = ArrayList<() -> Unit>()
         for (f in fixes) {
-            if (!maySave(p)) break                              // incognito began: nothing more is saved
+            if (!mayWrite()) break                              // incognito began: nothing more is saved
             val oneForOne = ' ' !in f.heard && ' ' !in f.typed
             val isNew = ' ' !in f.typed && worthSaving(app, f)   // a new word of yours is one word
             val yours = isNew || Words.list(app).any { it.equals(f.typed, ignoreCase = true) }
-            if (!maySave(p)) break
+            if (!mayWrite()) break
             // Words made into one only count as a fix when that made one of your words ("every one" to "everyone" does not).
             if (oneForOne || yours) Words.noteFix(app, f.heard, f.typed)
-            if (isNew) Words.add(app, f.typed)
-            val taught = Words.learn(app, f.heard, f.typed)     // what Myna wrote for your word, or a change of its own you took back
+            if (isNew) Words.add(app, f.typed, mayWrite)
+            val taught = Words.learn(app, f.heard, f.typed, mayWrite)     // what Myna wrote for your word, or a change of its own you took back
             log { "settle ${f.heard}>${f.typed} new=$isNew correction=${taught.correction}" }
             if (!isNew && !taught.correction) continue          // nothing Myna will do differently: no chip
             words += f.typed
@@ -341,12 +362,12 @@ object MynaLearn {
         }
         if (words.isEmpty()) return null
         // the undo runs on the worker too, after any learning still queued there
-        return Lesson(words, { worker.execute { runCatching { undo.asReversed().forEach { it() } } } }, field, p)
+        return Lesson(words, { worker.execute { runCatching { undo.asReversed().forEach { it() } } } }, field, p, g)
     }
 
     /** Shows [lesson]'s chip now, or keeps it for when the keys come back to its box. Main thread. */
     private fun deliver(lesson: Lesson) {
-        if (lesson.privacy != privacy) return                // a private session began: no chip
+        if (lesson.privacy != privacy || lesson.generation != generation) return // private since, or the keyboard was destroyed
         val c = keysIme()
         if (c != null && shown && keysShown() && MynaLateChip.showableIn(lesson, field(c), privateField())) {
             showChip(lesson)
@@ -358,7 +379,7 @@ object MynaLearn {
     private fun keepForLater(lesson: Lesson) {
         val before = late?.takeUnless { MynaLateChip.expired(it, SystemClock.uptimeMillis(), LATE_CHIP_MS) || it.privacy != privacy }
         late = if (before == null || !MynaLateChip.canMerge(before, lesson)) lesson
-            else Lesson(before.words + lesson.words, { lesson.undo(); before.undo() }, lesson.field, lesson.privacy, at = before.at)
+            else Lesson(before.words + lesson.words, { lesson.undo(); before.undo() }, lesson.field, lesson.privacy, lesson.generation, at = before.at)
     }
 
     private inline fun log(s: () -> String) { if (BuildConfig.DEBUG) android.util.Log.i("MynaLearn", s()) }
@@ -387,7 +408,7 @@ object MynaLearn {
         if (s.length >= n) s else if (start) Corrections.EDGE + s else s + Corrections.EDGE
 
     private fun field(ime: LatinIME): String? =
-        ime.currentInputEditorInfo?.let { "${it.packageName}/${it.fieldId}/${it.inputType}" }
+        ime.currentInputEditorInfo?.let { "$editorInstance/${it.packageName}/${it.fieldId}/${it.inputType}" }
 
     // ---- the chip ------------------------------------------------------------------------
 

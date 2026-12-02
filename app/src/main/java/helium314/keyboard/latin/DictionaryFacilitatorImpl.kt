@@ -82,8 +82,8 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     /**
      * Myna: every learning write (history, count, protection, personal dictionary), a word's removal and an opt-out
      * take turns under this lock, and each queued write checks its [MynaLearnedWords.Ticket] inside it: a removal or
-     * opt-out is never undone by a write that was queued before it. History writes go to the dictionary's own single
-     * executor in the order they are made here, so that order holds for the native history too.
+     * opt-out is never undone by a write that was queued before it. (Known gap: the native history dictionary runs its
+     * own writes on a thread pool, so an add queued just before a removal can still land after it.)
      */
     private val learningLock = Any()
     private val unlearnDuration = 25.seconds
@@ -468,7 +468,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
                 if (!countAsNewWord) return@synchronized
                 val spelling = MynaLearnedWords.countKeptUse(wordToUse, spellingKnown = !wasAutoCapitalized, t = ticket)
-                if (spelling != null) learnPersonalWord(userHistoryDictionary.mContext, spelling, ticket)
+                if (spelling != null) learnPersonalWord(spelling, ticket)
             }
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
@@ -476,13 +476,14 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     }
 
     /**
-     * Myna: [word] is the user's own: it goes to the personal dictionary for all languages (Android's, or Myna's own
-     * store on phones without one) and is never autocorrected away again. Its count is dropped only once both are
-     * saved (a process kill before that leaves it to the next use). Call off the main thread, under [learningLock].
+     * Myna: [word] is the user's own: it goes to Myna's personal store for all languages (never Android's personal
+     * dictionary, so a removal never touches the user's own rows there) and is never autocorrected away again. Its
+     * count is dropped only once both are saved (a process kill before that leaves it to the next use). Call off the
+     * main thread, under [learningLock].
      */
-    private fun learnPersonalWord(context: Context, word: String, ticket: MynaLearnedWords.Ticket) {
+    private fun learnPersonalWord(word: String, ticket: MynaLearnedWords.Ticket) {
         if (!MynaLearnedWords.protect(word, ticket)) return
-        if (MynaLearnedWords.addToPersonalDictionary(context, word, ticket)) MynaLearnedWords.doneCounting(word)
+        if (MynaLearnedWords.addLearnedWord(word, ticket)) MynaLearnedWords.doneCounting(word)
     }
 
     override fun learnUndoneAutoCorrection(
@@ -514,7 +515,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 }
                 val alreadyKnown = isValidWord(wordToUse, arrayOf(Dictionary.TYPE_USER), dictGroup)
                 if (addToPersonalDictionary && !alreadyKnown && historyDict != null)
-                    MynaLearnedWords.addToPersonalDictionary(historyDict.mContext, wordToUse, ticket)
+                    MynaLearnedWords.addLearnedWord(wordToUse, ticket)
             }
         }
     }
