@@ -88,6 +88,12 @@ near-miss alike) and doubles the fixes it takes to bring it back. Myna for deskt
 (`audio_toolkit/text.rs`, `myna/learned.rs`): a change to one side needs the same change, and the same
 test, on the other.
 
+The "Learned <word>" chip shows once whenever a fix teaches Myna something: a new word added, or a
+correction that comes into use (`Words.Taught.correction`; an everyday-word fix the second time). A fix
+that teaches nothing shows nothing. Tapping it takes back exactly that fix (`Words.unlearn`, `Words.drop`).
+A fix made just before the keys hide is read once more as they hide, and its chip shows when they come
+back within a minute. Debug builds log each step under the tag `MynaLearn`.
+
     ..\_tools\gradle-9.7.1\bin\gradle.bat :myna:testDebugUnitTest --tests "*WordFixTest*"
 
 ## Testing without a microphone

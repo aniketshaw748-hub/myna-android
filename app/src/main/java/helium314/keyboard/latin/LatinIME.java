@@ -913,6 +913,7 @@ public class LatinIME extends InputMethodService implements
                 currentSettingsValues.mGestureInputEnabled,
                 currentSettingsValues.mGestureTrailEnabled,
                 currentSettingsValues.mGestureFloatingPreviewTextEnabled);
+        MynaLearn.INSTANCE.onKeyboardShown(); // Myna: a "Learned" chip from a fix made just before the keys hid shows now
 
         if (TRACE) Debug.startMethodTracing("/data/trace/latinime");
     }

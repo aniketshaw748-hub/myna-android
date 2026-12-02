@@ -44,12 +44,48 @@ object Words {
      * of your words, Myna remembers what it wrote for it; if [heard] is, that it should not have. The rules
      * are [WordFix.learn].
      */
-    fun learn(c: Context, heard: String, typed: String) {
+    fun learn(c: Context, heard: String, typed: String): Taught {
         val known = everydayWords()
         // Cannot ask the dictionary: treat the words as everyday ones, the careful answer.
         val everyday = known == null || WordFix.key(heard).split(' ').all { w -> w.none { it.isLetter() } || known(w) }
-        saveLearned(c, WordFix.learn(learned(c), list(c), heard, typed, everyday).takeLast(MAX_LEARNED))
+        val old = learned(c)
+        val new = WordFix.learn(old, list(c), heard, typed, everyday).takeLast(MAX_LEARNED)
+        saveLearned(c, new)
+        // Entries are one per "from": what changed is every "from" whose entry is not the same as before.
+        val was = old.associateBy { it.from }; val now = new.associateBy { it.from }
+        val changed = (was.keys + now.keys).filter { k -> !same(was[k], now[k]) }.map { k -> was[k] to now[k] }
+        return Taught(changed)
     }
+
+    /**
+     * What one [learn] changed, entry by entry (before, after), so [unlearn] can take exactly that back.
+     * [correction]: from now on Myna writes one of your words where it wrote what you fixed.
+     */
+    class Taught internal constructor(internal val changed: List<Pair<WordFix.Learned?, WordFix.Learned?>>) {
+        val correction: Boolean
+            get() = changed.any { (b, a) -> a != null && a.inUse && !(b != null && b.inUse && b.to == a.to) }
+    }
+
+    /** Puts back what [t] changed in what was learned, and nothing else. */
+    fun unlearn(c: Context, t: Taught) {
+        var all = learned(c)
+        for ((before, after) in t.changed) {
+            val from = (before ?: after ?: continue).from
+            val at = all.indexOfFirst { it.from == from }
+            all = when {
+                at < 0 -> if (before != null) all + before else all
+                before == null -> all.filterIndexed { i, _ -> i != at }
+                else -> all.toMutableList().also { it[at] = before }
+            }
+        }
+        saveLearned(c, all)
+    }
+
+    /** Takes [word] out of your words and nothing else (an [add] taken back; what was learned is [unlearn]'s). */
+    fun drop(c: Context, word: String) = save(c, list(c).filterNot { it == word })
+
+    private fun same(a: WordFix.Learned?, b: WordFix.Learned?) =
+        a === b || (a != null && b != null && a.from == b.from && a.to == b.to && a.times == b.times && a.needed == b.needed)
 
     private fun learned(c: Context): List<WordFix.Learned> = runCatching {
         val a = JSONArray(c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("learned", "[]"))
