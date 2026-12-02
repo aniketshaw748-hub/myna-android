@@ -49,7 +49,7 @@ class InstallReceiver : BroadcastReceiver() {
         @JvmStatic
         fun keyboardShown(c: Context, shown: Boolean) {
             keyboardUp = shown
-            if (shown) Analytics.keyboardShown(c)  // counted on the phone, sent as one number a day
+            if (shown) Analytics.keyboardShown()  // counted on the phone, sent as one number a day
             if (shown) Updater.maybeCheck(c)        // the keyboard is how most people meet Myna: look for updates from here too
             else installQuietly(c)                  // the keyboard just went away: a waiting update can go in now
         }

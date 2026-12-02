@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         if (Updater.modelFile(this) == null && Updater.isUnmetered(this)) Updater.run(this, force = false)
         else Updater.maybeCheck(this)
         Donor.flush(this)                        // anything queued while off Wi-Fi
-        Analytics.appOpened(this)                // anonymous: at most once per half hour
+        Analytics.appOpened()                // anonymous: at most once per half hour
         Updater.schedule(this)                   // the hourly background check, any network
         Vocabulary.syncAsync(this)               // names and terms from Words and History, taught to the keyboard
         shown = ""                               // history and words may have changed while we were away
