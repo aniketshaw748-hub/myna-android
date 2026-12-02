@@ -141,7 +141,7 @@ fn never_a_name(bare: &[&str], i: usize) -> bool {
 }
 
 /// Is word `i` a capital next to another capital the speech model wrote
-/// ("T3 Code", "Film Tool")? Then it is part of a name and keeps its capital.
+/// ("VS Code", "Film Tool")? Then it is part of a name and keeps its capital.
 fn in_a_name(bare: &[&str], i: usize) -> bool {
     let capital = |j: usize| {
         bare.get(j).is_some_and(|w| starts_upper(w) && *w != "I" && !w.starts_with("I'"))
@@ -410,11 +410,11 @@ mod tests {
     #[test]
     fn a_heard_sentence_start_lowers_the_bar_but_not_inside_a_name() {
         // The speech model wrote "The" with a capital: a half-sure end is enough.
-        let words = ["do", "it", "The", "rest", "is", "T3", "Code", "stuff"];
+        let words = ["do", "it", "The", "rest", "is", "VS", "Code", "stuff"];
         let mut chances = plain(words.len());
         chances[1].punct = [0.7, 0.0, 0.3, 0.0, 0.0];
         chances[5].punct = [0.7, 0.0, 0.3, 0.0, 0.0]; // before "Code": part of a name, no full stop
-        assert_eq!(mark(&words, &chances, &RULES), "Do it. The rest is T3 Code stuff.");
+        assert_eq!(mark(&words, &chances, &RULES), "Do it. The rest is VS Code stuff.");
     }
 
     #[test]

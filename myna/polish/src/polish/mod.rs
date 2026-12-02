@@ -1,6 +1,6 @@
 //! Polish: punctuation, capitals, paragraphs and lists for dictated text.
 //!
-//! Aniket's speech model (myna) gets the words right but writes almost no full
+//! The speech model (myna) gets the words right but writes almost no full
 //! stops in a long dictation, and no layout. A small text model reads the words
 //! and decides, for every word, whether a paragraph or list item starts there,
 //! what punctuation follows it and whether it takes a capital. It never adds,
