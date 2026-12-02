@@ -460,7 +460,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             // it's more likely the user missed the last character (or didn't type it yet).
             val quotesToAppend = trailingSingleQuotesCount - if (wordInfo.word.contains('\'')) 1 else 0
             repeat(max(0, quotesToAppend)) { capitalizedWord += '\'' }
-            return wordInfo.copy(word = capitalizedWord)
+            // Myna: copy() drops originalScore (the native score aim assist compares), so carry it over
+            return wordInfo.copy(word = capitalizedWord).also { it.originalScore = wordInfo.originalScore }
         }
 
         private fun getSuggestionsInfoListWithDebugInfo(

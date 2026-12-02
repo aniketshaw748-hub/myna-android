@@ -28,6 +28,8 @@ import com.aniket.voicebubble.Prefs
 import com.aniket.voicebubble.Words
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.settings.Settings
+import android.os.Build
+import java.lang.ref.WeakReference
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.PI
@@ -45,9 +47,12 @@ import kotlin.math.sin
  * box is read when it runs out, while a dictation is being watched. The comparison is [Corrections].
  *
  * Nothing slow runs on the keyboard's main thread: the box is read, compared and learned from on one background
- * thread ([worker]), so an app that answers slowly can never freeze typing or the keyboard closing. A read counts
- * only if the box did not change while it ran (the watch's [Watch.edits] still match), and hiding the keys never
- * reads: what the last read saw settles at once, or, if the box changed since, one more background read does.
+ * thread ([worker]), so an app that answers slowly can never freeze typing or the keyboard closing. A watch belongs
+ * to one input session ([session]): it ends when the keys hide, the input finishes, the keyboard is destroyed, or the
+ * field turns private (incognito, password), and a read or a result from an ended session is dropped. A read counts
+ * only if the box did not change while it ran (the watch's [Watch.edits] still match). Hiding the keys never reads:
+ * the last read that counted settles, if nothing changed after it. Learning is saved only while no private session
+ * began since ([privacy]), and its chip shows only in the same box, in a field that is not private.
  */
 object MynaLearn {
     private const val WATCH_MS = 3 * 60_000L      // how long after a dictation a fix still counts
@@ -59,7 +64,10 @@ object MynaLearn {
     private const val UNDONE_MS = 1200L
     private const val LATE_CHIP_MS = 60_000L      // a chip the hidden keyboard could not show waits this long for it
 
-    private class Watch(val dictated: String, val before: String, val after: String, val field: String?, val until: Long) {
+    private class Watch(
+        val dictated: String, val before: String, val after: String, val field: String?, val until: Long,
+        val session: Int, val privacy: Int,
+    ) {
         val done = HashSet<String>()                         // fixes already handled, "heard>typed" in lower case
         var pending: List<Corrections.Fix> = emptyList()     // seen while a word was still being typed
         var edits = 0                                        // cursor or text changes seen; a read counts only if none came during it
@@ -73,8 +81,15 @@ object MynaLearn {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "MynaLearn").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 }
     }
-    private var ime: LatinIME? = null
+    private var ime: LatinIME? = null                        // only while a watch runs; never kept by queued work
+    /** The keyboard, for showing a chip in a later session; weak, so it never keeps a destroyed one alive. */
+    private var keys: WeakReference<LatinIME>? = null
+    private fun keysIme(): LatinIME? = keys?.get()
     private var watch: Watch? = null
+    /** The input session a watch belongs to: bumped when the keys hide, the input finishes or the keyboard goes. */
+    private var session = 0
+    /** Bumped when a private session begins (incognito, a password field): learning queued before it is not saved. */
+    @Volatile private var privacy = 0
     private var typing = false                               // the box has a word being composed
     private var shown = true                                 // the keys are up (false between hide and show)
     private var chip: Chip? = null
@@ -85,9 +100,9 @@ object MynaLearn {
     private val showLate = object : Runnable {
         override fun run() {
             val l = late ?: return
-            val c = ime
+            val c = keysIme()
             val now = SystemClock.uptimeMillis()
-            if (MynaLateChip.expired(l, now, LATE_CHIP_MS)) { late = null; return }
+            if (MynaLateChip.expired(l, now, LATE_CHIP_MS) || l.privacy != privacy) { late = null; return }
             // only in the box it was learned in, and never over a password or incognito field
             if (c == null || !MynaLateChip.showableIn(l, field(c), privateField())) return
             if (keysShown()) { late = null; showChip(l) }
@@ -95,28 +110,47 @@ object MynaLearn {
         }
     }
 
-    /** What some fixes taught: the words for the chip, and how to take exactly that back. */
-    private class Lesson(words: List<String>, val undo: () -> Unit, field: String?, at: Long = SystemClock.uptimeMillis()) :
-        MynaLateChip.Pending(words, field, at)
+    /** What some fixes taught: the words for the chip, and how to take exactly that back (application context only). */
+    private class Lesson(
+        words: List<String>, val undo: () -> Unit, field: String?, val privacy: Int, at: Long = SystemClock.uptimeMillis()
+    ) : MynaLateChip.Pending(words, field, at)
 
     /** The voice panel's "type": types [text] at the cursor, then watches it for fixes unless [keep] is false. */
     fun type(ime: LatinIME, text: String, keep: Boolean) {
-        val ic = ime.mInputLogic.mConnection
-        val before = if (keep) ic.getTextBeforeCursor(CONTEXT, 0)?.toString() else null
-        val after = if (keep) ic.getTextAfterCursor(CONTEXT, 0)?.toString() else null
+        val watchIt = keep && !privateField()
+        val anchors = if (watchIt) anchors(ime) else null
         ime.onDictatedText(text)
         forget()
+        session++
         shown = true
-        if (before == null || after == null || text.isBlank()) return
+        keys = WeakReference(ime)
+        if (anchors == null || text.isBlank()) return
         this.ime = ime
-        watch = Watch(text, edged(before, CONTEXT, start = true), edged(after, CONTEXT, start = false),
-            field(ime), SystemClock.uptimeMillis() + WATCH_MS)
+        watch = Watch(text, edged(anchors.first, CONTEXT, start = true), edged(anchors.second, CONTEXT, start = false),
+            field(ime), SystemClock.uptimeMillis() + WATCH_MS, session, privacy)
+    }
+
+    /**
+     * The text around the cursor before the dictation goes in, at most [CONTEXT] chars each side. One snapshot call
+     * where Android has it (both sides seen at the same moment), else HeliBoard's two bounded reads.
+     */
+    private fun anchors(ime: LatinIME): Pair<String, String>? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val s = runCatching { ime.currentInputConnection?.getSurroundingText(CONTEXT, CONTEXT, 0) }.getOrNull()
+            if (s != null && s.selectionStart in 0..s.text.length && s.selectionEnd in s.selectionStart..s.text.length)
+                return s.text.subSequence(0, s.selectionStart).toString() to s.text.subSequence(s.selectionEnd, s.text.length).toString()
+        }
+        val ic = ime.mInputLogic.mConnection
+        val before = ic.getTextBeforeCursor(CONTEXT, 0)?.toString() ?: return null
+        val after = ic.getTextAfterCursor(CONTEXT, 0)?.toString() ?: return null
+        return before to after
     }
 
     /** From LatinIME.onUpdateSelection: the cursor moved or the text changed. Cheap: no reading here. */
     fun onSelectionChanged(ime: LatinIME, composingStart: Int, composingEnd: Int) {
         val w = watch ?: return
         w.edits++                                            // a read running now no longer shows the box as it is
+        if (privateField()) { onPrivateSession(); return }   // incognito switched on in this very box
         if (!valid(ime, w)) { forget(); return }
         typing = composingStart in 0 until composingEnd
         main.removeCallbacks(check)
@@ -124,20 +158,49 @@ object MynaLearn {
     }
 
     /**
-     * From LatinIME.onFinishInputView: the keys went away. Nothing is read here (an app that answers slowly must
-     * not hold the keyboard up): if the box did not change since the last read, what that read saw settles now;
-     * if it did, one more read runs in the background and settles. What it taught shows when the keys come back.
+     * From LatinIME.onFinishInputView: the keys went away, and with them this input session. Nothing is read here (an
+     * app that answers slowly must not hold the keyboard up): if the box did not change since the last read that
+     * counted, what it saw mid-word settles now. What it taught shows when the keys come back to the same box.
      */
     fun onKeyboardHidden() {
         main.removeCallbacks(check)
         main.removeCallbacks(showLate)
         hideChip()
         shown = false
-        val w = watch ?: return
+        val w = watch
         val c = ime
-        if (c == null || !valid(c, w)) { forget(); return }                          // too late, or another box
-        if ((w.reading || w.edits != w.verified) && readBox()) return                // the box changed since: read it once more
-        if (watch === w) settleLastSeen(w)
+        if (w != null && c != null && valid(c, w) && !w.reading && w.edits == w.verified) settleLastSeen(w)
+        endSession()
+    }
+
+    /** From LatinIME.onFinishInput: the editor is done. A watch or a read still running for it is dropped. */
+    fun onInputFinished() = endSession()
+
+    /** From LatinIME.onDestroy: nothing of this keyboard instance is kept. */
+    fun onDestroy() {
+        endSession()
+        main.removeCallbacks(showLate)
+        hideChip()
+        late = null
+        keys = null
+    }
+
+    /**
+     * Incognito began (or a private field is in use): the watch ends, waiting chips go, and learning still queued on
+     * the worker is not saved. From [onSelectionChanged], LatinIME.onStartInputView and the incognito setting.
+     */
+    fun onPrivateSession() {
+        privacy++
+        endSession()
+        main.removeCallbacks(showLate)
+        hideChip()
+        late = null
+    }
+
+    private fun endSession() {
+        forget()
+        session++
+        ime = null
     }
 
     /** What the last read that counted saw mid-word settles (the keys are gone, so it was the last look). */
@@ -147,8 +210,10 @@ object MynaLearn {
     }
 
     /** From LatinIME.onStartInputView: the keys are back. A chip learned while they were hidden shows now. */
-    fun onKeyboardShown() {
+    fun onKeyboardShown(ime: LatinIME) {
         shown = true
+        keys = WeakReference(ime)
+        if (privateField()) { if (late != null || watch != null) onPrivateSession(); return }
         log { "keys shown, late=${late?.words}" }
         if (late == null) return
         lateTries = 0
@@ -161,18 +226,19 @@ object MynaLearn {
         return root != null && root.isShown && root.width > 0
     }
 
-    /** The watch still applies: within its time, and in the box it was made for. Checked before every read and use. */
+    /** The watch still applies: its own session, within its time, in the box it was made for, not private. */
     private fun valid(c: LatinIME, w: Watch): Boolean =
-        SystemClock.uptimeMillis() <= w.until && field(c) == w.field
+        w.session == session && w.privacy == privacy && SystemClock.uptimeMillis() <= w.until && field(c) == w.field &&
+            !privateField()
 
-    /** A password field, or one the app or the user keeps private (incognito): no "Learned" chip there. */
+    /** A password field, or one the app or the user keeps private (incognito): nothing learned, no chip there. */
     private fun privateField(): Boolean = runCatching { Settings.getValues().mIncognitoModeEnabled }.getOrDefault(true)
 
     /**
-     * Starts a read of the box on [worker]; [onRead] applies it on the main thread if the box did not change meanwhile.
-     * Read the app's box directly, and never skip a read because the connection was once slow: HeliBoard marks it
-     * "slow" for 10 minutes after any read of 200 ms (ours are long), longer than a dictation is watched, so fixes went
-     * unnoticed. Being off the main thread, a slow read costs nothing but its own time.
+     * Starts a read of the box on [worker]; [onRead] applies it on the main thread if it is still the same session and
+     * the box did not change meanwhile. Read the app's box directly, and never skip a read because the connection was
+     * once slow: HeliBoard marks it "slow" for 10 minutes after any read of 200 ms (ours are long), longer than a
+     * dictation is watched, so fixes went unnoticed. Being off the main thread, a slow read costs nothing but its time.
      */
     private fun readBox(): Boolean {
         val w = watch ?: return false
@@ -186,8 +252,16 @@ object MynaLearn {
         w.reading = true
         worker.execute {
             val r = runCatching {
-                val before = ic.getTextBeforeCursor(n, 0)?.toString() ?: return@runCatching null
-                val after = ic.getTextAfterCursor(n, 0)?.toString() ?: return@runCatching null
+                val before: String; val after: String
+                val s = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ic.getSurroundingText(n, n, 0) else null
+                if (s != null && s.selectionStart in 0..s.text.length && s.selectionEnd in s.selectionStart..s.text.length) {
+                    // one snapshot: both sides of the cursor seen at the same moment
+                    before = s.text.subSequence(0, s.selectionStart).toString()
+                    after = s.text.subSequence(s.selectionEnd, s.text.length).toString()
+                } else {
+                    before = ic.getTextBeforeCursor(n, 0)?.toString() ?: return@runCatching null
+                    after = ic.getTextAfterCursor(n, 0)?.toString() ?: return@runCatching null
+                }
                 Corrections.check(w.dictated, edged(before, n, start = true) + edged(after, n, start = false), w.before, w.after)
             }.getOrNull()
             main.post { onRead(w, edits, r) }
@@ -200,27 +274,22 @@ object MynaLearn {
         w.reading = false
         val again = w.again
         w.again = false
-        if (watch !== w) return                              // forgotten meanwhile, or a new dictation
+        if (watch !== w) return                              // the session ended meanwhile, or a new dictation
         val c = ime ?: return
         if (!valid(c, w)) { forget(); return }
         if (w.edits != edits) {                              // the box changed during the read: it shows nothing current
-            // (else the timer of that change reads it again); with the keys gone, the last read that counted stands
-            if ((again || !shown) && !readBox() && !shown && watch === w) settleLastSeen(w)
+            if (again) readBox()                             // (else the timer of that change reads it again)
             return
         }
-        val final = !shown                                   // the keys are gone: this is the last look
-        if (r == null) {                                     // no answer: if this was the last look, the last one that counted stands
-            if (final) settleLastSeen(w)
-            return
-        }
+        if (r == null) return                                // no answer: the next change brings another read
         w.verified = edits
-        log { "read there=${r.there} typing=$typing final=$final fixes=${r.fixes.map { it.heard + ">" + it.typed }} pending=${w.pending.map { it.heard + ">" + it.typed }}" }
+        log { "read there=${r.there} typing=$typing fixes=${r.fixes.map { it.heard + ">" + it.typed }} pending=${w.pending.map { it.heard + ">" + it.typed }}" }
         if (!r.there) {                                      // sent, cleared or rewritten: what was last seen mid-word counts
             settle(w, w.pending)
             forget()
             return
         }
-        if (typing && !final) {                              // don't learn "Hap" on the way to "Hapie"
+        if (typing) {                                        // don't learn "Hap" on the way to "Hapie"
             if (r.fixes.isNotEmpty() && same(r.fixes, w.pending)) { w.pending = emptyList(); settle(w, r.fixes) }
             else { w.pending = r.fixes; if (r.fixes.isNotEmpty()) main.postDelayed(check, SETTLE_MS) }
             return
@@ -232,46 +301,53 @@ object MynaLearn {
     /**
      * Learns from [fixes] not handled yet, on [worker] (it may open the keyboard's dictionaries). Whatever they
      * taught (a new word, or a correction Myna will now make) gets one chip: now if the keys are up in the same box,
-     * else when they come back to it.
+     * else when they come back to it. Saved only if no private session began in between.
      */
     private fun settle(w: Watch, fixes: List<Corrections.Fix>) {
-        val c = ime ?: return
+        val app = (ime ?: return).applicationContext
         val fresh = fixes.filter { f -> w.done.add(f.heard.lowercase() + ">" + f.typed.lowercase()) }
         if (fresh.isEmpty()) return
         val field = w.field
+        val p = w.privacy
         worker.execute {
-            val lesson = runCatching { learn(c, fresh, field) }
+            val lesson = runCatching { learn(app, fresh, field, p) }
                 .onFailure { android.util.Log.w("MynaLearn", "could not learn from a fix", it) }.getOrNull()
                 ?: return@execute
             main.post { deliver(lesson) }
         }
     }
 
-    /** Learns from [fixes] (worker thread). Null when they taught nothing Myna will do differently. */
-    private fun learn(c: Context, fixes: List<Corrections.Fix>, field: String?): Lesson? {
+    /** Learning from [p]'s time may still be saved: no private session began since. Any thread. */
+    private fun maySave(p: Int) = p == privacy && !privateField()
+
+    /** Learns from [fixes] (worker thread). Null when they taught nothing Myna will do differently, or may not be saved. */
+    private fun learn(app: Context, fixes: List<Corrections.Fix>, field: String?, p: Int): Lesson? {
         val words = ArrayList<String>()
         val undo = ArrayList<() -> Unit>()
         for (f in fixes) {
+            if (!maySave(p)) break                              // incognito began: nothing more is saved
             val oneForOne = ' ' !in f.heard && ' ' !in f.typed
-            val isNew = ' ' !in f.typed && worthSaving(c, f)     // a new word of yours is one word
-            val yours = isNew || Words.list(c).any { it.equals(f.typed, ignoreCase = true) }
+            val isNew = ' ' !in f.typed && worthSaving(app, f)   // a new word of yours is one word
+            val yours = isNew || Words.list(app).any { it.equals(f.typed, ignoreCase = true) }
+            if (!maySave(p)) break
             // Words made into one only count as a fix when that made one of your words ("every one" to "everyone" does not).
-            if (oneForOne || yours) Words.noteFix(c, f.heard, f.typed)
-            if (isNew) Words.add(c, f.typed)
-            val taught = Words.learn(c, f.heard, f.typed)       // what Myna wrote for your word, or a change of its own you took back
+            if (oneForOne || yours) Words.noteFix(app, f.heard, f.typed)
+            if (isNew) Words.add(app, f.typed)
+            val taught = Words.learn(app, f.heard, f.typed)     // what Myna wrote for your word, or a change of its own you took back
             log { "settle ${f.heard}>${f.typed} new=$isNew correction=${taught.correction}" }
             if (!isNew && !taught.correction) continue          // nothing Myna will do differently: no chip
             words += f.typed
-            undo += { Words.unlearn(c, taught); if (isNew) Words.drop(c, f.typed) }
+            undo += { Words.unlearn(app, taught); if (isNew) Words.drop(app, f.typed) }
         }
         if (words.isEmpty()) return null
         // the undo runs on the worker too, after any learning still queued there
-        return Lesson(words, { worker.execute { runCatching { undo.asReversed().forEach { it() } } } }, field)
+        return Lesson(words, { worker.execute { runCatching { undo.asReversed().forEach { it() } } } }, field, p)
     }
 
     /** Shows [lesson]'s chip now, or keeps it for when the keys come back to its box. Main thread. */
     private fun deliver(lesson: Lesson) {
-        val c = ime
+        if (lesson.privacy != privacy) return                // a private session began: no chip
+        val c = keysIme()
         if (c != null && shown && keysShown() && MynaLateChip.showableIn(lesson, field(c), privateField())) {
             showChip(lesson)
             return
@@ -280,9 +356,9 @@ object MynaLearn {
     }
 
     private fun keepForLater(lesson: Lesson) {
-        val before = late?.takeUnless { MynaLateChip.expired(it, SystemClock.uptimeMillis(), LATE_CHIP_MS) }
+        val before = late?.takeUnless { MynaLateChip.expired(it, SystemClock.uptimeMillis(), LATE_CHIP_MS) || it.privacy != privacy }
         late = if (before == null || !MynaLateChip.canMerge(before, lesson)) lesson
-            else Lesson(before.words + lesson.words, { lesson.undo(); before.undo() }, lesson.field, at = before.at)
+            else Lesson(before.words + lesson.words, { lesson.undo(); before.undo() }, lesson.field, lesson.privacy, at = before.at)
     }
 
     private inline fun log(s: () -> String) { if (BuildConfig.DEBUG) android.util.Log.i("MynaLearn", s()) }
@@ -321,7 +397,7 @@ object MynaLearn {
      */
     private fun showChip(lesson: Lesson) {
         hideChip()
-        val c = ime ?: return
+        val c = keysIme() ?: return
         val switcher = KeyboardSwitcher.getInstance()
         val root = switcher.inputRoot as? FrameLayout
         if (root == null || !keysShown()) { keepForLater(lesson); return }

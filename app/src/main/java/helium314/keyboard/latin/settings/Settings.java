@@ -27,6 +27,8 @@ import helium314.keyboard.keyboard.KeyboardActionListener;
 import helium314.keyboard.keyboard.internal.PopupKeySpec;
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager;
 import helium314.keyboard.latin.InputAttributes;
+import helium314.keyboard.latin.MynaLearn;
+import helium314.keyboard.latin.MynaLearnedWords;
 import helium314.keyboard.latin.R;
 import helium314.keyboard.latin.RichInputMethodManager;
 import helium314.keyboard.latin.RichInputMethodSubtype;
@@ -282,6 +284,12 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
         if (PREF_ADDITIONAL_SUBTYPES.equals(key)) {
             SubtypeSettings.INSTANCE.reloadEnabledSubtypes(mContext);
         }
+        // Myna: privacy switches act at the change itself, not at the keyboard's next settings load
+        if (PREF_KEY_USE_PERSONALIZED_DICTS.equals(key)
+                && !prefs.getBoolean(key, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS))
+            MynaLearnedWords.INSTANCE.onPersonalizationOff(); // protection stops at once, queued learning is dropped
+        if (PREF_ALWAYS_INCOGNITO_MODE.equals(key) && prefs.getBoolean(key, Defaults.PREF_ALWAYS_INCOGNITO_MODE))
+            MynaLearn.INSTANCE.onPrivateSession(); // a dictation being watched teaches nothing more
     }
 
     /** convenience function for the rare situations where we need to load settings but may not have a keyboard */

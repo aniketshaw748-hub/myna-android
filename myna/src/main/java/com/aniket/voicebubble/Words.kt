@@ -14,6 +14,13 @@ object Words {
     private const val FILE = "words"
     private const val MAX_LEARNED = 500
 
+    /**
+     * Every read-modify-write of the stored lists takes this lock (the Words page, dictation clean-up and the keyboard's
+     * learning worker all write), so no writer saves a stale copy over another's change. Dictionary lookups
+     * ([everydayWords]) are made before taking it.
+     */
+    private val lock = Any()
+
     fun list(c: Context): List<String> {
         val a = JSONArray(c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("list", "[]"))
         return List(a.length()) { a.getString(it) }
@@ -21,15 +28,19 @@ object Words {
 
     fun add(c: Context, word: String) {
         val w = word.trim().replace(Regex("\\s+"), " ")
-        if (w.isEmpty() || list(c).any { it.equals(w, ignoreCase = true) }) return
-        save(c, list(c) + w)
+        if (w.isEmpty()) return
+        synchronized(lock) {
+            val now = list(c)
+            if (now.any { it.equals(w, ignoreCase = true) }) return
+            save(c, now + w)
+        }
     }
 
     /** Your words as the speech model gets them, to favour while it listens ([Engine.transcribe], [WordFix.forModel]). */
     fun forEngine(c: Context): List<String> = WordFix.forModel(list(c))
 
     /** Takes [word] out of your words, with what was learned for it. */
-    fun remove(c: Context, word: String) {
+    fun remove(c: Context, word: String) = synchronized(lock) {
         save(c, list(c).filterNot { it == word })
         saveLearned(c, learned(c).filterNot { it.to == word })
     }
@@ -48,9 +59,12 @@ object Words {
         val known = everydayWords()
         // Cannot ask the dictionary: treat the words as everyday ones, the careful answer.
         val everyday = known == null || WordFix.key(heard).split(' ').all { w -> w.none { it.isLetter() } || known(w) }
-        val old = learned(c)
-        val new = WordFix.learn(old, list(c), heard, typed, everyday).takeLast(MAX_LEARNED)
-        saveLearned(c, new)
+        val (old, new) = synchronized(lock) {
+            val old = learned(c)
+            val new = WordFix.learn(old, list(c), heard, typed, everyday).takeLast(MAX_LEARNED)
+            saveLearned(c, new)
+            old to new
+        }
         // Entries are one per "from": what changed is every "from" whose entry is not the same as before.
         val was = old.associateBy { it.from }; val now = new.associateBy { it.from }
         val changed = (was.keys + now.keys).filter { k -> !same(was[k], now[k]) }.map { k -> was[k] to now[k] }
@@ -67,7 +81,7 @@ object Words {
     }
 
     /** Puts back what [t] changed in what was learned, and nothing else. */
-    fun unlearn(c: Context, t: Taught) {
+    fun unlearn(c: Context, t: Taught) = synchronized(lock) {
         var all = learned(c)
         for ((before, after) in t.changed) {
             val from = (before ?: after ?: continue).from
@@ -82,7 +96,7 @@ object Words {
     }
 
     /** Takes [word] out of your words and nothing else (an [add] taken back; what was learned is [unlearn]'s). */
-    fun drop(c: Context, word: String) = save(c, list(c).filterNot { it == word })
+    fun drop(c: Context, word: String) = synchronized(lock) { save(c, list(c).filterNot { it == word }) }
 
     private fun same(a: WordFix.Learned?, b: WordFix.Learned?) =
         a === b || (a != null && b != null && a.from == b.from && a.to == b.to && a.times == b.times && a.needed == b.needed)
@@ -119,6 +133,10 @@ object Words {
 
     private fun logFixes(c: Context, fixes: List<Pair<String, String>>) {
         if (fixes.isEmpty()) return
+        synchronized(lock) { logFixesLocked(c, fixes) }
+    }
+
+    private fun logFixesLocked(c: Context, fixes: List<Pair<String, String>>) {
         val prefs = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val since = System.currentTimeMillis() - 7 * 86_400_000L
         val old = JSONArray(prefs.getString("fixes", "[]"))

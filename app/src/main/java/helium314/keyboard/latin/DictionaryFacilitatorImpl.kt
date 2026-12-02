@@ -79,10 +79,13 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
      * todo: ideally the native library would allow reverting recent additions
      */
     private val wordsWaitingForHistory = hashMapOf<String, Job>()
-    /** Myna: promoting a counted word and removing a word take turns, so a removal is never undone by a promotion. */
-    private val promotionLock = Any()
-    /** Myna: bumped when user history is cleared (Personalized suggestions off): learning queued before is dropped. */
-    @Volatile private var learningGeneration = 0
+    /**
+     * Myna: every learning write (history, count, protection, personal dictionary), a word's removal and an opt-out
+     * take turns under this lock, and each queued write checks its [MynaLearnedWords.Ticket] inside it: a removal or
+     * opt-out is never undone by a write that was queued before it. History writes go to the dictionary's own single
+     * executor in the order they are made here, so that order holds for the native history too.
+     */
+    private val learningLock = Any()
     private val unlearnDuration = 25.seconds
 
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -446,7 +449,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         val countAsNewWord = mayLearnPersonalWord && wordToUse.length > 1 && MynaWordLearning.isLearnableNewWord(wordToUse)
             && dictionaryGroups.none { isValidWord(wordToUse, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
 
-        val generation = learningGeneration
+        val ticket = MynaLearnedWords.ticket()
         var addJob: Job? = null
         addJob = scope.launch(Dispatchers.IO) {
             delay(unlearnDuration)
@@ -459,12 +462,13 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 it.removeFromBlacklist(word)
             }
 
-            UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
-            if (countAsNewWord) synchronized(promotionLock) {
-                // removed meanwhile (removeWord cancels this job) or Personalized suggestions went off: nothing to count
-                if (!isActive || generation != learningGeneration) return@synchronized
-                val spelling = MynaLearnedWords.countKeptUse(wordToUse, spellingKnown = !wasAutoCapitalized)
-                if (spelling != null) learnPersonalWord(userHistoryDictionary.mContext, spelling)
+            synchronized(learningLock) {
+                // Myna: removed meanwhile or Personalized suggestions went off: nothing is written, history included
+                if (!isActive || !MynaLearnedWords.stillValid(ticket, wordToUse)) return@synchronized
+                UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
+                if (!countAsNewWord) return@synchronized
+                val spelling = MynaLearnedWords.countKeptUse(wordToUse, spellingKnown = !wasAutoCapitalized, t = ticket)
+                if (spelling != null) learnPersonalWord(userHistoryDictionary.mContext, spelling, ticket)
             }
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
@@ -474,11 +478,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     /**
      * Myna: [word] is the user's own: it goes to the personal dictionary for all languages (Android's, or Myna's own
      * store on phones without one) and is never autocorrected away again. Its count is dropped only once both are
-     * saved (a process kill before that leaves it to the next use). Call off the main thread, under [promotionLock].
+     * saved (a process kill before that leaves it to the next use). Call off the main thread, under [learningLock].
      */
-    private fun learnPersonalWord(context: Context, word: String) {
-        if (!MynaLearnedWords.protect(word)) return
-        if (MynaLearnedWords.addToPersonalDictionary(context, word)) MynaLearnedWords.doneCounting(word)
+    private fun learnPersonalWord(context: Context, word: String, ticket: MynaLearnedWords.Ticket) {
+        if (!MynaLearnedWords.protect(word, ticket)) return
+        if (MynaLearnedWords.addToPersonalDictionary(context, word, ticket)) MynaLearnedWords.doneCounting(word)
     }
 
     override fun learnUndoneAutoCorrection(
@@ -499,17 +503,19 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         val wordToUse = determineWordToUse(word, wasAutoCapitalized || isBeginningOfSentence, dictGroup, wasAutoCapitalized)
             ?: if (wasAutoCapitalized) word.decapitalize(dictGroup.locale) else word
         val historyDict = dictGroup.getSubDict(Dictionary.TYPE_USER_HISTORY)
-        val generation = learningGeneration
+        val ticket = MynaLearnedWords.ticket()
         scope.launch(Dispatchers.IO) {
-            if (generation != learningGeneration) return@launch // Personalized suggestions went off meanwhile
-            if (!MynaLearnedWords.protect(wordToUse)) return@launch
-            if (historyDict != null) {
-                dictGroup.removeFromBlacklist(wordToUse)
-                UserHistoryDictionary.addToDictionary(historyDict, ngramContext, wordToUse, true, timeStampInSeconds.toInt())
+            synchronized(learningLock) {
+                // removed or opted out meanwhile: nothing is written (each write below checks again)
+                if (!MynaLearnedWords.protect(wordToUse, ticket)) return@synchronized
+                if (historyDict != null) {
+                    dictGroup.removeFromBlacklist(wordToUse)
+                    UserHistoryDictionary.addToDictionary(historyDict, ngramContext, wordToUse, true, timeStampInSeconds.toInt())
+                }
+                val alreadyKnown = isValidWord(wordToUse, arrayOf(Dictionary.TYPE_USER), dictGroup)
+                if (addToPersonalDictionary && !alreadyKnown && historyDict != null)
+                    MynaLearnedWords.addToPersonalDictionary(historyDict.mContext, wordToUse, ticket)
             }
-            val alreadyKnown = isValidWord(wordToUse, arrayOf(Dictionary.TYPE_USER), dictGroup)
-            if (addToPersonalDictionary && !alreadyKnown && historyDict != null)
-                MynaLearnedWords.addToPersonalDictionary(historyDict.mContext, wordToUse)
         }
     }
 
@@ -661,18 +667,24 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         }
         // Myna: a kept use still waiting to be counted must not bring the word back: cancel it (any capitalization,
         // counts ignore case), then remove protection, count and Myna's personal-dictionary entry, in turn with
-        // promotions (promotionLock), so one already running finishes first and is undone.
+        // learning writes (learningLock), so one already running finishes first and is undone.
         val key = MynaWordLearning.key(word)
         synchronized(wordsWaitingForHistory) {
             wordsWaitingForHistory.keys.filter { MynaWordLearning.key(it) == key }
                 .forEach { wordsWaitingForHistory.remove(it)?.cancel() }
         }
-        scope.launch(Dispatchers.IO) { synchronized(promotionLock) { MynaLearnedWords.forget(word) } }
+        // Under the lock, after any write already running: it is taken out of user history again (a write queued
+        // before this removal is then refused by its ticket), and Myna forgets it.
+        scope.launch(Dispatchers.IO) {
+            synchronized(learningLock) {
+                for (group in dictionaryGroups) group.getSubDict(Dictionary.TYPE_USER_HISTORY)?.removeUnigramEntryDynamically(word)
+                MynaLearnedWords.forget(word)
+            }
+        }
     }
 
     override fun clearUserHistoryDictionary(context: Context) {
-        // Myna: what Myna learned from typing goes too, and learning still queued is dropped
-        learningGeneration++
+        // Myna: what Myna learned from typing goes too, and learning still queued is dropped (its tickets go stale)
         synchronized(wordsWaitingForHistory) {
             wordsWaitingForHistory.values.forEach { it.cancel() }
             wordsWaitingForHistory.clear()
@@ -680,7 +692,13 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         for (dictionaryGroup in dictionaryGroups) {
             dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY)?.clear()
         }
-        scope.launch(Dispatchers.IO) { synchronized(promotionLock) { MynaLearnedWords.clearLearning() } }
+        scope.launch(Dispatchers.IO) {
+            synchronized(learningLock) {
+                MynaLearnedWords.clearLearning()
+                // again, after any history write that was already running when the clear began
+                for (group in dictionaryGroups) group.getSubDict(Dictionary.TYPE_USER_HISTORY)?.clear()
+            }
+        }
     }
 
     override fun localesAndConfidences(): String? {

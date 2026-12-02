@@ -614,6 +614,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        MynaLearn.INSTANCE.onDestroy(); // Myna: nothing of this keyboard is kept by dictation learning
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -913,7 +914,7 @@ public class LatinIME extends InputMethodService implements
                 currentSettingsValues.mGestureInputEnabled,
                 currentSettingsValues.mGestureTrailEnabled,
                 currentSettingsValues.mGestureFloatingPreviewTextEnabled);
-        MynaLearn.INSTANCE.onKeyboardShown(); // Myna: a "Learned" chip from a fix made just before the keys hid shows now
+        MynaLearn.INSTANCE.onKeyboardShown(this); // Myna: a "Learned" chip from a fix made just before the keys hid shows now
 
         if (TRACE) Debug.startMethodTracing("/data/trace/latinime");
     }
@@ -944,6 +945,7 @@ public class LatinIME extends InputMethodService implements
 
         mDictionaryFacilitator.onFinishInput();
         closeMainKeyboard();
+        MynaLearn.INSTANCE.onInputFinished(); // Myna: a dictation watch ends with its input session
     }
 
     void onFinishInputViewInternal(final boolean finishingInput) {

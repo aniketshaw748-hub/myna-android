@@ -24,5 +24,7 @@ object MynaNames {
 
     private val MARKS = Regex("\\p{Mn}+")
 
-    private fun fold(s: String) = MARKS.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
+    // trailing quotes are display only (Suggest adds the ones the user typed after the word): compare without them
+    private fun fold(s: String) =
+        MARKS.replace(Normalizer.normalize(s.trimEnd('\'', '’'), Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
 }

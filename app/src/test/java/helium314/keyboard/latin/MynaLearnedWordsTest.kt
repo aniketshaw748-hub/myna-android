@@ -60,10 +60,39 @@ class MynaLearnedWordsTest {
         assertEquals(listOf("Higgsfield"), MynaLearnedWords.fallbackPersonalWords())
     }
 
-    @Test fun `removing a word deletes Myna's all-language entry in the system personal dictionary`() {
+    @Test fun `removing a word deletes only the row Myna inserted while learning`() {
         Robolectric.setupContentProvider(WorkingUserDictionary::class.java, UserDictionary.AUTHORITY)
-        MynaLearnedWords.forget("Higgsfield")
+        MynaLearnedWords.forget("Higgsfield") // never learned: a row the user added by hand, or a shortcut, stays
+        assertEquals(emptyList(), WorkingUserDictionary.deleted)
+        assertTrue(MynaLearnedWords.addToPersonalDictionary(context, "Higgsfield"))
+        MynaLearnedWords.init(context) // the row is remembered across a restart
+        MynaLearnedWords.forget("higgsfield")
         assertEquals(listOf("Higgsfield"), WorkingUserDictionary.deleted)
+        MynaLearnedWords.forget("Higgsfield") // and deleted once
+        assertEquals(listOf("Higgsfield"), WorkingUserDictionary.deleted)
+    }
+
+    @Test fun `learning queued before a removal or an opt-out is dropped at its write`() {
+        val before = MynaLearnedWords.ticket()
+        MynaLearnedWords.forget("Taratala")
+        assertFalse(MynaLearnedWords.protect("taratala", before))
+        assertEquals(null, MynaLearnedWords.countKeptUse("taratala", t = before))
+        assertTrue(MynaLearnedWords.stillValid(before, "nhi")) // other words are not affected
+        val fresh = MynaLearnedWords.ticket()
+        assertTrue(MynaLearnedWords.protect("taratala", fresh)) // typed again after the removal: learned again
+        MynaLearnedWords.clearLearning()
+        assertFalse(MynaLearnedWords.stillValid(fresh, "nhi"))
+        assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("taratala"))
+    }
+
+    @Test fun `opting out stops protection at once`() {
+        MynaLearnedWords.protect("nhi")
+        assertTrue(MynaLearnedWords.isProtectedFromAutoCorrection("NHI"))
+        val clearing = MynaLearnedWords.onPersonalizationOff()
+        assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("nhi")) // before the files are even cleared
+        clearing.join()
+        MynaLearnedWords.init(context)
+        assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("nhi"))
     }
 
     @Test fun `protected words are protected in any capitalization, until removed`() {
@@ -117,9 +146,10 @@ class WorkingUserDictionary : ContentProvider() {
     override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
     override fun getType(uri: Uri): String? = null
     override fun delete(uri: Uri, s: String?, a: Array<out String>?): Int {
-        if (s?.contains("locale IS NULL") != true) return 0 // only Myna's all-language rows
-        deleted.addAll(a.orEmpty())
-        return a?.size ?: 0
+        // only a single row by its own uri counts; a delete by word (selection) would also hit manual rows and shortcuts
+        if (s != null || uri.lastPathSegment == "words") return 0
+        deleted.add(inserted[uri.lastPathSegment!!.toInt() - 1])
+        return 1
     }
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
 }

@@ -712,6 +712,24 @@ class SuggestTest {
         assert(!MynaAimAssist.shouldReplaceTypedWord("ki", typed, other))
     }
 
+    @Test fun `aim assist keeps native scores through capitalization in the real pipeline`() {
+        // first word of a sentence (automatic capital): every suggestion is copied by the caps transform before aim assist judges.
+        // The typed word's dictionary is weighted 0.85, the other's 1.0, and both have the same native evidence (0.7):
+        // no correction. With the native score lost in the copy, the weights alone looked like a 7-nat win.
+        enableAutocorrect(confidenceModest)
+        val typed = exactMatch("ki", (1.8f * 0.85f * 1_000_000).toInt()).apply { originalScore = 1_800_000 }
+        tapTypingSuggestions = suggestionResults(listOf(typed, correction("ko", 700_000).apply { originalScore = 700_000 }))
+        val same = getSuggestedWords(false, "Ki", CapsMode.AUTO, capsAtStart = true)
+        assert(!same.willAutoCorrect)
+        // control: real evidence for "ko" (margin + 1 nat over the typed word's native 0.7) is still corrected
+        val strong = ((0.7f + (MynaAimAssist.MARGIN_NATS + 1) * MynaAimAssist.COST_PER_NAT / 1.3214f) * 1_000_000).toInt()
+        tapTypingSuggestions = suggestionResults(listOf(typed, correction("ko", strong).apply { originalScore = strong }))
+        val better = getSuggestedWords(false, "Ki", CapsMode.AUTO, capsAtStart = true)
+        assert(better.willAutoCorrect)
+        // the dictionary gave "ko"; the transform made it "Ko" (and kept its native score)
+        assertEquals("Ko", better.suggestedWordInfoList[1].word)
+    }
+
     @Test fun `aim assist takes the promotion off an exact-match variant too`() {
         // "résumé" is an exact match for typed "resume" (accent only), so it is promoted natively as well (1.1 minus
         // its 0.02 accent penalty). With the same taps and less language evidence it must not win.
@@ -755,7 +773,9 @@ class SuggestTest {
     private fun correction(word: String, score: Int) = SuggestedWordInfo(word, "", score,
         SuggestedWordInfo.KIND_CORRECTION or KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION, TestDict(currentTypingLocale), 0, 0)
 
-    private fun getSuggestedWords(gesture: Boolean, typedWord: String, capsMode: CapsMode): SuggestedWords {
+    // [capsAtStart]: the caps mode was also set when the word was started, as InputLogic does for tap typing
+    // (so an automatic capital counts as one, e.g. for aim assist's "capitalised by hand" guard)
+    private fun getSuggestedWords(gesture: Boolean, typedWord: String, capsMode: CapsMode, capsAtStart: Boolean = false): SuggestedWords {
         val wc = WordComposer()
         if (gesture) wc.setBatchInputPointers(InputPointers(1))
         if (typedWord.isNotEmpty()) {
@@ -765,7 +785,7 @@ class SuggestTest {
             }
         }
         // we ignore the special treatment of CapsMode.AUTO here (depends on settings, input type, and text before cursor)
-        if (gesture)
+        if (gesture || capsAtStart)
             wc.setCapitalizedModeAtStartComposingTime(capsMode) // done in inputlogic when entering batch mode
         wc.adviseCapitalizedModeBeforeFetchingSuggestions(capsMode) // done in inputLogic before getSuggestedWords
 

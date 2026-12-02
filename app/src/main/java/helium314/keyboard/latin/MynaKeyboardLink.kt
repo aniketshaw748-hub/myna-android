@@ -138,7 +138,15 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
             val n = runCatching { context.contentResolver.bulkInsert(UserDictionary.Words.CONTENT_URI, values) }
                 .onFailure { Log.w(TAG, "could not add words to the personal dictionary", it) }
                 .getOrDefault(0)
-            written += if (n == 0 && onFailed != null) onFailed(chunk) else n
+            written += when {
+                onFailed == null || n >= chunk.size -> n
+                n <= 0 -> onFailed(chunk)
+                else -> { // only some rows were taken: ask which, and keep the rest in the keyboard's own store
+                    val saved = knownEntries()?.mapTo(hashSetOf()) { it.first }
+                    if (saved == null) onFailed(chunk) // cannot tell which: keep them all there (counted once)
+                    else n + onFailed(chunk.filter { it.first !in saved })
+                }
+            }
         }
         // The keyboard reloads its copy of the personal dictionary next time it needs it (same as StuffReceiver's
         // observer does, which only listens while the keyboard is running).

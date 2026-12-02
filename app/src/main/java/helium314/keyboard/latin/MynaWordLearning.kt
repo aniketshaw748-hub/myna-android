@@ -180,33 +180,42 @@ class WordFile(private val file: File?, private val maxEntries: Int = 5000, priv
             put(w)
             added++
         }
-        if (added > 0 && !save()) { // not on disk: take them back out, so the count is what was really saved
-            loaded = false; words.clear(); keys.clear(); load()
-            return 0
-        }
+        // not on disk: not counted as saved (they stay in memory and the next change writes them again)
+        if (added > 0 && !save()) return 0
+        if (added == 0 && unsaved) save()
         return added
     }
 
-    /** Removes every word; returns true if there were any. */
+    /** Removes every word; returns true when that is saved (false: nothing to clear, or the save failed and is retried). */
     fun clear(): Boolean {
         load()
-        if (words.isEmpty()) return false
+        if (words.isEmpty()) return unsaved && save()
         words.clear()
         keys.clear()
-        save()
-        return true
+        return save()
     }
 
-    /** Removes [word] in any capitalization; returns true if something was removed. */
+    /**
+     * Removes [word] in any capitalization; returns true if something was removed and saved. A failed save is not
+     * reported as done; the word stays gone in memory and the next change (or call) writes the file again.
+     */
     fun remove(word: String): Boolean {
         load()
         val k = MynaWordLearning.key(word)
         val gone = words.filter { MynaWordLearning.key(it) == k }
-        if (gone.isEmpty()) return false
+        if (gone.isEmpty()) { if (unsaved) save(); return false }
         words.removeAll(gone.toSet())
         keys.remove(k)
-        save()
-        return true
+        return save()
+    }
+
+    /** Removes exactly this spelling (not its other capitalizations); returns true when removed and saved. */
+    fun removeExact(word: String): Boolean {
+        load()
+        val w = word.trim()
+        if (!words.remove(w)) return false
+        if (words.none { MynaWordLearning.key(it) == MynaWordLearning.key(w) }) keys.remove(MynaWordLearning.key(w))
+        return save()
     }
 
     fun containsKey(word: String): Boolean { load(); return MynaWordLearning.key(word) in keys }
@@ -217,9 +226,17 @@ class WordFile(private val file: File?, private val maxEntries: Int = 5000, priv
     fun all(): List<String> { load(); return words.toList() }
 
     /** True when saved (or there is no file to save to). */
+    /** The last save failed: the file holds an older state until the next save succeeds. */
+    private var unsaved = false
+
     private fun save(): Boolean {
         val f = file ?: return true
-        return writeFileAtomically(f, words.joinToString("\n", postfix = if (words.isEmpty()) "" else "\n"))
+        unsaved = !writeFileAtomically(f, text())
+        return !unsaved
+    }
+
+    private fun text(): String {
+        return words.joinToString("\n", postfix = if (words.isEmpty()) "" else "\n")
     }
 }
 
