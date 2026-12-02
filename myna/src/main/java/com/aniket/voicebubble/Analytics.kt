@@ -80,6 +80,7 @@ object Analytics {
     /** Once per process (App.onCreate): crash reports, keyboard switch changes, and the first send. Nothing at all without the key. */
     fun start(c: Context, keyboardPrefs: SharedPreferences? = null) {
         if (KEY.isEmpty() || app != null) return
+        if (Build.FINGERPRINT == "robolectric") return     // unit tests run App.onCreate too: they must never send
         val a = c.applicationContext
         app = a
         catchCrashes()
@@ -224,6 +225,7 @@ object Analytics {
         p.put("device_model", Build.MODEL.take(40).filter { it.isLetterOrDigit() || it in " _-" })
         p.put("app_version", BuildConfig.VERSION_NAME)
         p.put("app_build", BuildConfig.VERSION_CODE)
+        p.put("build_type", if (BuildConfig.DEBUG) "debug" else "release")   // the dashboard leaves debug builds out
         return p
     }
 
