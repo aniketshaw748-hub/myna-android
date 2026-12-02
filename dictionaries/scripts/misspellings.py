@@ -30,6 +30,27 @@ TOP_ENGLISH = 5000
 RATIO_POINTS = 35  # 8 points = twice as common; 35 = about 20 times
 TOP_SWAPPED = 1000  # "two letters swapped" is checked against the 1,000 most common English words
 HINDI_VARIANT_BASE_F = 120  # Hindi words this common protect their chat spellings
+# Reviewed by hand among the words the rules above flagged: Hinglish, Urdu and Punjabi chat spellings and chat
+# words that only look like English typos. Always kept.
+KEEP = {
+    "boht",   # bahut
+    "vich",   # Punjabi: in
+    "mohe",   # me (poetic, songs)
+    "hadh",   # hadd: limit
+    "aks",    # reflection
+    "arj", "arz",  # arz: request
+    "deda",   # Punjabi: gives
+    "fakr",   # fakhr: pride
+    "farj",   # farz: duty
+    "phas",   # phas gaya: got stuck
+    "phad",   # phaad: tear
+    "prr",    # par
+    "roda",   # Punjabi: stone
+    "nak",    # naak: nose
+    "hann",   # Punjabi: yes
+    "bigg",   # Bigg Boss
+    "ohh", "umm", "uhh", "ofc", "thanx",  # chat words typed on purpose
+}
 VOWELS = "aeiou"
 
 
@@ -89,7 +110,7 @@ def drop_misspellings(entries: dict[str, common.Entry], english: dict[str, commo
         keep |= vowel_edits(w) | build_hi.variants(w)
     dropped = []
     for w, e in list(entries.items()):
-        if w in core:
+        if w in core or w in KEEP:
             continue
         # two letters of a very common English word swapped ("teh", "hte", "adn") is a typo even when some
         # annotator once wrote a rare Hindi word that way
