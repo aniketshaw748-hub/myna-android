@@ -34,11 +34,17 @@ class Session(
     @Volatile private var cancelled = false        // also read by the thread that polishes the text
     private var ended = false
     private var testAudio: FloatArray? = null      // debug builds only: a file stands in for the mic, see TestAudio
+    // For the anonymous dictation count ([Analytics.dictation]): timings and an error code, never the text.
+    private var startedAt = 0L
+    private var stoppedAt = 0L
+    private var engineAtStart = 0L
+    private var errorCode: String? = null
 
     /** Starts listening. Check [problem] first; returns false if it could not start (then [onError] may have said why). */
     fun start(): Boolean {
-        val model = Updater.modelFile(app) ?: return false
-        if (problem(app) != null) return false
+        val model = Updater.modelFile(app) ?: return false.also { Analytics.dictation(app, 0, 0, 0, 0, "error", "no_model") }
+        problem(app)?.let { Analytics.dictation(app, 0, 0, 0, 0, "error", it.name.lowercase()); return false }
+        startedAt = System.currentTimeMillis(); engineAtStart = Engine.busyMs
         buzz(true)
         live.incrementAndGet()
         Polish.warm(app)                           // ready by the time the talking stops
@@ -48,7 +54,7 @@ class Session(
             onLevel = onLevel,
             onPartial = {},                        // no live text: the words appear when you stop
             onDone = { finish(it) },
-            onError = { onError(it); finish("") },
+            onError = { errorCode = errorType(it); onError(it); finish("") },
             onAudio = { audio = it },
             words = Words.forEngine(app),
         ).also { it.start() }
@@ -56,20 +62,25 @@ class Session(
     }
 
     /** Stops listening; the rest is transcribed and [onResult] fires. */
-    fun stop() { buzz(false); dictation?.stop(); transcribeTestAudio() }
+    fun stop() { buzz(false); if (stoppedAt == 0L) stoppedAt = System.currentTimeMillis(); dictation?.stop(); transcribeTestAudio() }
 
     /** Stops and throws the recording away: nothing is typed or saved. [onResult] still fires, with "". */
-    fun cancel() { cancelled = true; dictation?.stop(); if (testAudio != null) { testAudio = null; finish("") } }
+    fun cancel() { cancelled = true; if (stoppedAt == 0L) stoppedAt = System.currentTimeMillis(); dictation?.stop(); if (testAudio != null) { testAudio = null; finish("") } }
 
     private fun finish(heard: String) {
         if (ended) return
         ended = true
         dictation = null
         val pcm = audio; audio = null
-        if (cancelled || heard.isBlank()) { Polish.rest(); live.decrementAndGet(); onResult(""); afterwards(); return }
+        if (cancelled || heard.isBlank()) {
+            report(when { errorCode != null -> "error"; cancelled -> "cancelled"; else -> "empty" }, 0)
+            Polish.rest(); live.decrementAndGet(); onResult(""); afterwards(); return
+        }
         // Cleaning and polishing take a moment (the polish model reads the whole text), so off the main thread.
         Thread({
+            val p0 = System.currentTimeMillis()
             val text = Polish.finish(app, Words.clean(app, heard, Prefs(app)))
+            report(if (cancelled) "cancelled" else "ok", System.currentTimeMillis() - p0)
             // Cancel can still arrive while this runs: then nothing is typed and nothing is kept.
             main.post { live.decrementAndGet(); onResult(if (cancelled) "" else text); afterwards() }
             if (keep && !cancelled) {
@@ -77,6 +88,22 @@ class Session(
                 Vocabulary.sync(app)
             }
         }, "myna-finish").start()
+    }
+
+    /** One anonymous count for this dictation: how long, how fast, and whether it worked. No text. */
+    private fun report(result: String, polishMs: Long) {
+        if (startedAt == 0L) return
+        val now = System.currentTimeMillis()
+        val stop = if (stoppedAt > 0) stoppedAt else now
+        Analytics.dictation(app, talkMs = stop - startedAt, engineMs = Engine.busyMs - engineAtStart,
+            waitMs = now - stop, polishMs = polishMs, result = result, error = errorCode)
+    }
+
+    /** Dictation's error messages, as codes: the message itself never leaves the phone. */
+    private fun errorType(message: String) = when {
+        message.startsWith("Microphone") -> "mic_unavailable"
+        message.startsWith("Couldn't open") -> "model_open_failed"
+        else -> "other"
     }
 
     /** An app update that arrived while you talked installs now (installing restarts the app). */

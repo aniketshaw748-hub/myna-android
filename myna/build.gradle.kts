@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import java.util.Properties
 // Myna: the speech engine (transcribe.cpp, via CMake), dictation, history, custom words, sharing,
 // over-the-air updates and the app's own screens. It knows nothing about the keyboard; the keyboard
 // (:app, HeliBoard) calls into it through VoicePanel.
@@ -10,6 +11,11 @@ val mynaVersionCode: String = providers.gradleProperty("mynaVersionCode").get()
 val mynaVersionName: String = providers.gradleProperty("mynaVersionName").get()
 // -PmynaEmulator=true also builds the engine for x86_64, so it runs in the Android emulator.
 val forEmulator = providers.gradleProperty("mynaEmulator").orNull == "true"
+// Anonymous usage counts (Analytics.kt): the PostHog project key lives in secrets.properties, never in the
+// public source. A build without it sends nothing.
+val secrets = Properties().apply {
+    rootProject.file("../secrets.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
 
 android {
     namespace = "com.aniket.voicebubble"
@@ -31,6 +37,8 @@ android {
         buildConfigField("String", "HF_READ_TOKEN", "\"\"")
         buildConfigField("int", "VERSION_CODE", mynaVersionCode)
         buildConfigField("String", "VERSION_NAME", "\"$mynaVersionName\"")
+        buildConfigField("String", "POSTHOG_KEY", "\"${secrets.getProperty("POSTHOG_KEY", "")}\"")
+        buildConfigField("String", "POSTHOG_HOST", "\"${secrets.getProperty("POSTHOG_HOST", "https://us.i.posthog.com")}\"")
     }
 
     externalNativeBuild {

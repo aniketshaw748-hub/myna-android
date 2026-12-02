@@ -10,6 +10,7 @@ import android.app.job.JobService
  */
 class UpdateJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
+        Analytics.flush()                           // counts from a phone that rarely opens the app go out here
         Updater.run(this, force = false) { jobFinished(params, false) }
         return true                                 // still working on another thread
     }

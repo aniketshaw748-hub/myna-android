@@ -55,6 +55,7 @@ class App : Application() {
         MynaKeyTargets.init(this) // Myna: "Bigger likely keys" builds its letter table from the dictionaries when turned on
         com.aniket.voicebubble.Look.defaults(this) // Myna: a light app and a dark keyboard until the user picks otherwise
         com.aniket.voicebubble.Updater.schedule(this) // Myna: the hourly background update check, also for people who never open the app
+        com.aniket.voicebubble.Analytics.start(this, prefs()) // Myna: anonymous usage counts + crash frames (off in Settings), keyboard switch changes
 
         scope.launch { // do some uncritical work in background for faster startup
             SupportedEmojis.load(this@App)

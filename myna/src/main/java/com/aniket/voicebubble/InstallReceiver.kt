@@ -29,6 +29,7 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "update installed")
             else -> {
                 Log.w(TAG, "install status $status: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                Analytics.updateFailed("app", "install", status = status)
                 if (intent.getBooleanExtra(EXTRA_AUTO, false)) Notify.updateReady(c)
             }
         }
@@ -48,6 +49,7 @@ class InstallReceiver : BroadcastReceiver() {
         @JvmStatic
         fun keyboardShown(c: Context, shown: Boolean) {
             keyboardUp = shown
+            if (shown) Analytics.keyboardShown(c)  // counted on the phone, sent as one number a day
             if (shown) Updater.maybeCheck(c)        // the keyboard is how most people meet Myna: look for updates from here too
             else installQuietly(c)                  // the keyboard just went away: a waiting update can go in now
         }
@@ -64,7 +66,7 @@ class InstallReceiver : BroadcastReceiver() {
             if (which == triedQuietly) return        // one quiet try per download; if Android wanted a tap, the notification is up
             triedQuietly = which
             try { commit(c, apk, auto = true) }
-            catch (e: Exception) { Log.w(TAG, "quiet install failed: ${e.message}"); Notify.updateReady(c) }
+            catch (e: Exception) { Log.w(TAG, "quiet install failed: ${e.message}"); Analytics.updateFailed("app", "install", e); Notify.updateReady(c) }
         }
 
         private fun commit(c: Context, apk: File, auto: Boolean) {

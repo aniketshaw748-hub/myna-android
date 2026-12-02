@@ -86,6 +86,11 @@ object Updater {
     /** The user asked for the speech model, or has one. */
     fun modelWanted(c: Context) = modelFile(c) != null || prefs(c).getBoolean("model_wanted", false)
 
+    private fun isOnline(c: Context): Boolean {
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+
     fun isUnmetered(c: Context): Boolean {
         val cm = c.getSystemService(ConnectivityManager::class.java)
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
@@ -124,6 +129,7 @@ object Updater {
         busy = true
         val app = c.applicationContext
         Thread({
+            var kind = "manifest"                   // what was being fetched, for the failure count
             try {
                 set(state.copy(phase = Phase.CHECKING, message = "Checking for updates…"))
                 val m = JSONObject(String(fetchBytes(BASE + "manifest.json")))
@@ -139,6 +145,8 @@ object Updater {
                 val wanted = force || modelFile(app) != null || prefs(app).getBoolean("model_wanted", false)
                 if (force) wantModel(app)
                 if ((liveModel > modelVersion(app) || modelFile(app) == null) && bigDownloadOk && wanted) {
+                    kind = "model"
+                    val fromModel = modelVersion(app).takeIf { it > 0 }
                     val target = File(app.filesDir, "model-v$liveModel.gguf")
                     download(m.getString("model_file"), target, m.optString("model_sha256"), Phase.DOWNLOADING_MODEL,
                         "Downloading $liveName")
@@ -146,18 +154,23 @@ object Updater {
                     prefs(app).edit().putString("model_path", target.path).putInt("model_version", liveModel).apply()
                     if (old != null && old != target) { Engine.close(); old.delete() }
                     Log.i(TAG, "model v$liveModel installed")
+                    Analytics.updateDownloaded("model", liveModel)
+                    Analytics.updateInstalled("model", liveModel, from = fromModel)
                 }
                 if (liveApp > BuildConfig.VERSION_CODE && m.has("apk_file")) {
+                    kind = "app"
                     val target = File(app.cacheDir, "update.apk")
                     download(m.getString("apk_file"), target, m.optString("apk_sha256"), Phase.DOWNLOADING_APP,
                         "Downloading app update")
                     prefs(app).edit().putInt("apk_code", liveApp).apply()
+                    Analytics.updateDownloaded("app", liveApp)   // "installed" is counted when the new version first starts
                     InstallReceiver.installQuietly(app)   // silent self-update; falls back to the notification
                 }
                 // The polish model (punctuation and paragraphs): 63 MB, so the same rule as the speech model.
                 val livePolish = m.optInt("polish_version", 0)
                 val files = m.optJSONObject("polish_files")
                 if (files != null && (livePolish > polishVersion(app) || polishDir(app) == null) && bigDownloadOk && wanted) {
+                    kind = "polish"
                     val dir = File(app.filesDir, "polish-v$livePolish").apply { mkdirs() }
                     for (name in files.keys()) {
                         val f = files.getJSONObject(name)
@@ -172,10 +185,12 @@ object Updater {
                     val stale = app.filesDir.listFiles { x -> x.isDirectory && x.name.startsWith("polish-v") && x != dir }
                     if (!stale.isNullOrEmpty()) { Polish.close(); stale.forEach { it.deleteRecursively() } }
                     Log.i(TAG, "polish v$livePolish installed")
+                    Analytics.updateInstalled("polish", livePolish)
                 }
                 set(state.copy(phase = Phase.IDLE, progress = 0f, message = ""))
             } catch (e: Exception) {
                 Log.e(TAG, "update failed", e)
+                if (kind != "manifest" || isOnline(app)) Analytics.updateFailed(kind, "download", e)   // offline checks are not failures
                 set(state.copy(phase = Phase.ERROR, message = e.message ?: "Update failed"))
             } finally {
                 busy = false

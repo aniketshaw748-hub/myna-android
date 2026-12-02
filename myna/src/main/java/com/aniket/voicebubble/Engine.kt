@@ -25,6 +25,10 @@ object Engine {
     private val main = Handler(Looper.getMainLooper())
     private val unload = Runnable { close() }
 
+    /** Total time spent transcribing since the app started; a dictation reads it before and after ([Session]). */
+    @Volatile var busyMs = 0L
+        private set
+
     /** Load [path] if it is not the model already loaded. Returns false if it could not be opened. */
     fun ensureLoaded(path: String): Boolean = synchronized(lock) {
         main.removeCallbacks(unload)
@@ -46,7 +50,9 @@ object Engine {
         if (handle == 0L) return ""
         val t0 = System.currentTimeMillis()
         val text = nativeRun(handle, pcm, words.toTypedArray()).trim()
-        Log.i(TAG, "transcribed ${pcm.size / 16} ms of audio in ${System.currentTimeMillis() - t0} ms")
+        val took = System.currentTimeMillis() - t0
+        busyMs += took
+        Log.i(TAG, "transcribed ${pcm.size / 16} ms of audio in $took ms")
         text
     }
 
