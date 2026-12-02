@@ -114,7 +114,8 @@ object Analytics {
         keyboardShows.set(0)
         if (!on) runCatching { sending?.disconnect() }
         val a = c.applicationContext
-        if (app != null) submit { forget(a) }
+        // The purge never goes through the bounded queue: it is always accepted, and runs after anything already waiting.
+        if (app != null) runCatching { io.execute { guarded { forget(a) } } }
     }
 
     // ---- the events ---------------------------------------------------------------------------------------------
@@ -187,7 +188,8 @@ object Analytics {
     private fun submit(work: (Context) -> Unit) {
         if (app == null) return
         if (pending.incrementAndGet() > PENDING_MAX) { pending.decrementAndGet(); return }
-        runCatching { io.execute { try { guarded(work) } finally { pending.decrementAndGet() } } }
+        val gen = generation.get()                  // work from before a switch change is dropped, even after a quick off/on
+        runCatching { io.execute { try { if (generation.get() == gen) guarded(work) } finally { pending.decrementAndGet() } } }
             .onFailure { pending.decrementAndGet() }
     }
 
@@ -300,7 +302,12 @@ object Analytics {
             conn.connectTimeout = 10_000; conn.readTimeout = 15_000
             conn.requestMethod = "POST"; conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val bytes = body.toString().toByteArray()
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.connect()
+            // Switched off while connecting: nothing has been written yet. (Off after this cuts the connection.)
+            if (!optedIn || generation.get() != gen) return false
+            conn.outputStream.use { it.write(bytes) }
             val code = conn.responseCode
             if (code !in 200..299) Log.w(TAG, "analytics send: HTTP $code")
             code in 200..299
