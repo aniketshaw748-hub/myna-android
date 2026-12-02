@@ -2,6 +2,7 @@
 package helium314.keyboard.latin.suggestions
 
 import helium314.keyboard.latin.common.StringUtils
+import helium314.keyboard.latin.dictionary.MynaNames
 
 /**
  * Myna: Gboard-style aim assist, the decision half (the touch-model half is native, see TypingWeighting /
@@ -62,6 +63,7 @@ object MynaAimAssist {
         // a slip of the finger: same number of letters, really a different word (not just its case)
         if (alternative.codePointCount != length || alternative.word.equals(typedWord, ignoreCase = true)) return false
         if (alternative.word.any { it == ' ' }) return false
+        if (!MynaNames.mayAutoCorrectTo(typedWord, alternative)) return false // never a different spelling of a name
         return natsBetterThanTyped(typed, alternative, length) >= MARGIN_NATS
     }
 }

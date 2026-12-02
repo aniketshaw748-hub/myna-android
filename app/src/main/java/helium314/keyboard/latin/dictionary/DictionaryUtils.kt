@@ -145,7 +145,7 @@ fun cleanUnusedMainDicts(context: Context) {
 // Myna: the built-in names add-on is extracted from assets like the main dictionary ("names.dict"), so it is not a
 // dictionary the user added either
 private fun hasAnythingOtherThanExtractedMainDictionary(dir: File) =
-    dir.listFiles()?.any { it.name != DictionaryInfoUtils.MAIN_DICT_FILE_NAME && it.name != "names.dict" } != false
+    dir.listFiles()?.any { it.name != DictionaryInfoUtils.MAIN_DICT_FILE_NAME && it.name != "${MynaNames.DICT_TYPE}.dict" } != false
 
 /** creates the request (string and args) to content resolver to get personal dictionary content */
 fun createPersonalDictionaryRequest(locale: Locale, alsoUseMoreRestrictiveLocales: Boolean): Pair<String, Array<String>> {

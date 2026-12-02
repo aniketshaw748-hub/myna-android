@@ -7,7 +7,7 @@ Myna ships four dictionaries it builds itself (in `app/src/main/assets/dicts/`):
 | `main_en-US.dict` | English (US) | 164,189 | about 618,000 |
 | `main_en-GB.dict` | English (UK spelling); also what phones set to English (India) get | 166,701 | about 593,000 |
 | `main_hi-Latn.dict` | Hinglish (Hindi in English letters) | 63,722 | 75,046 |
-| `names_en.dict` | names add-on: companies, brands, apps, places | 18,541 | none |
+| `names_en.dict` | names add-on: companies, brands, apps, places, in plain letters | 17,124 | none |
 
 A phone set to English (India) has no `en-IN` dictionary, so HeliBoard takes the first English one that fits (asset names are listed alphabetically),
 `main_en-GB.dict` (British spelling, which Indian English uses). The word lists the `.dict` files are compiled from are in
@@ -83,6 +83,13 @@ The value of a word is `248.3 + 8 * log2(share of running words)`, clamped to 1.
 mean twice as common, as in HeliBoard's engine; 248.3 keeps the overall level of the old English list, so the
 autocorrect thresholds keep their meaning. Hinglish uses the same scale, so the two languages compete fairly;
 names sit in a band of 60..120.
+
+Names are kept in plain letters only: a name with accents ("Brasília", "Pātan") is replaced by its plain spelling
+when English text (Leipzig, subtitles) writes it that way at least 20 times, and left out otherwise; the keyboard
+matches accents loosely, so "pata" could otherwise turn into "Pātan". In the app, autocorrect picks a word of the
+names add-on only when it is the typed word in other capitals or without accents ("zomato" -> "Zomato"); any other
+name is offered as a suggestion only (`MynaNames.kt`, used by `Suggest.shouldBeAutoCorrected` and
+`MynaAimAssist`). `build_names.py --refilter` re-applies the plain-letters rule to the committed word list.
 
 Benchmarks: `bench/dict_bench.py` (typing accuracy, needs the keyboard research benchmark) and
 `bench/coverage.py`. Results of the first build: `design/keyboard-research/bench/dict_results.md` in the Myna

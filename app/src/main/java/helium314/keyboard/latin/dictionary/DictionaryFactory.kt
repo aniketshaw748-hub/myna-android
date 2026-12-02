@@ -80,13 +80,10 @@ object DictionaryFactory {
      * English letters, so it serves Hinglish (hi-Latn) as well as English. Other add-ons keep HeliBoard's rule.
      */
     private fun mynaAddOnForHinglish(locale: Locale, dictType: String, dicts: List<String>): String? {
-        if (dictType != MYNA_NAMES_DICT_TYPE) return null
+        if (dictType != MynaNames.DICT_TYPE) return null
         if (locale.language != "hi" || (locale.script != "Latn" && locale.country != "ZZ")) return null
         return LocaleUtils.getBestMatch(Locale.ENGLISH, dicts) { DictionaryInfoUtils.extractLocaleFromAssetsDictionaryFile(it) }
     }
-
-    /** Myna: type of the names add-on, the part of its file name before "_" and of its header id before ":" */
-    private const val MYNA_NAMES_DICT_TYPE = "names"
 
     /**
      * add dictionary created from [file] to [dicts]

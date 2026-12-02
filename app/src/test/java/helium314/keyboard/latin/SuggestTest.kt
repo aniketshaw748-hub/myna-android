@@ -15,6 +15,7 @@ import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.common.InputPointers
 import helium314.keyboard.latin.common.StringUtils
 import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.dictionary.MynaNames
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
 import helium314.keyboard.latin.suggestions.MynaAimAssist
@@ -702,6 +703,33 @@ class SuggestTest {
             correction("ko", scoreBeatingRawBy(0.27f, MynaAimAssist.MARGIN_NATS - 0.5f))))
     }
 
+    // Myna: names add-on words are offered, but autocorrect only picks one that is the typed word itself
+    private fun name(word: String, score: Int) = SuggestedWordInfo(word, "", score,
+        SuggestedWordInfo.KIND_CORRECTION or KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION,
+        TestDict(currentTypingLocale, MynaNames.DICT_TYPE), 0, 0)
+
+    @Test fun `a name is never autocorrected to from a different spelling`() {
+        // control: the same scores from the main dictionary do autocorrect
+        val fromMain = shouldBeAutoCorrected("pata", listOf(suggestion("patan", 1_400_000)), null, null, Locale.ENGLISH, 0.45f)
+        assert(fromMain.last())
+        val fromNames = shouldBeAutoCorrected("pata", listOf(name("Patan", 1_400_000)), null, null, Locale.ENGLISH, 0.45f)
+        assert(!fromNames.last())
+    }
+
+    @Test fun `a name typed in other capitals or without accents is autocorrected to`() {
+        assert(shouldBeAutoCorrected("zomato", listOf(name("Zomato", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+        assert(MynaNames.mayAutoCorrectTo("patan", name("Pātan", 1)))
+        assert(MynaNames.mayAutoCorrectTo("gariahat", name("Gariahat", 1)))
+        assert(!MynaNames.mayAutoCorrectTo("pata", name("Patan", 1)))
+        assert(MynaNames.mayAutoCorrectTo("pata", suggestion("patan", 1))) // not a name: no limit
+    }
+
+    @Test fun `aim assist never replaces a word with a different name`() {
+        val strong = scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1)
+        assert(!shouldBeAutoCorrected("if", listOf(typedIf, name("Of", strong)), null, null, Locale.ENGLISH, 0.45f).last())
+        assert(!MynaAimAssist.shouldReplaceTypedWord("if", typedIf, name("Of", strong)))
+    }
+
     private fun exactMatch(word: String, score: Int) = SuggestedWordInfo(word, "", score,
         SuggestedWordInfo.KIND_CORRECTION or SuggestedWordInfo.KIND_FLAG_EXACT_MATCH or KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION,
         TestDict(currentTypingLocale), 0, 0)
@@ -828,7 +856,7 @@ class ShadowFacilitator {
     }
 }
 
-private class TestDict(locale: Locale) : Dictionary(TYPE_MAIN, locale) {
+private class TestDict(locale: Locale, type: String = TYPE_MAIN) : Dictionary(type, locale) {
     override fun getSuggestions(
         composedData: ComposedData?,
         ngramContext: NgramContext?,

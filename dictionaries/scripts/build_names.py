@@ -20,6 +20,7 @@ import json
 import math
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -119,12 +120,93 @@ def name_words(name: str):
         yield w
 
 
+def fold_ascii(w: str) -> str:
+    """"Brasília" -> "Brasilia"; letters with no plain form ("Łódź", "Ørsted") stay non-ASCII"""
+    return "".join(c for c in unicodedata.normalize("NFD", w) if not unicodedata.combining(c))
+
+
+def attested_counts(data: Path) -> collections.Counter:
+    """lower-case word counts of English text: Leipzig news (if fetched) + subtitles (HermitDave)"""
+    seen = collections.Counter()
+    for name in ("eng_news_2024_1M", "eng_newscrawl-public_2018_1M"):
+        p = data / "leipzig" / name / f"{name}-words.txt"
+        if p.exists():
+            for line in open(p, encoding="utf-8"):
+                t = line.rstrip("\n").split("\t")
+                if len(t) == 3:
+                    seen[t[1].lower()] += int(t[2])
+    p = data / "hermit" / "en_full.txt"
+    if p.exists():
+        for line in open(p, encoding="utf-8"):
+            w, c = line.split()
+            seen[w] += int(c)
+    return seen
+
+
+def ascii_only(best: dict[str, int], seen: collections.Counter) -> tuple[dict[str, int], int, int]:
+    """Only names spelled in plain letters: people type on an Indian Latin keyboard, and the keyboard matches
+    accents loosely, so "Pātan" would answer "pata". A name with accents is replaced by its plain spelling
+    ("Brasilia") only when English text writes it that way at least 20 times; otherwise it is left out."""
+    out = {w: f for w, f in best.items() if w.isascii()}
+    replaced = dropped = 0
+    for w, f in best.items():
+        if w.isascii():
+            continue
+        plain = fold_ascii(w)
+        if plain.isascii() and seen.get(plain.lower(), 0) >= 20:
+            if f > out.get(plain, 0):
+                out[plain] = f
+            replaced += 1
+        else:
+            dropped += 1
+    return out, replaced, dropped
+
+
+def too_risky(w: str, f: int, common_en: set[str]) -> bool:
+    """A typo of a common word must not be a "valid word" just because some small place or code is spelled that
+    way ("tp" for "to", "gree" for "free"): the keyboard keeps what was typed when it is a word. So short names,
+    and names one wrong key away from a common English word, need to be famous to stay."""
+    if len(w) <= 3:
+        return f < 108
+    if len(w) > 6 or f >= 105:
+        return False
+    lw = w.lower()
+    for i, c in enumerate(lw):
+        for r in "abcdefghijklmnopqrstuvwxyz":
+            if r != c and lw[:i] + r + lw[i + 1:] in common_en:
+                return True
+    return False
+
+
+def write_names(names: dict[str, int], args):
+    out = common.WORDLISTS / "names_en.combined.gz"
+    entries = [common.Entry(w, f, common.looks_offensive(w)) for w, f in names.items()]
+    n = common.write_combined(out, common.header_line("names", "en", "Names of companies and places for Myna", 1), entries)
+    print("wrote", out, n, "words")
+    if not args.no_compile:
+        size = common.compile_dict(out, common.ASSETS / "names_en.dict", args.data / "heli" / "dicttool_aosp.jar")
+        print("compiled names_en.dict", size, "bytes")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True, type=Path)
     ap.add_argument("--refresh-wikidata", action="store_true")
     ap.add_argument("--no-compile", action="store_true")
+    ap.add_argument("--refilter", action="store_true",
+                    help="only re-apply the plain-letters rule to the existing wordlists/names_en.combined.gz")
     args = ap.parse_args()
+    if args.refilter:
+        _, ents = common.read_combined(common.WORDLISTS / "names_en.combined.gz")
+        _, en = common.read_combined(common.WORDLISTS / "main_en_US.combined.gz")
+        en_keys = {w.lower() for w in en}
+        kept, replaced, dropped = ascii_only({w: e.f for w, e in ents.items()}, attested_counts(args.data))
+        common_en = {w.lower() for w, e in en.items() if e.f >= 140}
+        kept = {w: f for w, f in kept.items()
+                if w in ents or (w.lower() not in en_keys and not too_risky(w, f, common_en))}
+        print(f"names {len(kept)}: {replaced} accented names now in plain letters, {dropped} left out")
+        write_names(kept, args)
+        return
     data = args.data
     geo = data / "geonames"
 
@@ -213,6 +295,11 @@ def main():
     for w, f in big.items():
         offer(w, f, "city")
 
+    best, replaced, dropped_accents = ascii_only(best, attested_counts(data))
+    print(f"accented names: {replaced} now in plain letters, {dropped_accents} left out")
+    for w in best:
+        kinds.setdefault(w, "city")
+
     # ---- leave everyday words to the main dictionaries ---------------------------------------------------------
     # English words in any capitalisation, and Hindi words: spellings Dakshina's annotators wrote for Hindi words
     # and the hand list. (Build order en -> names -> hi: build_hi.py then leaves these names to this list, so
@@ -223,18 +310,7 @@ def main():
     for r in build_hi.dak_romanisations(data).values():
         taken |= {w for w, c in r.items() if c >= 2}
     taken |= build_hi.core_words()
-    # A typo of a common word must not be a "valid word" just because some small place or code is spelled that
-    # way ("tp" for "to", "gree" for "free"): the keyboard keeps what was typed when it is a word. So short names,
-    # and names one wrong key away from a common English word, need to be famous to stay.
-    common_en = {w.lower() for w, e in ents.items() if e.f >= 140}
-
-    def near_common(lw):
-        for i, c in enumerate(lw):
-            for r in "abcdefghijklmnopqrstuvwxyz":
-                if r != c and lw[:i] + r + lw[i + 1:] in common_en:
-                    return True
-        return False
-
+    common_en ={w.lower() for w, e in ents.items() if e.f >= 140}
     entries = []
     dropped = risky = 0
     for w, f in best.items():
@@ -242,7 +318,7 @@ def main():
         if lw in taken:
             dropped += 1
             continue
-        if (len(w) <= 3 and f < 108) or (len(w) <= 6 and f < 105 and near_common(lw)):
+        if too_risky(w, f, common_en):
             risky += 1
             continue
         entries.append(common.Entry(w, f, common.looks_offensive(w)))
@@ -255,12 +331,7 @@ def main():
         print(f"  {w}={best.get(w, '-') if w.lower() not in taken else 'main'}", end="")
     print()
 
-    out = common.WORDLISTS / "names_en.combined.gz"
-    n = common.write_combined(out, common.header_line("names", "en", "Names of companies and places for Myna", 1), entries)
-    print("wrote", out, n, "words")
-    if not args.no_compile:
-        size = common.compile_dict(out, common.ASSETS / "names_en.dict", data / "heli" / "dicttool_aosp.jar")
-        print("compiled names_en.dict", size, "bytes")
+    write_names({e.word: e.f for e in entries}, args)
 
 
 if __name__ == "__main__":
