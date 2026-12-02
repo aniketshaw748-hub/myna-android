@@ -71,14 +71,14 @@ const float ScoringParams::LOCALE_WEIGHT_THRESHOLD_FOR_SMALL_CACHE_SIZE = 0.99f;
 // language cost is DISTANCE_WEIGHT_LANGUAGE * (255 - p) / 255 and 8 probability points are a
 // factor of 2, so one nat = DISTANCE_WEIGHT_LANGUAGE / 255 * 8 / ln 2 = 0.05076.
 const float ScoringParams::MYNA_AIM_COST_PER_NAT = 0.05076f;
-// Constants tuned in design/keyboard-research/bench/aim_bench.py (decoder_results.md) with the
-// Myna 2.2.1 dictionaries; re-tune when the dictionaries change.
+// Constants tuned in design/keyboard-research/bench/aim_bench.py (decoder_results.md); checked
+// again with the rebuilt dictionaries (526bb89). Re-tune when the dictionaries change.
 // Touch spread in key sizes (x in key widths, y in key heights); Gaussian, like Gboard's decoder.
 const float ScoringParams::MYNA_AIM_SIGMA = 0.35f;
 // Cap on the squared normalised distance (HeliBoard caps at 1.0); far keys are edits anyway.
 const float ScoringParams::MYNA_AIM_MAX_SQUARED_DISTANCE = 3.0f;
 // Multiplies PROXIMITY_COST, FIRST_CHAR_PROXIMITY_COST, FIRST_PROXIMITY_COST and
 // HAS_PROXIMITY_TERMINAL_COST, so a tap near a key border can be the neighbouring key. Lower
-// values break Hinglish words that are missing from today's dictionary.
+// values (0.25) fix slightly more slips but change more correct words.
 const float ScoringParams::MYNA_AIM_PROXIMITY_COST_SCALE = 0.75f;
 } // namespace latinime

@@ -19,11 +19,11 @@ import helium314.keyboard.latin.common.StringUtils
  */
 object MynaAimAssist {
     /**
-     * Nats by which another word must beat the typed word to replace it (tuned in aim_bench.py). Large because the
-     * Myna 2.2.1 dictionaries rank many Hinglish words badly: below ~12 nats real Hinglish words get "corrected".
-     * Re-tune (expected to drop towards 2-5) once the rebuilt dictionaries ship.
+     * Nats by which another word must beat the typed word to replace it (tuned in aim_bench.py on the rebuilt
+     * dictionaries of keyboard-src 526bb89; the Myna 2.2.1 ones needed 15, because they ranked Hinglish words badly).
+     * Re-tune whenever the dictionaries change.
      */
-    const val MARGIN_NATS = 15f
+    const val MARGIN_NATS = 2f
     /** Typed words shorter than this are never replaced by this rule ("k", "h", "u" are words in chat). */
     const val MIN_LENGTH = 2
 
