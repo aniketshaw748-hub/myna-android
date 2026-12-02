@@ -54,17 +54,29 @@ class MynaWordLearningTest {
 
     @Test fun `a word is learned on its second kept use, in any capitalization`() {
         val c = KeptWordCounter()
-        assertFalse(c.keepAndCheckLearned("Taratala"))
+        assertNull(c.keepAndCheckLearned("Taratala"))
         assertEquals(1, c.count("taratala"))
-        assertTrue(c.keepAndCheckLearned("taratala")) // same word at the start of a sentence and in the middle
-        assertEquals(0, c.count("taratala")) // the count is not needed any more
+        assertEquals("Taratala", c.keepAndCheckLearned("taratala", spellingKnown = false)) // at a sentence start, auto-capitalized
+        assertEquals(2, c.count("taratala")) // kept until the word is saved (the caller forgets it then)
+        c.forget("taratala")
+        assertEquals(0, c.count("taratala"))
+    }
+
+    @Test fun `a word is learned in the spelling the user chose, not the automatic capital`() {
+        val c = KeptWordCounter()
+        // an automatic capital first (lowered by the caller), the user's own spelling last
+        assertNull(c.keepAndCheckLearned("nhi", spellingKnown = false))
+        assertEquals("Nhi", c.keepAndCheckLearned("Nhi"))
+        // typed in lower case by hand: that is the spelling
+        assertNull(c.keepAndCheckLearned("Kya"))
+        assertEquals("kya", c.keepAndCheckLearned("kya"))
     }
 
     @Test fun `different words are counted apart`() {
         val c = KeptWordCounter()
-        assertFalse(c.keepAndCheckLearned("nhi"))
-        assertFalse(c.keepAndCheckLearned("kya"))
-        assertTrue(c.keepAndCheckLearned("nhi"))
+        assertNull(c.keepAndCheckLearned("nhi"))
+        assertNull(c.keepAndCheckLearned("kya"))
+        assertEquals("nhi", c.keepAndCheckLearned("nhi"))
         assertEquals(1, c.count("kya"))
     }
 
@@ -72,7 +84,7 @@ class MynaWordLearningTest {
         val c = KeptWordCounter()
         c.keep("teh")
         c.forget("TEH")
-        assertFalse(c.keepAndCheckLearned("teh"))
+        assertNull(c.keepAndCheckLearned("teh"))
     }
 
     @Test fun `counter forgets the least recently used word when full`() {
@@ -87,11 +99,12 @@ class MynaWordLearningTest {
 
     @Test fun `counts survive a save and load`() {
         val a = KeptWordCounter()
-        a.keep("nhi"); a.keep("nhi"); a.keep("kya")
+        a.keep("nhi"); a.keep("nhi"); a.keep("Kya")
         val b = KeptWordCounter()
         b.fromLines(a.toLines() + listOf("garbage", "\t3", "bad\tx"))
         assertEquals(2, b.count("nhi"))
         assertEquals(1, b.count("kya"))
+        assertEquals("Kya", b.spelling("kya"))
         assertEquals(2, b.size)
     }
 
@@ -128,6 +141,57 @@ class MynaWordLearningTest {
         assertFalse(w.containsKey("one"))
         assertTrue(w.containsKey("two"))
         assertEquals(listOf("two", "three"), w.all())
+    }
+
+    @Test fun `a personal store that is full refuses new words and keeps every earlier one`() {
+        val f = File(tmp, "personal.txt")
+        val w = WordFile(f, maxEntries = 3, evictOldest = false)
+        assertEquals(2, w.addAll(listOf("one", "two")))
+        // an import of three: only one fits, and the count says so
+        assertEquals(1, w.addAll(listOf("three", "four", "five")))
+        assertEquals(listOf("one", "two", "three"), WordFile(f, maxEntries = 3, evictOldest = false).all())
+        assertFalse(w.add("six"))
+        assertTrue(w.contains("one"))
+    }
+
+    @Test fun `clearing a word file empties it on disk`() {
+        val f = File(tmp, "c.txt")
+        val w = WordFile(f)
+        w.add("nhi")
+        assertTrue(w.clear())
+        assertFalse(w.clear())
+        assertEquals(emptyList(), WordFile(f).all())
+    }
+
+    @Test fun `files are replaced whole, with no temporary file left behind`() {
+        val f = File(tmp, "sub/a.txt")
+        assertTrue(writeFileAtomically(f, "one\n"))
+        assertTrue(writeFileAtomically(f, "two\n"))
+        assertEquals("two\n", f.readText())
+        assertFalse(File(f.path + ".tmp").exists())
+    }
+
+    @Test fun `a lookup that ignores case tries every usual capitalization`() {
+        assertEquals(setOf("may", "May", "MAY"), MynaWordLearning.caseForms("may", java.util.Locale.ENGLISH))
+        assertTrue("NASA" in MynaWordLearning.caseForms("nasa", java.util.Locale.ENGLISH))
+        assertTrue("may" in MynaWordLearning.caseForms("May", java.util.Locale.ENGLISH))
+    }
+
+    // ---- a "Learned" chip waiting for the keys (MynaLearn) ---------------------------------------------------------
+
+    @Test fun `a waiting chip shows only in its own box, never in a private one, for a minute`() {
+        val chip = MynaLateChip.Pending(listOf("Hapie"), "app/1/1", at = 1_000)
+        assertTrue(MynaLateChip.showableIn(chip, "app/1/1", privateField = false))
+        assertFalse(MynaLateChip.showableIn(chip, "app/2/129", privateField = false)) // another box
+        assertFalse(MynaLateChip.showableIn(chip, "app/1/1", privateField = true)) // password or incognito
+        assertFalse(MynaLateChip.expired(chip, 61_000, 60_000))
+        assertTrue(MynaLateChip.expired(chip, 61_001, 60_000))
+    }
+
+    @Test fun `waiting chips join only within the same box`() {
+        val a = MynaLateChip.Pending(listOf("Hapie"), "app/1/1", at = 0)
+        assertTrue(MynaLateChip.canMerge(a, MynaLateChip.Pending(listOf("Akhilesh"), "app/1/1", at = 5)))
+        assertFalse(MynaLateChip.canMerge(a, MynaLateChip.Pending(listOf("Akhilesh"), "other/1/1", at = 5)))
     }
 
     @Test fun `a word file without a file still works in memory`() {

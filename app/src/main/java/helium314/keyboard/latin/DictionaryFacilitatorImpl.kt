@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -78,6 +79,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
      * todo: ideally the native library would allow reverting recent additions
      */
     private val wordsWaitingForHistory = hashMapOf<String, Job>()
+    /** Myna: promoting a counted word and removing a word take turns, so a removal is never undone by a promotion. */
+    private val promotionLock = Any()
+    /** Myna: bumped when user history is cleared (Personalized suggestions off): learning queued before is dropped. */
+    @Volatile private var learningGeneration = 0
     private val unlearnDuration = 25.seconds
 
     private val scope = CoroutineScope(Dispatchers.Default)
@@ -298,10 +303,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         // Myna: HeliBoard's check (addToPersonalDictionaryIfInvalidButInHistory) needed one clearly preferred language,
         // so it never ran with English + Hinglish. Kept uses are now counted across languages in addWordToUserHistory.
         val sv = Settings.getValues()
+        // Myna: a use at a sentence start counts too (HeliBoard skipped auto-capitalized words here): the counter
+        // ignores case, and a word is learned in a spelling the user chose, not the keyboard's automatic capital.
         val mayLearnPersonalWord = (sv.mAddToPersonalDictionary // require the opt-in
             && sv.mAutoCorrectEnabled == sv.mAutoCorrectionEnabledPerUserSettings // don't add if user wants autocorrect but input field does not, see https://github.com/HeliBorg/HeliBoard/issues/427#issuecomment-1905438000
             && dictionaryGroups[0].hasDict(Dictionary.TYPE_USER_HISTORY) // require personalized suggestions
-            && !wasAutoCapitalized // we can't be 100% sure about what the user intended to type, so better don't add it
             && words.size == 1) // only single words
 
         var ngramContextForCurrentWord = ngramContext
@@ -336,7 +342,19 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
         // we could try finding the most suitable dict group if the word was capitalized too,
         // but that's a lot of effort and danger of adding words incorrectly for little gain (todo: maybe later)
-        if ((wasAutoCapitalized || isBeginningOfSentence) && Character.isUpperCase(word.codePointAt(0))) return null
+        if ((wasAutoCapitalized || isBeginningOfSentence) && Character.isUpperCase(word.codePointAt(0))) {
+            // Myna: ...except for a word in no dictionary in either form: a new word typed first in a sentence was
+            // never learned. It is judged without the keyboard's automatic capital, a capital typed by hand is kept.
+            val inSomeDictionary = maybe.any {
+                isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it)
+                    || isValidWord(word.decapitalize(it.locale), DictionaryFacilitator.ALL_DICTIONARY_TYPES, it)
+            }
+            if (inSomeDictionary) return null
+            val asTyped = if (wasAutoCapitalized) word.decapitalize(maybe[0].locale) else word
+            return if (!MynaWordLearning.isLearnableNewWord(asTyped)) null
+                else MynaWordLearning.groupForNewWord(maybe, { it.confidence },
+                    { it.getSubDict(Dictionary.TYPE_USER_HISTORY)?.isInDictionary(asTyped) == true })
+        }
         return maybe.filter { isValidWord(word, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
             .maxByOrNull { it.confidence }
             // Myna: a word in no dictionary (a name, a Hinglish spelling) was dropped here whenever two languages were
@@ -346,7 +364,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 { it.getSubDict(Dictionary.TYPE_USER_HISTORY)?.isInDictionary(word) == true })
     }
 
-    private fun determineWordToUse(word: String, wasAutoCapitalizedOrIsBeginningOfSentence: Boolean, dictionaryGroup: DictionaryGroup): String? {
+    private fun determineWordToUse(
+        word: String, wasAutoCapitalizedOrIsBeginningOfSentence: Boolean, dictionaryGroup: DictionaryGroup,
+        wasAutoCapitalized: Boolean = wasAutoCapitalizedOrIsBeginningOfSentence
+    ): String? {
         // Check for isBeginningOfSentenceContext too, because not all text fields auto-capitalize in this case.
         // Even if the user capitalizes manually, they most likely don't want the capitalized form suggested.
         if (wasAutoCapitalizedOrIsBeginningOfSentence && Character.isUpperCase(word.codePointAt(0))) {
@@ -373,6 +394,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 val decapitalizedInHistory = histDict.isInDictionary(decapitalizedWord)
                 if (wordInHistory && !decapitalizedInHistory) return word
                 else if (!wordInHistory && decapitalizedInHistory) return decapitalizedWord
+                // Myna: a new word (in no dictionary in either form) is not dropped: without the keyboard's automatic
+                // capital, or as typed when the user capitalised it by hand
+                if (!wordValid && MynaWordLearning.isLearnableNewWord(word))
+                    return if (wasAutoCapitalized) decapitalizedWord else word
             }
             return null // can't determine reliably enough, better add nothing (wasAutoCapitalizedOrIsBeginningOfSentence is unusual anyway)
         } else {
@@ -408,7 +433,8 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         val wordToUse = determineWordToUse(
             word,
             wasAutoCapitalized || ngramContext.isBeginningOfSentenceContext,
-            dictionaryGroup
+            dictionaryGroup,
+            wasAutoCapitalized
         ) ?: return
 
         // We demote unrecognized words (frequency <= 0) by specifying them as "invalid".
@@ -420,6 +446,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         val countAsNewWord = mayLearnPersonalWord && wordToUse.length > 1 && MynaWordLearning.isLearnableNewWord(wordToUse)
             && dictionaryGroups.none { isValidWord(wordToUse, DictionaryFacilitator.ALL_DICTIONARY_TYPES, it) }
 
+        val generation = learningGeneration
         var addJob: Job? = null
         addJob = scope.launch(Dispatchers.IO) {
             delay(unlearnDuration)
@@ -433,8 +460,12 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             }
 
             UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
-            if (countAsNewWord && MynaLearnedWords.countKeptUse(wordToUse))
-                learnPersonalWord(userHistoryDictionary.mContext, wordToUse)
+            if (countAsNewWord) synchronized(promotionLock) {
+                // removed meanwhile (removeWord cancels this job) or Personalized suggestions went off: nothing to count
+                if (!isActive || generation != learningGeneration) return@synchronized
+                val spelling = MynaLearnedWords.countKeptUse(wordToUse, spellingKnown = !wasAutoCapitalized)
+                if (spelling != null) learnPersonalWord(userHistoryDictionary.mContext, spelling)
+            }
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
         synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
@@ -442,11 +473,12 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     /**
      * Myna: [word] is the user's own: it goes to the personal dictionary for all languages (Android's, or Myna's own
-     * store on phones without one) and is never autocorrected away again. Call off the main thread.
+     * store on phones without one) and is never autocorrected away again. Its count is dropped only once both are
+     * saved (a process kill before that leaves it to the next use). Call off the main thread, under [promotionLock].
      */
     private fun learnPersonalWord(context: Context, word: String) {
-        MynaLearnedWords.protect(word)
-        MynaLearnedWords.addToPersonalDictionary(context, word)
+        if (!MynaLearnedWords.protect(word)) return
+        if (MynaLearnedWords.addToPersonalDictionary(context, word)) MynaLearnedWords.doneCounting(word)
     }
 
     override fun learnUndoneAutoCorrection(
@@ -459,14 +491,18 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         // to the personal dictionary.
         val word = typedWord.trim()
         if (!MynaWordLearning.isLearnableNewWord(word)) return
+        // With Personalized suggestions off (no user history), nothing is learned from typing, this included.
+        if (!dictionaryGroups[0].hasDict(Dictionary.TYPE_USER_HISTORY) || !MynaLearnedWords.learningAllowed()) return
         val isBeginningOfSentence = ngramContext.isBeginningOfSentenceContext
         val dictGroup = findDictGroupForAddingWord(word, wasAutoCapitalized, isBeginningOfSentence)
             ?: currentlyPreferredDictionaryGroup
-        val wordToUse = determineWordToUse(word, wasAutoCapitalized || isBeginningOfSentence, dictGroup)
+        val wordToUse = determineWordToUse(word, wasAutoCapitalized || isBeginningOfSentence, dictGroup, wasAutoCapitalized)
             ?: if (wasAutoCapitalized) word.decapitalize(dictGroup.locale) else word
         val historyDict = dictGroup.getSubDict(Dictionary.TYPE_USER_HISTORY)
+        val generation = learningGeneration
         scope.launch(Dispatchers.IO) {
-            MynaLearnedWords.protect(wordToUse)
+            if (generation != learningGeneration) return@launch // Personalized suggestions went off meanwhile
+            if (!MynaLearnedWords.protect(wordToUse)) return@launch
             if (historyDict != null) {
                 dictGroup.removeFromBlacklist(wordToUse)
                 UserHistoryDictionary.addToDictionary(historyDict, ngramContext, wordToUse, true, timeStampInSeconds.toInt())
@@ -605,9 +641,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     // Myna: used by aim assist, which never replaces the user's own words
     override fun isInPersonalDictionaryOrContacts(word: String): Boolean {
+        // in any capitalization: contacts keep their spelling ("May"), the user may type "may" mid-sentence
         val types = arrayOf(Dictionary.TYPE_USER, Dictionary.TYPE_CONTACTS)
-        val lowerCase = word.lowercase(getMainLocale())
-        return dictionaryGroups.any { isValidWord(word, types, it) || (lowerCase != word && isValidWord(lowerCase, types, it)) }
+        val forms = MynaWordLearning.caseForms(word, getMainLocale())
+        return dictionaryGroups.any { group -> forms.any { isValidWord(it, types, group) } }
     }
 
     // todo: move into dictionaryGroup?
@@ -622,13 +659,28 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         for (dictionaryGroup in dictionaryGroups) {
             dictionaryGroup.removeWord(word)
         }
-        scope.launch(Dispatchers.IO) { MynaLearnedWords.forget(word) } // Myna: no longer protected, counted or in Myna's own store
+        // Myna: a kept use still waiting to be counted must not bring the word back: cancel it (any capitalization,
+        // counts ignore case), then remove protection, count and Myna's personal-dictionary entry, in turn with
+        // promotions (promotionLock), so one already running finishes first and is undone.
+        val key = MynaWordLearning.key(word)
+        synchronized(wordsWaitingForHistory) {
+            wordsWaitingForHistory.keys.filter { MynaWordLearning.key(it) == key }
+                .forEach { wordsWaitingForHistory.remove(it)?.cancel() }
+        }
+        scope.launch(Dispatchers.IO) { synchronized(promotionLock) { MynaLearnedWords.forget(word) } }
     }
 
     override fun clearUserHistoryDictionary(context: Context) {
+        // Myna: what Myna learned from typing goes too, and learning still queued is dropped
+        learningGeneration++
+        synchronized(wordsWaitingForHistory) {
+            wordsWaitingForHistory.values.forEach { it.cancel() }
+            wordsWaitingForHistory.clear()
+        }
         for (dictionaryGroup in dictionaryGroups) {
             dictionaryGroup.getSubDict(Dictionary.TYPE_USER_HISTORY)?.clear()
         }
+        scope.launch(Dispatchers.IO) { synchronized(promotionLock) { MynaLearnedWords.clearLearning() } }
     }
 
     override fun localesAndConfidences(): String? {

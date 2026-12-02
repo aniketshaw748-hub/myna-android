@@ -35,9 +35,35 @@ class MynaLearnedWordsTest {
     }
 
     @Test fun `two kept uses learn a word, across a keyboard restart`() {
-        assertFalse(MynaLearnedWords.countKeptUse("Taratala"))
+        assertEquals(null, MynaLearnedWords.countKeptUse("Taratala"))
         MynaLearnedWords.init(context) // the keyboard process was killed in between
-        assertTrue(MynaLearnedWords.countKeptUse("taratala"))
+        assertEquals("Taratala", MynaLearnedWords.countKeptUse("taratala", spellingKnown = false))
+    }
+
+    @Test fun `a learned count is kept until the word is saved`() {
+        MynaLearnedWords.countKeptUse("nhi")
+        assertEquals("nhi", MynaLearnedWords.countKeptUse("nhi"))
+        MynaLearnedWords.init(context) // killed before the word was saved: the next use learns it again
+        assertEquals("nhi", MynaLearnedWords.countKeptUse("nhi"))
+        MynaLearnedWords.doneCounting("nhi")
+        assertEquals(null, MynaLearnedWords.countKeptUse("nhi"))
+    }
+
+    @Test fun `clearing what was learned from typing clears protection and counts, not personal words`() {
+        MynaLearnedWords.protect("nhi")
+        MynaLearnedWords.countKeptUse("Taratala")
+        MynaLearnedWords.addToFallbackPersonalDictionary(listOf("Higgsfield"))
+        MynaLearnedWords.clearLearning()
+        MynaLearnedWords.init(context)
+        assertFalse(MynaLearnedWords.isProtectedFromAutoCorrection("nhi"))
+        assertEquals(null, MynaLearnedWords.countKeptUse("Taratala")) // counting starts again
+        assertEquals(listOf("Higgsfield"), MynaLearnedWords.fallbackPersonalWords())
+    }
+
+    @Test fun `removing a word deletes Myna's all-language entry in the system personal dictionary`() {
+        Robolectric.setupContentProvider(WorkingUserDictionary::class.java, UserDictionary.AUTHORITY)
+        MynaLearnedWords.forget("Higgsfield")
+        assertEquals(listOf("Higgsfield"), WorkingUserDictionary.deleted)
     }
 
     @Test fun `protected words are protected in any capitalization, until removed`() {
@@ -82,14 +108,18 @@ class NoUserDictionary : ContentProvider() {
 }
 
 class WorkingUserDictionary : ContentProvider() {
-    companion object { val inserted = mutableListOf<String>() }
-    override fun onCreate() = true.also { inserted.clear() }
+    companion object { val inserted = mutableListOf<String>(); val deleted = mutableListOf<String>() }
+    override fun onCreate() = true.also { inserted.clear(); deleted.clear() }
     override fun insert(uri: Uri, values: ContentValues?): Uri {
         inserted.add(values!!.getAsString(UserDictionary.Words.WORD))
         return Uri.withAppendedPath(uri, inserted.size.toString())
     }
     override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
     override fun getType(uri: Uri): String? = null
-    override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+    override fun delete(uri: Uri, s: String?, a: Array<out String>?): Int {
+        if (s?.contains("locale IS NULL") != true) return 0 // only Myna's all-language rows
+        deleted.addAll(a.orEmpty())
+        return a?.size ?: 0
+    }
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 0
 }

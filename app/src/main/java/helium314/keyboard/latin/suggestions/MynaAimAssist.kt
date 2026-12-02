@@ -14,9 +14,9 @@ import helium314.keyboard.latin.dictionary.MynaNames
  * its place unless another word of the same length beats it by [MARGIN_NATS] of evidence (touch + language, in
  * natural-log units), a "keep what I typed" margin that protects careful typing.
  *
- * The native score of a suggestion is `1 - cost / (DISTANCE_WEIGHT_LANGUAGE + length * 0.1)` (times 1e6 and the
- * locale weight), and with aim assist on one nat of evidence costs [COST_PER_NAT], so score differences convert to
- * nats exactly. Constants are mirrored in design/keyboard-research/bench/aim_bench.py (tuned there).
+ * The native score of a suggestion is `1 - cost / (DISTANCE_WEIGHT_LANGUAGE + length * 0.1)` (times 1e6, plus the
+ * exact-match promotion, times the locale weight), and with aim assist on one nat of evidence costs [COST_PER_NAT], so
+ * differences of native scores without promotion convert to nats exactly ([nativeScoreWithoutPromotion]). Constants are mirrored in design/keyboard-research/bench/aim_bench.py (tuned there).
  */
 object MynaAimAssist {
     /**
@@ -35,17 +35,23 @@ object MynaAimAssist {
     const val COST_PER_NAT = 0.05076f // ScoringParams::MYNA_AIM_COST_PER_NAT
     const val OUTPUT_SCALE = 1_000_000f // SUGGEST_INTERFACE_OUTPUT_SCALE
 
-    /** The typed word's score without the exact-match promotion, on the same scale (locale weight) as [SuggestedWordInfo.score]. */
-    fun scoreWithoutPromotion(typed: SuggestedWordInfo): Float {
-        // score = native score * locale weight; originalScore = native score (see BinaryDictionary.getSuggestions)
-        val localeWeight = if (typed.originalScore > 0) typed.score.toFloat() / typed.originalScore else 1f
-        return typed.score - EXACT_MATCH_PROMOTION * OUTPUT_SCALE * localeWeight
+    /**
+     * A suggestion's native score before the exact-match promotion, in native units (~1.0), without the locale weight:
+     * the same footing for the typed word and any alternative. Any exact match is promoted natively (the typed word,
+     * but also an accent variant such as "résumé" for "resume"), so the promotion comes off every exact match, and the
+     * locale weight (0.85 vs 1.0 between languages) would otherwise create nats of "evidence" that are not touch or
+     * language. What is left of a variant's case/accent penalty (0.01-0.03) stays: it only favours the typed word.
+     */
+    fun nativeScoreWithoutPromotion(info: SuggestedWordInfo): Float {
+        // originalScore = native score (see BinaryDictionary.getSuggestions); 0 when the source did not set it
+        val native = (if (info.originalScore != 0) info.originalScore else info.score) / OUTPUT_SCALE
+        return if (info.isExactMatch) native - EXACT_MATCH_PROMOTION else native
     }
 
-    /** Nats of evidence by which [alternative] beats [typed] (negative: the typed word is more likely). */
+    /** Nats of evidence (touch + language) by which [alternative] beats [typed] (negative: the typed word is more likely). */
     fun natsBetterThanTyped(typed: SuggestedWordInfo, alternative: SuggestedWordInfo, inputLength: Int): Float {
         val maxDistance = DISTANCE_WEIGHT_LANGUAGE + inputLength * TYPING_MAX_OUTPUT_SCORE_PER_INPUT
-        val scoreDifference = (alternative.score - scoreWithoutPromotion(typed)) / OUTPUT_SCALE
+        val scoreDifference = nativeScoreWithoutPromotion(alternative) - nativeScoreWithoutPromotion(typed)
         return scoreDifference * maxDistance / COST_PER_NAT
     }
 

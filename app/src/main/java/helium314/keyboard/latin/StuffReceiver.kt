@@ -128,8 +128,15 @@ class StuffReceiver(latinIME: LatinIME) {
 
     private fun registerPersonalDictObserver(context: Context) {
         if (personalDictObserver != null) return
+        // Myna: some phones have no personal dictionary at all; registering then throws (SecurityException for an
+        // unknown authority). Such phones use Myna's own store (MynaLearnedWords), so there is nothing to observe.
+        try {
+            context.contentResolver.registerContentObserver(Words.CONTENT_URI, true, Companion.personalDictObserver)
+        } catch (e: Exception) {
+            Log.w(TAG, "no personal dictionary to observe", e)
+            return
+        }
         personalDictObserver = Companion.personalDictObserver
-        context.contentResolver.registerContentObserver(Words.CONTENT_URI, true, Companion.personalDictObserver)
     }
 
     private fun unregisterPersonalDictObserver(context: Context) {

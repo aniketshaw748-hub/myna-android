@@ -1497,6 +1497,7 @@ public final class InputLogic {
         mMynaUndoneAutoCorrection = null;
         if (undone.mNgramContext == null || TextUtils.isEmpty(undone.mTypedWord)
                 || sv.mIncognitoModeEnabled
+                || !sv.mUsePersonalizedDicts // Personalized suggestions off: nothing is learned from typing
                 || !sv.needsToLookupSuggestions()
                 || InputTypeUtils.isUriOrEmailType(sv.mInputAttributes.mInputType)
                 || mConnection.hasSlowInputConnection()

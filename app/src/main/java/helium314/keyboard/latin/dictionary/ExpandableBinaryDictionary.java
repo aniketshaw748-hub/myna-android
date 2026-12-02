@@ -469,8 +469,8 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         mBinaryDictionary.flushWithGCIfHasUpdated();
     }
 
-    private void clearNeedsToRecreate() {
-        ExpandableDictionaryUtils.setHasUpdated(this);
+    private void clearNeedsToRecreate(final long generation) {
+        ExpandableDictionaryUtils.setHasUpdated(this, generation);
     }
 
     private boolean needsToRecreate() {
@@ -509,6 +509,8 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
         }
         final File dictFile = mDictFile;
         asyncExecuteTaskWithWriteLock(() -> {
+            // Myna: taken before the contents are read; a change marked after it keeps the dictionary marked for update
+            final long generation = ExpandableDictionaryUtils.currentGeneration();
             try {
                 if (!dictFile.exists() || needsToRecreate()) {
                     // If the dictionary file does not exist or contents have been updated,
@@ -525,7 +527,7 @@ abstract public class ExpandableBinaryDictionary extends Dictionary {
                         createNewDictionaryLocked();
                     }
                 }
-                clearNeedsToRecreate();
+                clearNeedsToRecreate(generation);
             } finally {
                 isReloading.set(false);
             }

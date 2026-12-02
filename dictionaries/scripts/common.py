@@ -141,18 +141,34 @@ def compile_dict(combined_path, dict_path, jar=None):
         with gzip.open(src, "rb") as a, open(tmp, "wb") as b:
             b.write(a.read())
         src = Path(tmp)
+    # Compile into a temporary file beside the destination, check it, then replace the old asset in one step: a
+    # failed or cut-short run leaves the working dictionary as it was.
+    out = Path(dict_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fd, staged = tempfile.mkstemp(prefix=out.name + ".", suffix=".tmp", dir=out.parent)
+    os.close(fd)
+    staged = Path(staged)
+    staged.unlink()  # makedict writes the file itself
     try:
-        out = Path(dict_path)
-        if out.exists():
-            out.unlink()
-        r = subprocess.run(["java", "-Xmx3g", "-jar", str(jar), "makedict", "-s", str(src), "-d", str(out)],
+        r = subprocess.run(["java", "-Xmx3g", "-jar", str(jar), "makedict", "-s", str(src), "-d", str(staged)],
                            capture_output=True, text=True)
-        if r.returncode != 0 or not out.exists():
+        if r.returncode != 0 or not staged.exists():
             raise SystemExit("makedict failed:\n" + r.stdout[-2000:] + r.stderr[-2000:])
+        with open(staged, "rb") as fh:
+            head = fh.read(4)
+        if head != DICT_MAGIC or staged.stat().st_size < 64:
+            raise SystemExit(f"makedict wrote no valid dictionary (header {head.hex()}); {out} is unchanged")
+        os.replace(staged, out)
     finally:
+        if staged.exists():
+            staged.unlink()
         if tmp:
             os.unlink(tmp)
     return out.stat().st_size
+
+
+# The first bytes of a binary dictionary (HeliBoard's FormatSpec.MAGIC_NUMBER), as in every shipped asset.
+DICT_MAGIC = bytes.fromhex("9bc13afe")
 
 
 # ---------------------------------------------------------------------------------------------------------------

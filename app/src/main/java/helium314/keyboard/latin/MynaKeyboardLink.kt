@@ -97,7 +97,10 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         val knownWords = knownEntries()?.mapTo(hashSetOf()) { it.first }
             // the phone has no personal dictionary: keep them in the keyboard's own store (MynaLearnedWords)
             ?: return MynaLearnedWords.addToFallbackPersonalDictionary(clean)
-        return insert(clean.filter { it !in knownWords }.map { it to null })
+        // words the system dictionary would not take go to the keyboard's own store too, so none is lost
+        return insert(clean.filter { it !in knownWords }.map { it to null }) { failed ->
+            MynaLearnedWords.addToFallbackPersonalDictionary(failed.map { it.first })
+        }
     }
 
     /**
@@ -114,8 +117,11 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         return insert(clean.filter { it !in known })
     }
 
-    /** Inserts (word, shortcut) rows; returns how many were written. */
-    private fun insert(rows: List<Pair<String, String?>>): Int {
+    /**
+     * Inserts (word, shortcut) rows; returns how many were written. Rows of a batch the system dictionary did not take
+     * go to [onFailed], which returns how many of them it kept instead.
+     */
+    private fun insert(rows: List<Pair<String, String?>>, onFailed: ((List<Pair<String, String?>>) -> Int)? = null): Int {
         if (rows.isEmpty()) return 0
         var written = 0
         for (chunk in rows.chunked(500)) {
@@ -129,9 +135,10 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
                 }
             }.toTypedArray()
             // Some phones have no personal dictionary at all ("Unknown URL content://user_dictionary/words").
-            written += runCatching { context.contentResolver.bulkInsert(UserDictionary.Words.CONTENT_URI, values) }
+            val n = runCatching { context.contentResolver.bulkInsert(UserDictionary.Words.CONTENT_URI, values) }
                 .onFailure { Log.w(TAG, "could not add words to the personal dictionary", it) }
                 .getOrDefault(0)
+            written += if (n == 0 && onFailed != null) onFailed(chunk) else n
         }
         // The keyboard reloads its copy of the personal dictionary next time it needs it (same as StuffReceiver's
         // observer does, which only listens while the keyboard is running).
@@ -141,7 +148,7 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
 
     /**
      * (word, shortcut) of every personal-dictionary row that applies to a language in use (or to all languages),
-     * null if the dictionary can't be read.
+     * null if the dictionary can't be read: it throws, or gives no cursor (what a phone without one may do).
      */
     private fun knownEntries(): Set<Pair<String, String?>>? {
         val languages = usedLocales().mapTo(hashSetOf()) { it.language }
@@ -160,7 +167,7 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
                         out.add(word to shortcut)
                 }
                 out
-            } ?: hashSetOf()
+            }
         }.onFailure { Log.w(TAG, "could not read the personal dictionary", it) }.getOrNull()
     }
 

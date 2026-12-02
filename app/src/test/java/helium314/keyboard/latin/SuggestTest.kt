@@ -692,15 +692,33 @@ class SuggestTest {
         assert(!case.last())
     }
 
-    @Test fun `aim assist margin is in nats and respects the locale weight`() {
-        // typed word from a dictionary with locale weight 0.9: its raw score is 0.9 * (1.4 - 1.1) = 0.27
+    @Test fun `aim assist margin is in nats, on native scores without the locale weight`() {
+        // typed word from a dictionary with locale weight 0.9: native 1.4, raw 1.4 - 1.1 = 0.30 (not 0.9 * 0.30)
         val typed = exactMatch("ki", 1_260_000).apply { originalScore = 1_400_000 }
-        assertEquals(270_000f, MynaAimAssist.scoreWithoutPromotion(typed), 1f)
-        assertEquals(0.576f * 1.3214f / 0.05076f, MynaAimAssist.natsBetterThanTyped(typed, correction("ko", 846_000), 2), 0.01f)
+        assertEquals(0.30f, MynaAimAssist.nativeScoreWithoutPromotion(typed), 0.0001f)
+        val ko = correction("ko", 846_000).apply { originalScore = 940_000 } // native 0.94, weight 0.9
+        assertEquals(0.64f * 1.3214f / 0.05076f, MynaAimAssist.natsBetterThanTyped(typed, ko, 2), 0.01f)
         assert(MynaAimAssist.shouldReplaceTypedWord("ki", typed,
-            correction("ko", scoreBeatingRawBy(0.27f, MynaAimAssist.MARGIN_NATS + 0.5f))))
+            correction("ko", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 0.5f))))
         assert(!MynaAimAssist.shouldReplaceTypedWord("ki", typed,
-            correction("ko", scoreBeatingRawBy(0.27f, MynaAimAssist.MARGIN_NATS - 0.5f))))
+            correction("ko", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS - 0.5f))))
+    }
+
+    @Test fun `aim assist locale weights create no evidence`() {
+        // the same raw 0.70 in two languages weighted 0.85 and 1.0: no nats either way (it used to be 2.7)
+        val typed = exactMatch("ki", (1.8f * 0.85f * 1_000_000).toInt()).apply { originalScore = 1_800_000 }
+        val other = correction("ko", 700_000).apply { originalScore = 700_000 }
+        assertEquals(0f, MynaAimAssist.natsBetterThanTyped(typed, other, 2), 0.01f)
+        assert(!MynaAimAssist.shouldReplaceTypedWord("ki", typed, other))
+    }
+
+    @Test fun `aim assist takes the promotion off an exact-match variant too`() {
+        // "résumé" is an exact match for typed "resume" (accent only), so it is promoted natively as well (1.1 minus
+        // its 0.02 accent penalty). With the same taps and less language evidence it must not win.
+        val typed = exactMatch("resume", 1_400_000) // raw 0.30
+        val variant = exactMatch("résumé", 1_350_000) // raw 0.25 + the variant's own promotion
+        assert(MynaAimAssist.natsBetterThanTyped(typed, variant, 6) < 0f)
+        assert(!MynaAimAssist.shouldReplaceTypedWord("resume", typed, variant))
     }
 
     // Myna: names add-on words are offered, but autocorrect only picks one that is the typed word itself
