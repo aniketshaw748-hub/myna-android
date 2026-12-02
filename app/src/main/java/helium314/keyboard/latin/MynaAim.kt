@@ -250,16 +250,15 @@ object MynaAim {
         taps.clear()
     }
 
-    /** The editor was left (LatinIME.onFinishInput): the word held back was kept. */
+    /**
+     * The editor was left (LatinIME.onFinishInput). The word held back is dropped, not learned: Android can deliver
+     * this exit after a hidden restart into a private field (e.g. during rotation), and one word's taps are not worth
+     * that risk. Words teach only when the next word is committed in the same session.
+     */
     @JvmStatic
     fun onEditorExit() {
-        val samples = learner.capture() // nothing new to hold
-        samples.count = 0
+        learner.forget()
         taps.clear()
-        // only a word typed in the session being left, and only if that session may learn
-        if (heldSession != session || sessionPrivate) learner.forget()
-        val taught = learner.commit(learned)
-        if (taught > 0) afterLearning(taught)
     }
 
     /** Forget what was learned (back to the static correction), also on disk. */
