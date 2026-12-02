@@ -69,11 +69,24 @@ object DictionaryFactory {
                     return@forEach // dictionary is already extracted (can't be old because of cleanup on upgrade)
                 val bestMatch = LocaleUtils.getBestMatch(locale, dicts) {
                     DictionaryInfoUtils.extractLocaleFromAssetsDictionaryFile(it)
-                } ?: return@forEach
+                } ?: mynaAddOnForHinglish(locale, dictType, dicts) ?: return@forEach
                 nonExtractedDicts.add(bestMatch)
             }
         return cachedDicts to nonExtractedDicts
     }
+
+    /**
+     * Myna: the built-in names add-on (assets/dicts/names_en.dict: companies, brands and places) is written in
+     * English letters, so it serves Hinglish (hi-Latn) as well as English. Other add-ons keep HeliBoard's rule.
+     */
+    private fun mynaAddOnForHinglish(locale: Locale, dictType: String, dicts: List<String>): String? {
+        if (dictType != MYNA_NAMES_DICT_TYPE) return null
+        if (locale.language != "hi" || (locale.script != "Latn" && locale.country != "ZZ")) return null
+        return LocaleUtils.getBestMatch(Locale.ENGLISH, dicts) { DictionaryInfoUtils.extractLocaleFromAssetsDictionaryFile(it) }
+    }
+
+    /** Myna: type of the names add-on, the part of its file name before "_" and of its header id before ":" */
+    private const val MYNA_NAMES_DICT_TYPE = "names"
 
     /**
      * add dictionary created from [file] to [dicts]

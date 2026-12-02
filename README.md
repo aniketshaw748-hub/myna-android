@@ -127,6 +127,7 @@ Since the app is based on Apache 2.0 licensed AOSP Keyboard, an [Apache 2.0](LIC
 The icon is licensed under [Creative Commons BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). A [license file](LICENSE-CC-BY-SA-4.0) is also included.
 
 # Credits
+- Myna's built-in English (US, UK), Hinglish and names dictionaries (CC BY-SA 4.0): built from the Leipzig Corpora Collection, HermitDave FrequencyWords (OpenSubtitles), CMU Hinglish DoG, PHINC, HinGE, Hinglish-TOP, Dakshina, Hinglish Everyday Conversations, Wikidata and GeoNames; sources, licences and credits in [dictionaries/SOURCES.md](dictionaries/SOURCES.md)
 - Icon by [Fabian OvrWrt](https://github.com/FabianOvrWrt) with contributions from [The Eclectic Dyslexic](https://github.com/the-eclectic-dyslexic)
 - [OpenBoard](https://github.com/openboard-team/openboard)
 - [AOSP Keyboard](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/)
