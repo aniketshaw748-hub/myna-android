@@ -51,6 +51,7 @@ import helium314.keyboard.latin.common.InputPointers;
 import helium314.keyboard.latin.define.DebugFlags;
 import helium314.keyboard.latin.dictionary.history.UserHistoryDictUtils;
 import helium314.keyboard.latin.inputlogic.InputLogic;
+import helium314.keyboard.latin.settings.Defaults;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.settings.SettingsSubtype;
 import helium314.keyboard.latin.settings.SettingsValues;
@@ -757,6 +758,11 @@ public class LatinIME extends InputMethodService implements
 
     private void onStartInputInternal(EditorInfo editorInfo, boolean restarting) {
         MynaLearn.INSTANCE.onInputStarted(restarting); // Myna: a new editor is a new home for chips and watches
+        // Myna: aim offsets bind the held word to this input session (shown or hidden) and drop it in a private field
+        final InputAttributes mynaField = editorInfo == null ? null : new InputAttributes(editorInfo, false, getPackageName());
+        MynaAim.onStartInput(editorInfo == null || mynaField.mIsPasswordField || mynaField.mNoLearning
+                || KtxKt.prefs(this).getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, Defaults.PREF_ALWAYS_INCOGNITO_MODE)
+                || !KtxKt.prefs(this).getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS));
         super.onStartInput(editorInfo, restarting);
 
         RichInputMethodSubtype subtypeForApp = editorInfo == null

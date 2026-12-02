@@ -216,7 +216,24 @@ object MynaAim {
             samples.count = 0
         }
         val taught = learner.commit(learned)
+        heldSession = session // the word now held was typed in this input session
         if (taught > 0) afterLearning(taught)
+    }
+
+    // Myna: input sessions (LatinIME.onStartInput, shown or hidden): the held word belongs to the one it was typed in
+    private var session = 0
+    private var sessionPrivate = false
+    private var heldSession = -1
+
+    /**
+     * An input session started (LatinIME.onStartInput, also a restart without the keyboard shown). [isPrivate]: nothing
+     * may be learned there (password, no-learning or incognito field, personalization off): the held word is dropped.
+     */
+    @JvmStatic
+    fun onStartInput(isPrivate: Boolean) {
+        session++
+        sessionPrivate = isPrivate
+        if (isPrivate) onPrivacyChanged()
     }
 
     /** The word held back was not kept as is (backspace into it, an undone autocorrect, the cursor moved, a swipe). */
@@ -239,6 +256,8 @@ object MynaAim {
         val samples = learner.capture() // nothing new to hold
         samples.count = 0
         taps.clear()
+        // only a word typed in the session being left, and only if that session may learn
+        if (heldSession != session || sessionPrivate) learner.forget()
         val taught = learner.commit(learned)
         if (taught > 0) afterLearning(taught)
     }

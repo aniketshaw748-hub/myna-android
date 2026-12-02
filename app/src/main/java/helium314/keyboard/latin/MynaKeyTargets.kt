@@ -192,7 +192,27 @@ object MynaKeyTargets {
                 ?: return false
             context.assets.open(DictionaryInfoUtils.ASSETS_DICTIONARY_FOLDER + File.separator + name)
         }
-        input.use { inp -> FileOutputStream(target).use { out -> inp.copyTo(out) } }
-        return target.length() > 0
+        // bounded copy: a dictionary over MAX_DICT_BYTES is skipped, because the native word iterator first lists every
+        // word (one int each) before yielding any, so memory then grows with the dictionary
+        var total = 0L
+        input.use { inp ->
+            FileOutputStream(target).use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = inp.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_DICT_BYTES) {
+                        Log.i(TAG, "main dictionary for $locale is over ${MAX_DICT_BYTES shr 20} MB: not used for the letter table")
+                        return false
+                    }
+                    out.write(buffer, 0, n)
+                }
+            }
+        }
+        return total > 0
     }
+
+    /** Largest dictionary read (the shipped ones are 0.7-3.4 MB). */
+    private const val MAX_DICT_BYTES = 8L shl 20
 }
