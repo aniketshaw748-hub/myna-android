@@ -362,6 +362,11 @@ def main():
         print(f"  {w}={e.f if e else '-'}", end="")
     print()
 
+    # English typos from tweets ("teh", "freind") would stop English autocorrect when both languages are on
+    import misspellings
+    dropped = misspellings.drop_misspellings(entries, en, hindi | core, core)
+    print(f"English misspellings left out: {len(dropped)}")
+
     out = common.WORDLISTS / "main_hi_Latn.combined.gz"
     header = common.header_line("main", "hi_ZZ", "Hinglish for Myna", 30)
     n = common.write_combined(out, header, entries.values())

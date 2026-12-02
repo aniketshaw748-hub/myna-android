@@ -6,7 +6,7 @@ Myna ships four dictionaries it builds itself (in `app/src/main/assets/dicts/`):
 |---|---|---|---|
 | `main_en-US.dict` | English (US) | 164,189 | about 618,000 |
 | `main_en-GB.dict` | English (UK spelling); also what phones set to English (India) get | 166,701 | about 593,000 |
-| `main_hi-Latn.dict` | Hinglish (Hindi in English letters) | 63,722 | 75,046 |
+| `main_hi-Latn.dict` | Hinglish (Hindi in English letters) | 63,189 | about 74,800 |
 | `names_en.dict` | names add-on: companies, brands, apps, places, in plain letters | 17,124 | none |
 
 A phone set to English (India) has no `en-IN` dictionary, so HeliBoard takes the first English one that fits (asset names are listed alphabetically),
@@ -48,6 +48,7 @@ form it has ("center" when it has "centre").
 | Dakshina dataset v1.0, https://github.com/google-research-datasets/dakshina (Roark et al. 2020): Hindi romanisation lexicons, romanised Wikipedia sentences, Hindi Wikipedia text | words (romanisations written by annotators), frequencies (0.05 sentences + 0.10 Wikipedia spelled out with those romanisations) | CC BY-SA 4.0 |
 | Hinglish Everyday Conversations 1M, https://huggingface.co/datasets/Abhishekcr448/Hinglish-Everyday-Conversations-1M (generated with GPT-4o-mini) | frequencies only (0.15) and pairs; it never brings in a word | MIT |
 | `scripts/hinglish_core.txt` | everyday words, slang and chat short forms that must be in (each still has to appear in the corpora above) | written for Myna |
+| Wikipedia, "Lists of common misspellings/For machines", https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings/For_machines, copied to `scripts/en_misspellings.txt` | English typos from tweets kept OUT of the Hinglish list (`scripts/misspellings.py`, with a one-edit-from-common-English rule): 533 words such as teh, hte, freind, seperate | CC BY-SA 4.0 |
 
 ### Names add-on (`names_en.dict`)
 
@@ -73,6 +74,8 @@ Needs Python 3.10+ with `pyarrow`, and Java.
     python scripts/build_en.py    --data <data folder> --region GB
     python scripts/build_names.py --data <data folder>             # queries Wikidata once, caches the answer
     python scripts/build_hi.py    --data <data folder> --bench-test <keyboard-research>/bench/data/hi_test.txt
+    (build_hi.py ends by leaving out English misspellings; `scripts/misspellings.py --data <data folder>` re-applies
+    that step alone to the committed Hinglish word list)
 
 Order matters: names leave English words to the English list; Hinglish leaves names to the names list.
 Each script writes `wordlists/<name>.combined.gz` and compiles it with HeliBoard's `dicttool_aosp.jar`

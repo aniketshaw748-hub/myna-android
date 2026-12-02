@@ -248,3 +248,15 @@ namaste
 haha
 hahaha
 hehe
+# kept although one key from a common English word (misspellings.py)
+lal
+hoke
+bda
+samje
+hatke
+uspe
+jhand
+rooh
+dera
+chipa
+sak
