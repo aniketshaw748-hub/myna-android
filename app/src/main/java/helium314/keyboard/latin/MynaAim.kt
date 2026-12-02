@@ -68,6 +68,7 @@ object MynaAim {
     private var width = 1
     /** Identity of that geometry: changes when the keyboard is resized, re-laid out or its height changes. */
     private var layout = 0
+    private var layoutSignature = 0
 
     private val taps = MynaAimTaps()
     private val learner = MynaAimLearner()
@@ -102,11 +103,13 @@ object MynaAim {
      * assist on; [personalized] is "Personalized suggestions".
      */
     @JvmStatic
-    fun setKeyboard(keyboard: Keyboard, aimAssist: Boolean, personalized: Boolean) {
+    fun setKeyboard(keyboard: Keyboard, aimAssist: Boolean, personalized: Boolean, incognito: Boolean) {
         adoptLoaded()
         version++
         this.aimAssist = aimAssist
-        if (!personalized && personal) onPrivacyChanged()
+        // a field (or a restart of the same field) where nothing may be learned: what was waiting is dropped, so the
+        // word typed before is not taught when this editor is left
+        if (!personalized || incognito) onPrivacyChanged()
         personal = personalized
         if (!keyboard.mId.element.isAlphabet) {
             isEnabled = false
@@ -130,8 +133,16 @@ object MynaAim {
         val newKeyWidth = keyboard.mMostCommonKeyWidth.coerceAtLeast(1).toFloat()
         val newRowHeight = keyboard.mMostCommonKeyHeight.coerceAtLeast(1).toFloat()
         val newWidth = keyboard.mOccupiedWidth.coerceAtLeast(1)
+        // the layout's identity: its name and language and where every letter is (case aside, so shift keeps it)
+        var signature = keyboard.mId.subtype.mainLayoutName.hashCode() * 31 + keyboard.mId.subtype.locale.hashCode()
+        for (key in keyboard.sortedKeys) {
+            if (!MynaAimOffsets.isLetterCode(key.code)) continue
+            signature = ((signature * 31 + Character.toLowerCase(key.code)) * 31 + key.x) * 31 + key.y
+            signature = (signature * 31 + key.width) * 31 + key.height
+        }
         if (!newTops.contentEquals(rowTops) || !newBottoms.contentEquals(rowBottoms) || newKeyWidth != keyWidth
-                || newRowHeight != rowHeight || newWidth != width) layout++
+                || newRowHeight != rowHeight || newWidth != width || signature != layoutSignature) layout++
+        layoutSignature = signature
         rowTops = newTops
         rowBottoms = newBottoms
         keyWidth = newKeyWidth
@@ -165,16 +176,20 @@ object MynaAim {
         return shifted.roundToInt().coerceIn(rowTops[0], rowBottoms[rowBottoms.size - 1] - 1)
     }
 
+    /** The identity of the layout a tap is made on, taken before the keyboard handles it (-1: aim offsets are off). */
+    @JvmStatic
+    fun tapLayout(): Int = if (isEnabled) layout else -1
+
     /**
      * A key typed [code] (after the keyboard handled it). [x], [y] are the raw touch in keyboard coordinates, before
-     * aim offsets ([Constants.NOT_A_COORDINATE] when it had none, e.g. a long-press popup). A letter joins the word
-     * being typed; anything else that types text (space, punctuation, digits) ends it. [isPrivate]: learning is not
-     * allowed right now.
+     * aim offsets ([Constants.NOT_A_COORDINATE] when it had none, e.g. a long-press popup), on layout [tapLayout]
+     * (both taken before the event, which may switch keyboards). A letter joins the word being typed; anything else
+     * that types text (space, punctuation, digits) ends it. [isPrivate]: learning is not allowed right now.
      */
     @JvmStatic
-    fun onTap(code: Int, x: Int, y: Int, isPrivate: Boolean) {
+    fun onTap(code: Int, x: Int, y: Int, tapLayout: Int, isPrivate: Boolean) {
         if (code <= 0) return // shift, symbols, delete...: no text
-        if (MynaAimOffsets.isLetterCode(code)) taps.add(code, x, y, if (isEnabled) layout else -1, isPrivate)
+        if (MynaAimOffsets.isLetterCode(code)) taps.add(code, x, y, tapLayout, isPrivate)
         else taps.clear()
     }
 

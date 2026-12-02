@@ -288,15 +288,25 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     }
 
     /**
-     * Myna: a key typed code from a touch at view (x, y). Aim offsets learn from the raw touch (keyboard coordinates
-     * before the offsets); the tap is private while incognito (which includes password and no-learning fields) or with
-     * personalized suggestions off.
+     * Myna: the raw touch of a tap at view (x, y) in keyboard coordinates, before aim offsets, packed as
+     * (x << 32 | y & 0xffffffff), or NOT_A_COORDINATE in both halves. Taken before the keyboard handles the tap,
+     * which may switch keyboards (see mynaOnTap).
      */
-    public void mynaOnTap(final int code, final int x, final int y) {
+    public long mynaRawTouch(final int x, final int y) {
         final boolean valid = Constants.isValidCoordinate(x) && Constants.isValidCoordinate(y);
+        final int rx = valid ? mKeyDetector.getTouchX(x) : Constants.NOT_A_COORDINATE;
+        final int ry = valid ? mKeyDetector.getTouchY(y) : Constants.NOT_A_COORDINATE;
+        return ((long) rx << 32) | (ry & 0xffffffffL);
+    }
+
+    /**
+     * Myna: a key typed code from the raw touch rawTouch (mynaRawTouch) on layout tapLayout (MynaAim.tapLayout), both
+     * taken before the event. Aim offsets learn from it; the tap is private while incognito (which includes password
+     * and no-learning fields) or with personalized suggestions off.
+     */
+    public void mynaOnTap(final int code, final long rawTouch, final int tapLayout) {
         final SettingsValues sv = Settings.getValues();
-        MynaAim.onTap(code, valid ? mKeyDetector.getTouchX(x) : Constants.NOT_A_COORDINATE,
-                valid ? mKeyDetector.getTouchY(y) : Constants.NOT_A_COORDINATE,
+        MynaAim.onTap(code, (int) (rawTouch >> 32), (int) rawTouch, tapLayout,
                 sv.mIncognitoModeEnabled || !sv.mUsePersonalizedDicts);
     }
 
@@ -328,7 +338,8 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         mKeyDetector.setKeyboard(
                 keyboard, -getPaddingLeft(), -getPaddingTop() + getVerticalCorrection());
         // Myna: aim offsets (part of aim assist) move taps on letter layouts before the key is chosen
-        MynaAim.setKeyboard(keyboard, Settings.getValues().mMynaAimAssist, Settings.getValues().mUsePersonalizedDicts);
+        MynaAim.setKeyboard(keyboard, Settings.getValues().mMynaAimAssist, Settings.getValues().mUsePersonalizedDicts,
+                Settings.getValues().mIncognitoModeEnabled);
         // Myna: "Bigger likely keys" (off by default), after aim offsets in the same key choice
         MynaKeyTargets.setKeyboard(keyboard, Settings.getValues().mMynaBiggerLikelyKeys,
                 Settings.getValues().mInputAttributes.mIsPasswordField);

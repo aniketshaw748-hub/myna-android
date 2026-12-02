@@ -2,16 +2,20 @@
 package helium314.keyboard.latin
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.android.inputmethod.latin.BinaryDictionary
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.KeyboardMode
 import helium314.keyboard.latin.dictionary.Dictionary
-import helium314.keyboard.latin.dictionary.DictionaryFactory
+import helium314.keyboard.latin.common.LocaleUtils
 import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.getSecondaryLocales
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -35,9 +39,11 @@ object MynaKeyTargets {
 
     private var context: Context? = null
     private var builder: ExecutorService? = null
-    @Volatile private var table: MynaPrefixTable? = null
-    /** The languages the table is (being) built for. */
-    @Volatile private var tableLocales: List<Locale> = emptyList()
+    private val mainThread = Handler(Looper.getMainLooper())
+    // UI thread only: the table in use, the languages it is (being) built for, and the build asked for last
+    private var table: MynaPrefixTable? = null
+    private var tableLocales: List<Locale> = emptyList()
+    private var generation = 0
 
     /** The composer of the word being typed (set by InputLogic). */
     @JvmStatic var composer: WordComposer? = null
@@ -118,25 +124,38 @@ object MynaKeyTargets {
     private fun dxOf(key: Key, x: Int) = (x - (key.x + key.width / 2f)) / keyWidth
     private fun dyOf(key: Key, y: Int) = (y - (key.y + key.height / 2f)) / keyHeight
 
+    /**
+     * Builds the table for [locales] in the background and publishes it on the UI thread only if no other build was
+     * asked for in the meantime ([generation] still matches), so a finished build never installs the previous
+     * languages' table.
+     */
     private fun build(locales: List<Locale>) {
         val ctx = context ?: return
+        val gen = ++generation
         val b = builder ?: Executors.newSingleThreadExecutor { r ->
             Thread(r, "MynaKeyTargets").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
         }.also { builder = it }
         b.execute {
-            if (tableLocales != locales) return@execute // superseded before it started
             val built = runCatching { buildTable(ctx, locales) }
                 .onFailure { Log.w(TAG, "could not build the letter table", it) }.getOrNull()
-            if (tableLocales == locales) table = built
+            mainThread.post { if (gen == generation) table = built }
         }
     }
 
-    /** Reads the main dictionaries of [locales] (background thread). */
+    /**
+     * Reads the main dictionaries of [locales] (background thread). Never opens or writes the files the suggestion
+     * engine maps: each dictionary is copied (from the app's assets, or from the user's own dictionary file, read only)
+     * into a private file of this builder, read, and deleted. Words stream through a bounded heap.
+     */
     private fun buildTable(context: Context, locales: List<Locale>): MynaPrefixTable? {
-        val best = HashMap<String, Int>()
-        for (locale in locales) {
-            for (file in mainDictFiles(context, locale)) {
-                val dict = BinaryDictionary(file.absolutePath, 0, file.length(), false, locale, Dictionary.TYPE_MAIN, false)
+        val top = MynaTopWords()
+        val dir = File(context.cacheDir, "myna_letter_table")
+        dir.mkdirs()
+        for ((n, locale) in locales.withIndex()) {
+            val copy = File(dir, "main_$n.dict")
+            try {
+                if (!copyMainDictionary(context, locale, copy)) continue
+                val dict = BinaryDictionary(copy.absolutePath, 0, copy.length(), false, locale, Dictionary.TYPE_MAIN, false)
                 try {
                     if (!dict.isValidDictionary) continue
                     var token = 0
@@ -144,30 +163,36 @@ object MynaKeyTargets {
                         val result = dict.getNextWordProperty(token)
                         val property = result.mWordProperty
                         val word = property?.mWord
-                        if (property != null && word != null && !property.mIsNotAWord && word.isNotEmpty()
-                                && word.all { MynaPrefixTable.letterIndex(it.code) >= 0 }) {
-                            val lower = word.lowercase(Locale.ROOT)
-                            val p = property.probability
-                            if (p > (best[lower] ?: -1)) best[lower] = p
-                        }
+                        if (property != null && word != null && !property.mIsNotAWord && MynaPrefixTable.isTableWord(word))
+                            top.offer(word, property.probability)
                         token = result.mNextToken
                     } while (token != 0)
                 } finally {
                     dict.close()
                 }
+            } finally {
+                copy.delete()
             }
         }
-        if (best.isEmpty()) return null
-        val words = best.keys.toList()
-        return MynaPrefixTable.build(words, IntArray(words.size) { best[words[it]]!! })
+        return MynaPrefixTable.build(top)
     }
 
-    /** The main dictionary files for [locale]: the user's own or downloaded first, else the built-in one. */
-    private fun mainDictFiles(context: Context, locale: Locale): List<File> {
-        val (extracted, assets) = DictionaryFactory.getAvailableDictsForLocale(locale, context, false)
-        val cached = extracted.filter { it.name.startsWith(Dictionary.TYPE_MAIN) }
-        if (cached.isNotEmpty()) return cached
-        return assets.filter { it.startsWith(Dictionary.TYPE_MAIN + "_") }
-            .mapNotNull { DictionaryInfoUtils.extractAssetsDictionary(it, locale, context) }
+    /**
+     * Copies [locale]'s main dictionary to [target]: the user's own (imported) one if there is one, else the built-in
+     * one from the app's assets. Only reads the source. False when there is none.
+     */
+    private fun copyMainDictionary(context: Context, locale: Locale, target: File): Boolean {
+        val user = DictionaryInfoUtils.getCachedDictsForLocale(locale, context).firstOrNull {
+            it.name.startsWith(Dictionary.TYPE_MAIN) && it.name.endsWith(DictionaryInfoUtils.USER_DICTIONARY_SUFFIX)
+        }
+        val input = if (user != null) FileInputStream(user) else {
+            val assets = DictionaryInfoUtils.getAssetsDictionaryList(context).orEmpty()
+                .filter { it.startsWith(Dictionary.TYPE_MAIN + "_") }
+            val name = LocaleUtils.getBestMatch(locale, assets) { DictionaryInfoUtils.extractLocaleFromAssetsDictionaryFile(it) }
+                ?: return false
+            context.assets.open(DictionaryInfoUtils.ASSETS_DICTIONARY_FOLDER + File.separator + name)
+        }
+        input.use { inp -> FileOutputStream(target).use { out -> inp.copyTo(out) } }
+        return target.length() > 0
     }
 }

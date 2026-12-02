@@ -8,10 +8,39 @@ import kotlin.test.assertTrue
 
 /** Myna: "Bigger likely keys" math (MynaKeyTargetsMath.kt). Plain JVM, no Android. */
 class MynaKeyTargetsMathTest {
-    private val table = MynaPrefixTable.build(
-        listOf("the", "then", "this", "they", "thwart", "a", "an", "and", "Cat", "naïve", "e-mail"),
-        intArrayOf(240, 200, 220, 210, 60, 230, 220, 235, 150, 100, 100),
-    )
+    private fun tableOf(vararg words: Pair<String, Int>): MynaPrefixTable {
+        val top = MynaTopWords()
+        // as MynaKeyTargets streams them: only table words reach the heap
+        for ((w, p) in words) if (MynaPrefixTable.isTableWord(w)) top.offer(w, p)
+        return MynaPrefixTable.build(top)!!
+    }
+
+    private val table = tableOf("the" to 240, "then" to 200, "this" to 220, "they" to 210, "thwart" to 60,
+        "a" to 230, "an" to 220, "and" to 235, "Cat" to 150, "naïve" to 100, "e-mail" to 100)
+
+    @Test fun `the top-words heap keeps only the most probable, however many stream through`() {
+        val top = MynaTopWords(capacity = 3)
+        for (p in 0 until 1000) top.offer("w$p", p % 256)
+        assertEquals(3, top.size)
+        val kept = (0 until top.size).map { top.probability(it) }.sorted()
+        assertEquals(listOf(255, 255, 255), kept)
+        val small = MynaTopWords(capacity = 2)
+        small.offer("a", 5); small.offer("b", 9); small.offer("c", 1); small.offer("d", 7)
+        assertEquals(setOf("b", "d"), (0 until small.size).map { small.word(it) }.toSet())
+    }
+
+    @Test fun `the same word from two dictionaries counts once, with its higher probability`() {
+        val twice = tableOf("cab" to 200, "cab" to 100, "cat" to 200)
+        val once = tableOf("cab" to 200, "cat" to 200)
+        assertEquals(once.logP(key("ca"), l('b')), twice.logP(key("ca"), l('b')), 1e-6f)
+        assertEquals(once.size, twice.size)
+        val upper = tableOf("Cab" to 200, "cab" to 150, "cat" to 200)
+        assertEquals(once.logP(key("ca"), l('b')), upper.logP(key("ca"), l('b')), 1e-6f)
+    }
+
+    @Test fun `an empty table is no table`() {
+        assertEquals(null, MynaPrefixTable.build(MynaTopWords()))
+    }
 
     private fun key(s: String) = MynaPrefixTable.prefixKey(s)
     private fun l(c: Char) = MynaPrefixTable.letterIndex(c.code)

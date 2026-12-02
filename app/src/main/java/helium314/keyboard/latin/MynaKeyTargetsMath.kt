@@ -67,30 +67,68 @@ class MynaPrefixTable private constructor(
             return key
         }
 
+        /** Most distinct (prefix, next letter) pairs a table may hold: 12 bytes each, twice, so at most ~7 MB. */
+        const val MAX_NODES = 300_000
+
+        /** Whether [word] can go into a table: a-z only (case aside), not empty. */
+        @JvmStatic
+        fun isTableWord(word: CharSequence): Boolean {
+            if (word.isEmpty()) return false
+            for (i in 0 until word.length) if (letterIndex(word[i].code) < 0) return false
+            return true
+        }
+
         /**
-         * The table for [words] with dictionary probabilities [probabilities] (0..255; a word's weight is
-         * 2^(p/8), as LatinIME). Words with anything but a-z (case aside) are skipped; the [TOP_WORDS] most likely count.
+         * The table for the words kept by [top] (dictionary probabilities 0..255; a word's weight is 2^(p/8), as
+         * LatinIME; the same word from two dictionaries counts once, with its higher probability), or null when it
+         * would be empty or hold more than [MAX_NODES] pairs. Memory stays bounded by [top]'s capacity: one array of
+         * packed longs, sorted in place, no boxed maps.
          */
-        fun build(words: List<String>, probabilities: IntArray): MynaPrefixTable {
-            val order = words.indices.filter { i -> words[i].isNotEmpty() && words[i].all { letterIndex(it.code) >= 0 } }
-                .sortedByDescending { probabilities[it] }.take(TOP_WORDS)
-            val totals = HashMap<Long, Float>()
-            val children = HashMap<Long, Float>()
-            for (i in order) {
-                val w = words[i]
-                val weight = Math.pow(2.0, probabilities[i] / 8.0).toFloat()
+        fun build(top: MynaTopWords): MynaPrefixTable? {
+            if (top.size == 0) return null
+            // distinct words, best probability first: "word\u0000" + (255 - p), sorted
+            val keyed = Array(top.size) { top.word(it).lowercase() + '\u0000' + (255 - top.probability(it).coerceIn(0, 255)).toChar() }
+            keyed.sort()
+            val entries = LongArray(top.size * (MAX_DEPTH + 1))
+            var n = 0
+            var previous = ""
+            for (k in keyed) {
+                val end = k.indexOf('\u0000')
+                val w = k.substring(0, end)
+                if (w == previous) continue
+                previous = w
+                val p = 255 - k[end + 1].code
                 var key = 0L
                 for (d in 0..minOf(MAX_DEPTH, w.length - 1)) {
-                    val l = letterIndex(w[d].code)
-                    totals[key] = (totals[key] ?: 0f) + weight
-                    val child = key * 27 + (l + 1)
-                    children[child] = (children[child] ?: 0f) + weight
-                    key = child
+                    key = key * 27 + (letterIndex(w[d].code) + 1)
+                    entries[n++] = (key shl 8) or p.toLong()
                 }
             }
-            val pk = totals.keys.sorted().toLongArray()
-            val ck = children.keys.sorted().toLongArray()
-            return MynaPrefixTable(pk, FloatArray(pk.size) { totals[pk[it]]!! }, ck, FloatArray(ck.size) { children[ck[it]]!! })
+            java.util.Arrays.sort(entries, 0, n)
+            // children: distinct (prefix, letter) keys with their summed weights
+            var children = 0
+            for (i in 0 until n) if (i == 0 || entries[i] ushr 8 != entries[i - 1] ushr 8) children++
+            if (children > MAX_NODES) return null
+            val childKeys = LongArray(children)
+            val weights = FloatArray(children)
+            var c = -1
+            for (i in 0 until n) {
+                val key = entries[i] ushr 8
+                if (c < 0 || childKeys[c] != key) childKeys[++c] = key
+                weights[c] += Math.pow(2.0, (entries[i] and 0xff).toDouble() / 8.0).toFloat()
+            }
+            // prefixes: a child's prefix is key / 27; children of one prefix are consecutive in sorted order
+            var prefixes = 0
+            for (i in 0 until children) if (i == 0 || childKeys[i] / 27 != childKeys[i - 1] / 27) prefixes++
+            val prefixKeys = LongArray(prefixes)
+            val totals = FloatArray(prefixes)
+            var q = -1
+            for (i in 0 until children) {
+                val parent = childKeys[i] / 27
+                if (q < 0 || prefixKeys[q] != parent) prefixKeys[++q] = parent
+                totals[q] += weights[i]
+            }
+            return MynaPrefixTable(prefixKeys, totals, childKeys, weights)
         }
     }
 
@@ -105,5 +143,52 @@ class MynaPrefixTable private constructor(
         val c = childKeys.binarySearch(prefixKey * 27 + (letter + 1))
         val w = if (c < 0) 0f else weights[c]
         return ln((1 - SMOOTH) * w / totals[p] + SMOOTH / 26)
+    }
+}
+
+/**
+ * Myna: the [capacity] most probable words seen so far, a min-heap on primitive arrays: words stream through [offer]
+ * while dictionaries are read, so memory never grows past the cap, however big the dictionaries are.
+ */
+class MynaTopWords(val capacity: Int = MynaPrefixTable.TOP_WORDS) {
+    private val words = arrayOfNulls<String>(capacity)
+    private val probabilities = IntArray(capacity)
+    var size = 0
+        private set
+
+    fun word(i: Int): String = words[i]!!
+    fun probability(i: Int): Int = probabilities[i]
+
+    /** Keep [word] (probability [p]) if it is among the [capacity] most probable so far. */
+    fun offer(word: String, p: Int) {
+        if (capacity == 0) return
+        if (size < capacity) {
+            var i = size++
+            words[i] = word; probabilities[i] = p
+            while (i > 0) { // sift up
+                val parent = (i - 1) / 2
+                if (probabilities[parent] <= probabilities[i]) break
+                swap(i, parent)
+                i = parent
+            }
+            return
+        }
+        if (p <= probabilities[0]) return
+        words[0] = word; probabilities[0] = p
+        var i = 0
+        while (true) { // sift down
+            val l = 2 * i + 1
+            if (l >= size) break
+            val r = l + 1
+            val m = if (r < size && probabilities[r] < probabilities[l]) r else l
+            if (probabilities[i] <= probabilities[m]) break
+            swap(i, m)
+            i = m
+        }
+    }
+
+    private fun swap(a: Int, b: Int) {
+        val w = words[a]; words[a] = words[b]; words[b] = w
+        val p = probabilities[a]; probabilities[a] = probabilities[b]; probabilities[b] = p
     }
 }

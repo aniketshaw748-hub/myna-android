@@ -153,8 +153,12 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             Event.createSoftwareKeypressEvent(primaryCode, metaState,
                 mkv?.getKeyX(x, y) ?: Constants.NOT_A_COORDINATE, mkv?.getKeyY(x, y) ?: Constants.NOT_A_COORDINATE, isKeyRepeat)
         }
+        // Myna: the raw touch and its layout are taken before the event (which may switch keyboards) and given to aim
+        // offsets after it, so a separator first commits the word it ends
+        val mynaRawTouch = mkv?.mynaRawTouch(x, y) ?: 0L
+        val mynaTapLayout = MynaAim.tapLayout()
         latinIME.onEvent(event)
-        mkv?.mynaOnTap(primaryCode, x, y) // Myna: after the event, so a separator first commits the word it ends
+        mkv?.mynaOnTap(primaryCode, mynaRawTouch, mynaTapLayout)
         metaAfterCodeInput(primaryCode)
     }
 
