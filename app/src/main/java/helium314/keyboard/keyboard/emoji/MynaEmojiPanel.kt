@@ -89,7 +89,7 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
     // Myna: the GIFs side (MynaMemeFinderView), made the first time it shows
     private var gifView: MynaMemeFinderView? = null
 
-    /** Myna: Back closes the Meme Finder's hold card or mood menu first; true when it did. */
+    /** Myna: Back closes the Meme Finder's hold card or mood drop-down first; true when it did. */
     fun mynaBack(): Boolean = gifView?.takeIf { it.isShown }?.backPressed() == true
 
     /** Myna: memory is low with the keyboard up: the Meme Finder drops its off-screen previews. */
@@ -155,6 +155,8 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         val total = ResourceUtils.getSecondaryKeyboardHeight(resources, sv) + if (sv.isSecondaryStripVisible) stripHeight else 0
         val headerHeight = stripHeight
         val bottomHeight = maxOf(dp(44f), (total * 0.17f).toInt())
+        normalHeight = total
+        gifView?.tall = false
         layoutParams?.let { if (it.height != total) { it.height = total; layoutParams = it } }
         header.layoutParams = (header.layoutParams as LinearLayout.LayoutParams).apply { height = headerHeight }
         bottomBar.layoutParams = (bottomBar.layoutParams as LinearLayout.LayoutParams).apply { height = bottomHeight }
@@ -195,6 +197,7 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
 
     fun stop() {
         started = false
+        setTallPanel(false) // Myna: the taller Meme Finder never outlives its showing
         dismissTones()
         stopRepeat()
         gifView?.stop() // Myna: requests and animations stop when the panel closes
@@ -221,12 +224,31 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
             MynaMemeFinder.endSession()
             listener.onCodeInput(KeyCode.ALPHA, Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, false)
         }
+        // Myna 2.6.1: from the top row or the strip the Meme Finder can be made taller by its handle (setTallPanel)
+        view.onTall = if (session.full && tallHeight() > normalHeight) { on -> setTallPanel(on) } else null
         view.start(request, session)
         updateTabs()
     }
 
+    // Myna 2.6.1: the Meme Finder's drag handle. The panel's own height grows (as the emoji search's top area does);
+    // the keys' height for typing is never touched, and the height comes back when the panel closes or the emoji side shows.
+    private var normalHeight = 0
+
+    /** The taller height: about 520dp, but leaving at least [KEEP_FOR_APP_DP] of the screen to the app (its box). */
+    private fun tallHeight(): Int = minOf(dp(TALL_DP), resources.displayMetrics.heightPixels - dp(KEEP_FOR_APP_DP))
+
+    private fun setTallPanel(on: Boolean) {
+        val lp = layoutParams ?: return
+        val h = if (on && tallHeight() > normalHeight) tallHeight() else normalHeight
+        gifView?.tall = on && h > normalHeight
+        if (h <= 0 || lp.height == h) return
+        lp.height = h
+        layoutParams = lp
+    }
+
     private fun showEmoji() {
         showingGifs = false
+        setTallPanel(false)
         gifView?.let { it.stop(); it.visibility = GONE }
         bottomBar.visibility = VISIBLE
         header.visibility = VISIBLE
@@ -816,6 +838,9 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
 
     companion object {
         const val COLUMNS = 9
+        /** Myna 2.6.1: the taller Meme Finder, and what it always leaves to the app (its box and a message). */
+        const val TALL_DP = 520f
+        const val KEEP_FOR_APP_DP = 400f
         private const val TYPE_HEADER = 0
         private const val TYPE_EMPTY = 1
         private const val TYPE_EMOJI = 2

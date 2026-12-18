@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "mood celebrate" (ink and melon), the Meme Finder's mood drop-down (2.6.1), from design/gboard-parity/meme-finder/v3/moods.js. Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="?attr/mynaIconInk" android:pathData="M2.8,21.2L7.6,7.4L16.6,16.4Z" />
+    <path android:fillColor="#00000000" android:strokeColor="?attr/mynaIconInk" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M11.2,6.6Q12.6,4 10.8,2" />
+    <path android:fillColor="?attr/mynaIconAccent" android:pathData="M13.2,4.2a1.6,1.6 0 1,0 3.2,0a1.6,1.6 0 1,0 -3.2,0Z" />
+    <path android:fillColor="?attr/mynaIconAccent" android:pathData="M18.4,9.4a1.6,1.6 0 1,0 3.2,0a1.6,1.6 0 1,0 -3.2,0Z" />
+    <path android:fillColor="?attr/mynaIconAccent" android:pathData="M18.6,3.6a1.2,1.2 0 1,0 2.4,0a1.2,1.2 0 1,0 -2.4,0Z" />
+    <path android:fillColor="?attr/mynaIconAccent" android:pathData="M15.5,10.2a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0Z" />
+</vector>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "mood awkward" (ink and melon), the Meme Finder's mood drop-down (2.6.1), from design/gboard-parity/meme-finder/v3/moods.js. Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="?attr/mynaIconInk" android:pathData="M8.3,6.8a3.7,3.7 0 1,0 7.4,0a3.7,3.7 0 1,0 -7.4,0Z" />
+    <path android:fillColor="?attr/mynaIconInk" android:pathData="M6,22C6,15.8 8.4,12.6 12,12.6C15.6,12.6 18,15.8 18,22Z" />
+    <path android:fillColor="#00000000" android:strokeColor="?attr/mynaIconInk" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M7.4,16L3.6,12.8L3,9.2M16.6,16L20.4,12.8L21,9.2" />
+    <path android:fillColor="?attr/mynaIconAccent" android:pathData="M18.4,1.6C18.4,1.6 16.6,4 16.6,5.3A1.8,1.8 0 0 0 20.2,5.3C20.2,4 18.4,1.6 18.4,1.6Z" />
+</vector>

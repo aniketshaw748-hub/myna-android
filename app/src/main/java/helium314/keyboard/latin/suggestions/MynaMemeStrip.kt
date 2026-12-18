@@ -86,7 +86,7 @@ object MynaMemeStrip {
             .firstOrNull { t -> STOCK_MEME_PHRASES.containsKey(t) }
         val phrase = trigger?.let { STOCK_MEME_PHRASES[it] }
         val mood = tone?.tone?.takeIf { tone.isConfident }
-        val angles = MynaMemeAngles.derive(tokens, mood, tasteKinds)
+        val angles = withMemeMood(MynaMemeAngles.derive(tokens, mood, tasteKinds), tokens, tone, mood)
         if (phrase != null) {
             val a = MynaMemeAngles.Angle(phrase, MynaMemeAngles.Source.TOPIC, mood)
             return Candidate("p:$phrase", a, angles.filter { it.words != phrase }, listOfNotNull(phrase, mood?.name) + angles.map { it.words },
@@ -94,7 +94,7 @@ object MynaMemeStrip {
         }
         if (tone != null && tone.fromModel) {
             if (tone.meme < MynaMood.OFFER_THRESHOLD) return null
-            val modelAngles = MynaMemeAngles.derive(tokens, tone.tone, tasteKinds, classTable = true)
+            val modelAngles = withMemeMood(MynaMemeAngles.derive(tokens, tone.tone, tasteKinds, classTable = true), tokens, tone, tone.tone)
             if (modelAngles.isEmpty()) return null
             return Candidate("t:${tone.tone.name}", modelAngles.first(), modelAngles.drop(1),
                 listOfNotNull(mood?.name) + modelAngles.map { it.words }, tone.meme, stockPhrase = false, model = true)
@@ -102,6 +102,29 @@ object MynaMemeStrip {
         if (mood == null || angles.isEmpty()) return null
         return Candidate("t:${mood.name}", angles.first(), angles.drop(1), listOf(mood.name) + angles.map { it.words },
             tone.confidence, stockPhrase = false)
+    }
+
+    /**
+     * Myna 2.6.1: the offer searches what the Meme Finder ranks first: the best meme mood's first phrase
+     * ([helium314.keyboard.keyboard.emoji.MynaMemeMoods.bestPhrase]: the model's probabilities through the table's links,
+     * refined by its lexicon), in the place of the mood's class phrase ("sahi banda" offers "respect bro", not a heart).
+     * A topic search ("late again") stays first, and then the best feeling is searched, not a second topic. Whether a
+     * meme is offered at all is decided as before. Pure.
+     */
+    fun withMemeMood(angles: List<MynaMemeAngles.Angle>, tokens: List<String>, tone: MynaTone.Result?, mood: MynaTone.Tone?): List<MynaMemeAngles.Angle> {
+        if (tone?.sensitive == true) return angles
+        val best = helium314.keyboard.keyboard.emoji.MynaMemeMoods.bestPhrase(tokens,
+            helium314.keyboard.keyboard.emoji.MynaMemeMoods.classProbs(tone),
+            moodOnly = angles.any { it.source == MynaMemeAngles.Source.TOPIC }) ?: return angles
+        // a neutral reading names no feeling: only a word of the table's lexicon replaces the class table's phrase
+        if ((tone == null || tone.tone == MynaTone.Tone.NEUTRAL) &&
+            helium314.keyboard.keyboard.emoji.MynaMemeMoods.lexicon(best.first, tokens) < helium314.keyboard.keyboard.emoji.MynaMemeMoods.STRONG) return angles
+        val a = MynaMemeAngles.Angle(best.second, MynaMemeAngles.Source.MOOD, mood?.takeIf { it != MynaTone.Tone.NEUTRAL }, best.first.id)
+        val topics = angles.takeWhile { it.source == MynaMemeAngles.Source.TOPIC }
+        val rest = angles.drop(topics.size).filter { it.source != MynaMemeAngles.Source.MOOD || it.words != a.words }
+        val moodAt = rest.indexOfFirst { it.source == MynaMemeAngles.Source.MOOD }
+        val without = if (moodAt >= 0) rest.filterIndexed { i, _ -> i != moodAt } else rest
+        return (topics + a + without + listOfNotNull(rest.getOrNull(moodAt)).filter { it.words != a.words }).distinctBy { it.words }
     }
 
     // ---------------------------------------------------------------- the strip's history (timing and back-off)
@@ -257,8 +280,7 @@ object MynaMemeStrip {
                 if (items.isNullOrEmpty()) return@execute
                 MynaGif.main.post {
                     if (offer !== o) return@post
-                    o.live = MynaMemeFinder.taste().rerank(items, o.candidate.angle.mood?.name, { it.id },
-                        { MynaMemeAngles.kindsOf(it.title, o.candidate.angle.words) })
+                    o.live = items // in the service's order: KLIPY's rules forbid re-ordering its results (2.6.1)
                     onChanged?.invoke()
                 }
             }

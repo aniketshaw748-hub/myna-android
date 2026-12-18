@@ -409,6 +409,19 @@ object MynaEmojiSuggest {
      * the input connection's cache, in memory only; never stored). Null when the box is empty or can't be read.
      */
     @JvmStatic
+    /**
+     * Myna 2.6.1: the sentence at the cursor as its word tokens and the whole mood reading (the model's probabilities
+     * when its answer is ready, else the rules'), for the Meme Finder's mood ranking ([MynaMemeMoods]). Nothing is kept.
+     */
+    fun messageReading(): Pair<List<String>, MynaTone.Result?>? {
+        val before = textSource?.get(TONE_CHARS)?.toString() ?: return null
+        if (before.isBlank()) return null
+        val sentence = MynaTone.sentenceWindow(before, TONE_CHARS)
+        val sv = Settings.getValues()
+        val reading = toneLexicon?.let { MynaMood.classify(sentence, it, sv != null && useModel(sv)) }
+        return MynaMemeAngles.tokens(sentence) to reading
+    }
+
     fun messageContext(): Pair<List<String>, MynaTone.Tone?>? {
         val before = textSource?.get(TONE_CHARS)?.toString() ?: return null
         if (before.isBlank()) return null

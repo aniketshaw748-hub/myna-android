@@ -42,6 +42,24 @@ class MynaGifTest {
         assertEquals("https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/14/af/JUYsGsrc.webp", g.webpUrl)
     }
 
+    /** Myna 2.6.1: KLIPY's text memes (a real `static-memes/search` answer, trimmed): PNG to send, WebP to preview. */
+    @Test fun klipyTextMemesParse() {
+        val page = MynaKlipyProvider.parseMemes(res("klipy_static_memes.json"))
+        assertEquals(listOf("Baburao Dev Manush Nikla"), page.items.take(1).map { it.title })
+        assertEquals(3, page.items.size) // the ad-type item is not a meme
+        for (m in page.items) {
+            assertTrue(m.gifUrl.endsWith(".png"))
+            assertTrue(m.previewUrl.endsWith(".webp") || m.previewUrl.endsWith(".png"))
+            assertTrue(m.gifSize in 1..MynaGifFormats.MAX_SEND_BYTES)
+        }
+        val url = MynaKlipyProvider.memesUrl("KEY", "babu rao", 16, 0, MynaGifProvider.Rating.G)
+        assertTrue(url.startsWith("https://api.klipy.com/api/v1/KEY/static-memes/search?q=babu+rao&page=1&per_page=16"))
+        // a picture meme goes in where the box takes PNGs, a GIF only where it takes GIFs
+        assertEquals(MynaGifInsert.Plan.COMMIT, MynaGifInsert.plan(listOf("image/png"), "image/png"))
+        assertEquals(MynaGifInsert.Plan.CLIPBOARD, MynaGifInsert.plan(listOf("image/gif"), "image/png"))
+        assertTrue("image/png" in MynaGifInsert.SENDABLE && "application/pdf" !in MynaGifInsert.SENDABLE)
+    }
+
     @Test fun klipySkipsAdsAndBrokenItems() {
         val json = """{"result":true,"data":{"data":[
             {"type":"ad","content":"<div>ad</div>"},

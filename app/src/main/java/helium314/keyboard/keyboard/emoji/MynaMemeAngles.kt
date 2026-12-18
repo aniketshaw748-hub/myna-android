@@ -17,10 +17,14 @@ object MynaMemeAngles {
     /** Up to this many angles for a message (lane layout B shows three). */
     const val MAX_ANGLES = 3
 
-    enum class Source { TOPIC, MOOD, TASTE, DESCRIBED }
+    /** [MEMES] (2.6.1): a search of KLIPY's text memes (static pictures), shown in a lane of its own. */
+    enum class Source { TOPIC, MOOD, TASTE, DESCRIBED, MEMES }
 
-    /** One search: [words] is exactly what is sent; [source] what produced it; [mood] the mood it is for, if any. */
-    data class Angle(val words: String, val source: Source, val mood: MynaTone.Tone? = null)
+    /**
+     * One search: [words] is exactly what is sent; [source] what produced it; [mood] the mood it is for, if any;
+     * [memeMood] the meme mood ([MynaMemeMoods]) it belongs to, if any.
+     */
+    data class Angle(val words: String, val source: Source, val mood: MynaTone.Tone? = null, val memeMood: String? = null)
 
     /** The moods the selector offers (MynaTone's tones but NEUTRAL), with their labels and reaction searches. */
     val MOODS: Map<MynaTone.Tone, Pair<String, String>> = linkedMapOf(
@@ -235,6 +239,7 @@ object MynaMemeAngles {
         // the strip's stock reaction phrases (MynaMemeStrip.candidate: "happy birthday", "kya baat hai")
         helium314.keyboard.latin.suggestions.MynaGifSuggest.REACTIONS.values.forEach(::addAll)
         addAll(REPEAT_WORD)
+        MynaMemeMoods.SUBS.forEach { m -> m.phrases.forEach(::addAll) } // Myna 2.6.1: the meme moods' search phrases
         return words
     }
 }

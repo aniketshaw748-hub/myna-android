@@ -166,7 +166,7 @@ enum class MynaTopButton(val label: String) { MEME_FINDER("Meme Finder"), CLIPBO
  * empty, so nothing moves): Meme Finder only where GIFs may be offered at all ([MynaGif.fieldAllowed]: not in
  * incognito, password, email, URL or number fields), the Vault everywhere the clipboard panel opens (it opened as a
  * tab of that panel before, with no other condition). Every icon is a full 48dp to tap. [SuggestionStripView] lays the
- * row over the suggestions and crossfades between the two. (Undo and Redo, on this row until 2.6.0, are left out: the
+ * row over the suggestions and crossfades between the two (SuggestionStripView.applyStripMode, MynaStripMode). (Undo and Redo, on this row until 2.6.0, are left out: the
  * design has no room for them; the keyboard's own Undo stays in HeliBoard's toolbar keys.)
  */
 @SuppressLint("ViewConstructor")
@@ -244,26 +244,7 @@ class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : ViewGrou
         }
     }
 
-    /**
-     * Fades the row in over the suggestions [over] (true) or back out (false), 120 ms, nothing moves. The strip stays
-     * laid out underneath, so the suggestions arrive in place; the row goes GONE when out, so touches reach them.
-     */
-    fun fade(over: View, show: Boolean) {
-        animate().cancel()
-        over.animate().cancel()
-        if (show) {
-            if (visibility != VISIBLE) { alpha = 0f; visibility = VISIBLE }
-            animate().alpha(1f).setDuration(FADE_MS).start()
-            over.animate().alpha(0f).setDuration(FADE_MS).start()
-        } else {
-            animate().alpha(0f).setDuration(FADE_MS).withEndAction { visibility = GONE }.start()
-            over.animate().alpha(1f).setDuration(FADE_MS).start()
-        }
-    }
-
     companion object {
-        private const val FADE_MS = 120L
-
         fun iconOf(b: MynaTopButton) = when (b) {
             MynaTopButton.MEME_FINDER -> com.aniket.voicebubble.R.drawable.ic_myna_memefinder
             MynaTopButton.CLIPBOARD -> com.aniket.voicebubble.R.drawable.ic_myna_clipboard

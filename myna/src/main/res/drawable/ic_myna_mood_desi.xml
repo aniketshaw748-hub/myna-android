@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "mood desi" (ink and melon), the Meme Finder's mood drop-down (2.6.1), from design/gboard-parity/meme-finder/v3/moods.js. Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="?attr/mynaIconInk" android:pathData="M2.2,7.4L20.4,2.6L21.2,5.6L3,10.4Z" />
+    <path android:fillColor="?attr/mynaIconInk" android:pathData="M4.4,10.6H19.6A2,2 0 0,1 21.6,12.6V19.6A2,2 0 0,1 19.6,21.6H4.4A2,2 0 0,1 2.4,19.6V12.6A2,2 0 0,1 4.4,10.6Z" />
+    <path android:fillColor="?attr/mynaIconAccent" android:pathData="M12,12.2L12.94,14.71L15.61,14.83L13.52,16.5L14.23,19.08L12,17.6L9.77,19.08L10.48,16.5L8.39,14.83L11.06,14.71Z" />
+</vector>

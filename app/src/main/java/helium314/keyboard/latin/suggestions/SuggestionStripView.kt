@@ -140,6 +140,14 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private val mynaTools = MynaToolRow(context) { if (::listener.isInitialized) listener as? LatinIME else null }
         .also { it.visibility = GONE; addView(it, LayoutParams(0, 0)) }
     private var mynaToolsShown = false
+    // Myna: the row's mode and its one crossfade (applyStripMode); declared before the init block, which uses them.
+    // The view starts with the words layer settled (strip alpha 1, buttons gone) and the first decision moves it.
+    private var stripMode = MynaStripMode.Mode.WORDS
+    private var modeAnim: android.animation.ValueAnimator? = null
+    /** Tests: whether the box is empty (instead of asking LatinIME). */
+    internal var boxEmptyForTest: (() -> Boolean)? = null
+    /** The view is fully built (the framework calls onVisibilityChanged during construction already). */
+    private var built = false
     // Myna: the clipboard's toggle while the clipboard is open (see showClipboardTabs)
     private var clipboardTabs: View? = null
     // Myna: the meme cell in the strip's left slot (MynaMemeStrip; see updateMynaMemeSlot), drawn over its placeholder
@@ -199,11 +207,22 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
             toolbar.minimumWidth = toolbarContainer.width
         }
 
+        // Myna 2.6.1: THE CAUSE of the overlap on the owner's phone: the wrapper's animateLayoutChanges faded the words
+        // in (alpha 0 -> 1) whenever they became VISIBLE again (after the emoji panel, the clipboard, the keyboard
+        // shown), behind the back of applyStripMode, which keeps them at alpha 0 under the buttons. Measured on the
+        // emulator (debug log "MynaStrip"): words 0.67 -> 1.0 over 200 ms with the buttons up. The words' appearing and
+        // disappearing are not animated now; the buttons/words crossfade is applyStripMode's.
+        (suggestionsStrip.parent as? ViewGroup)?.layoutTransition?.let {
+            it.disableTransitionType(android.animation.LayoutTransition.APPEARING)
+            it.disableTransitionType(android.animation.LayoutTransition.DISAPPEARING)
+        }
+
         // Myna: the menu key shows whether the menu is open (an X), and the top row shows the tools while it is
-        MynaMenu.onShowingChanged = { if (leftKeyIsMenu) { updateMenuKey(); updateMynaTools() } }
+        MynaMenu.onShowingChanged = { if (leftKeyIsMenu) { updateMenuKey(); applyStripMode() } }
         // Myna: the meme cell changed (a LIVE result, Sent, Undo gone): the same suggestions laid out again
         MynaMemeStrip.onChanged = { post { if (isAttachedToWindow) setSuggestions(suggestedWords, lastRtl) } }
         updateKeys()
+        built = true
     }
 
     private lateinit var listener: Listener
@@ -266,7 +285,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         toolbarExpandKey.scaleX = (if (toolbarVisible) -1f else 1f) * direction
-        updateMynaTools() // Myna
+        applyStripMode() // Myna
     }
 
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
@@ -283,7 +302,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         )
         isExternalSuggestionVisible = false
         updateKeys()
-        updateMynaTools() // Myna: suggestions replace the tools, no suggestions bring them back
+        applyStripMode() // Myna: suggestions replace the tools, no suggestions bring them back
     }
 
     fun setExternalSuggestionView(view: View?, addCloseButton: Boolean) {
@@ -310,7 +329,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
 
         if (Settings.getValues().mAutoHideToolbar) setToolbarVisibility(false)
-        updateMynaTools() // Myna: a clipboard or screenshot chip shows instead of the tools
+        applyStripMode() // Myna: a clipboard or screenshot chip shows instead of the tools
     }
 
     /**
@@ -328,13 +347,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         MynaMenu.hide()
         dismissMoreSuggestionsPanel()
-        mynaMemeSlot.visibility = GONE // Myna: no meme over the clipboard's toggle
         mynaMemeSlot.closeTray()
-        mynaTools.animate().cancel()
-        suggestionsStrip.animate().cancel()
-        mynaTools.visibility = GONE
-        mynaToolsShown = false
-        suggestionsStrip.alpha = 0f
+        applyStripMode() // Mode.CLIPBOARD: no buttons, no words, no meme under the toggle
         updateMenuKey()
         return true
     }
@@ -344,10 +358,12 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val tabs = clipboardTabs ?: return
         clipboardTabs = null
         removeView(tabs)
-        suggestionsStrip.alpha = 1f
         if (leftKeyIsMenu) updateMenuKey()
-        updateMynaTools()
+        applyStripMode()
     }
+
+    /** Myna: the cursor moved or the box changed (LatinIME.onUpdateSelection): the row's mode is decided again. */
+    fun mynaRefreshStripMode() { if (isAttachedToWindow) applyStripMode() }
 
     fun setMoreSuggestionsHeight(remainingHeight: Int) {
         layoutHelper.setMoreSuggestionsHeight(remainingHeight)
@@ -373,9 +389,35 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         // workaround for a bug with inline suggestions views that just keep showing up otherwise, https://github.com/HeliBorg/HeliBoard/pull/386
         if (view === this)
             suggestionsStrip.visibility = visibility
+        // Myna: shown again (after the emoji panel or the Meme Finder): the row is decided again; before 2.6.1 nothing
+        // did, and the state from while the strip was hidden stayed until the next key
+        if (built) applyStripMode()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(oneLayerGuard)
+        applyStripMode() // Myna: a keyboard view built again (theme, look, rotation) starts in the right mode
+    }
+
+    // Myna: the last guard for the one-layer rule. Whatever left the two layers out of step (an animation cut short by
+    // the system, a view shown again behind our back), the next frame of the window is drawn with the settled state.
+    // A pre-draw listener, not dispatchDraw: a changed alpha alone does not redraw this view, only its child's layer.
+    private val oneLayerGuard = android.view.ViewTreeObserver.OnPreDrawListener {
+        if (built && modeAnim?.isRunning != true && !isSettled()) {
+            if (DEBUG_STRIP) android.util.Log.i("MynaStrip", "repaired: $stripMode tools ${mynaTools.visibility}/${mynaTools.alpha} words ${suggestionsStrip.alpha}")
+            settleStripMode()
+        }
+        true
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (built && modeAnim?.isRunning != true && !isSettled()) settleStripMode()
+        super.dispatchDraw(canvas)
     }
 
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(oneLayerGuard)
         super.onDetachedFromWindow()
         dismissMoreSuggestionsPanel()
     }
@@ -665,7 +707,7 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         toolbarExpandKey.setOnClickListener(if (!toolbarIsExpandable && !leftKeyIsMenu) null else this) // Myna: + the menu key
         pinnedKeys.visibility = suggestionsStrip.visibility
         isExternalSuggestionVisible = false
-        updateMynaTools() // Myna
+        applyStripMode() // Myna
     }
 
     // Myna: the menu key (2x2 grid) in place of HeliBoard's toolbar arrow, a full 48dp wide like the bird.
@@ -718,31 +760,97 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         return MynaAbcKeyDrawable(context, ink, key)
     }
 
-    // Myna: Gboard's top row. While there is nothing to suggest (no words, no clipboard or screenshot chip), and while
-    // the menu is open, the tools fill the space between the menu key and the bird; suggestions replace them as they
-    // come, with a 120 ms crossfade and nothing moving. Only in the default mode (menu key + suggestions + bird).
-    private fun updateMynaTools() {
-        if (clipboardTabs != null) return // the clipboard's toggle holds the row (showClipboardTabs)
+    /**
+     * Myna: Gboard's top row, the ONE place that sets what it shows ([MynaStripMode.decide] has the rule: buttons in an
+     * empty box and while the menu is open, words once something is typed, the clipboard's toggle while it is open).
+     * Everything that can change the row calls this: new suggestions, a chip, the menu, the clipboard, the cursor moving
+     * (LatinIME.onUpdateSelection), the strip shown again, a new keyboard view. It hides whatever does not belong to the
+     * mode: the buttons, the words (alpha 0, under the buttons), the strip's meme, the more-suggestions panel.
+     *
+     * 2.6.1 (the owner's phone, 2.6.0): in an empty box the buttons AND the predicted words were drawn at once until the
+     * next tap. Cause (measured): the wrapper's animateLayoutChanges faded the words in to alpha 1 whenever they became
+     * visible again (see the init block), and nothing decided the row again when the strip was shown; the code also
+     * returned early when the decision did not change, so the wrong state stayed. Now the words are never faded in by
+     * the layout, one animator drives both alphas together (the words always get 1 minus the buttons), every call that
+     * does not change the mode snaps both layers to the settled state, and a pre-draw guard repairs any frame that
+     * would draw both.
+     */
+    private fun applyStripMode() {
         val words: SuggestedWords? = suggestedWords        // null while the view is still being built
-        // an empty box shows the tools even with a learned first-word prediction, as Gboard does (QA-device-4: once a
-        // name had been learned as a sentence start, every empty box showed it and hid Meme Finder, Clipboard, Vault)
-        val emptyBox = words != null && words.isPrediction && ::listener.isInitialized && (listener as? LatinIME)?.mynaCursorAtBoxStart() == true
-        val show = leftKeyIsMenu && suggestionsStrip.isVisible && !toolbarContainer.isVisible &&
-            (MynaMenu.isShowing || (!isExternalSuggestionVisible && (words == null || words.isEmpty() || emptyBox)))
-        if (show) mynaTools.update()
-        updateMynaMemeSlot(show)
-        if (show == mynaToolsShown) return
-        mynaToolsShown = show
-        if (isAttachedToWindow && isShown) {
-            mynaTools.fade(suggestionsStrip, show)
-        } else {
-            mynaTools.animate().cancel()
-            suggestionsStrip.animate().cancel()
-            mynaTools.alpha = 1f
-            mynaTools.visibility = if (show) VISIBLE else GONE
-            suggestionsStrip.alpha = if (show) 0f else 1f
+        val mode = MynaStripMode.decide(
+            menuKeyMode = leftKeyIsMenu,
+            stripVisible = suggestionsStrip.isVisible,
+            toolbarExpanded = toolbarContainer.isVisible,
+            clipboardOpen = clipboardTabs != null,
+            menuOpen = MynaMenu.isShowing,
+            externalChip = isExternalSuggestionVisible,
+            hasWords = words != null && !words.isEmpty(),
+            boxEmpty = words != null && !words.isEmpty() && mynaBoxEmpty(),
+        )
+        if (mode == MynaStripMode.Mode.TOOLS) mynaTools.update()
+        // (not while the view is being built: the more-suggestions view below is not set yet then, QA-device-4)
+        if (mode == MynaStripMode.Mode.TOOLS && built) dismissMoreSuggestionsPanel()
+        updateMynaMemeSlot(mode != MynaStripMode.Mode.WORDS)
+        mynaToolsShown = mode == MynaStripMode.Mode.TOOLS
+        if (DEBUG_STRIP) android.util.Log.i("MynaStrip", "apply $stripMode->$mode shown=$isShown anim=${modeAnim?.isRunning} " +
+            "tools ${mynaTools.visibility}/${mynaTools.alpha} words ${suggestionsStrip.visibility}/${suggestionsStrip.alpha} n=${words?.size}")
+        if (mode == stripMode) {
+            if (modeAnim?.isRunning != true) settleStripMode()  // same mode: make sure both layers agree with it
+            return
+        }
+        val from = stripMode
+        stripMode = mode
+        stopModeAnim()
+        val canFade = from != MynaStripMode.Mode.CLIPBOARD && mode != MynaStripMode.Mode.CLIPBOARD &&
+            isAttachedToWindow && isShown && android.animation.ValueAnimator.areAnimatorsEnabled()
+        if (!canFade) { settleStripMode(); return }
+        val fromTools = if (mynaTools.visibility == VISIBLE) mynaTools.alpha else 0f
+        val toTools = MynaStripMode.settled(mode).first
+        mynaTools.visibility = VISIBLE
+        modeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = MODE_FADE_MS
+            addUpdateListener {
+                val (t, w) = MynaStripMode.crossfade(fromTools, toTools, it.animatedFraction)
+                mynaTools.alpha = t
+                suggestionsStrip.alpha = w
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { settleStripMode() }
+            })
+            start()
         }
     }
+
+    /** Myna: the box is empty (nothing before or after the cursor, nothing selected). Tests set [boxEmptyForTest]. */
+    private fun mynaBoxEmpty(): Boolean {
+        boxEmptyForTest?.let { return it() }
+        if (!::listener.isInitialized) return false
+        return (listener as? LatinIME)?.mynaBoxIsEmpty() == true
+    }
+
+    private fun stopModeAnim() {
+        modeAnim?.let { it.removeAllListeners(); it.removeAllUpdateListeners(); it.cancel() }
+        modeAnim = null
+        mynaTools.animate().cancel()
+        suggestionsStrip.animate().cancel()
+    }
+
+    /** Myna: both layers exactly as [stripMode] wants them, at once. */
+    private fun settleStripMode() {
+        val (tools, words) = MynaStripMode.settled(stripMode)
+        mynaTools.alpha = 1f
+        mynaTools.visibility = if (tools > 0f) VISIBLE else GONE
+        suggestionsStrip.alpha = words
+    }
+
+    private fun isSettled(): Boolean {
+        val (tools, words) = MynaStripMode.settled(stripMode)
+        val toolsOk = if (tools > 0f) mynaTools.visibility == VISIBLE && mynaTools.alpha == 1f else mynaTools.visibility != VISIBLE
+        return toolsOk && suggestionsStrip.alpha == words
+    }
+
+    /** Tests: what the row shows now. */
+    internal val mynaStripModeNow get() = stripMode
 
     private fun addKeyToPinnedKeys(pinnedKey: ToolbarKey) {
         val original = toolbar.findViewWithTag<ImageButton>(pinnedKey) ?: return
@@ -772,6 +880,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         @JvmField
         var DEBUG_SUGGESTIONS = false
         private const val DEBUG_INFO_TEXT_SIZE_IN_DIP = 6.5f
+        private const val MODE_FADE_MS = 120L // Myna: the buttons/words crossfade
+        /** Myna: debug builds log the row's mode changes (no text, only modes, alphas and counts). */
+        private val DEBUG_STRIP = helium314.keyboard.latin.BuildConfig.DEBUG
         private val TAG = SuggestionStripView::class.java.simpleName
     }
 }

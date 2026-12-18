@@ -167,6 +167,38 @@ object MynaKlipyProvider : MynaGifProvider {
         BASE + MynaGifJson.enc(key) + "/gifs/trending?page=" + (page + 1) + "&per_page=" + perPage(limit) +
             "&content_filter=" + filter(rating) + "&format_filter=gif,webp,jpg"
 
+    /**
+     * Myna 2.6.1: KLIPY's text memes (`static-memes/search`, "Baburao Dev Manush Nikla": Hinglish text already on the
+     * picture), a kind of result the GIF search does not return (`research/gif-providers-2.md`). The Meme Finder shows
+     * them in a lane of their own, never mixed into a GIF lane.
+     */
+    fun memesUrl(key: String, query: String, limit: Int, page: Int, rating: MynaGifProvider.Rating) =
+        BASE + MynaGifJson.enc(key) + "/static-memes/search?q=" + MynaGifJson.enc(query.trim().take(MynaGifFormats.MAX_QUERY_CHARS)) +
+            "&page=" + (page + 1) + "&per_page=" + perPage(limit) + "&content_filter=" + filter(rating)
+
+    /** A text-memes response: pictures (PNG to send, WebP to preview), in the service's order. */
+    fun parseMemes(json: String): MynaGifResults = with(MynaGifJson) {
+        val root = obj(this.json.parseToJsonElement(json)) ?: return MynaGifResults(emptyList(), false)
+        if (root.bool("result") == false) throw MynaGifServiceError()
+        val data = root.o("data") ?: return MynaGifResults(emptyList(), false)
+        val items = data.arr("data")?.mapNotNull { e ->
+            val it = obj(e) ?: return@mapNotNull null
+            if (it.str("type").let { t -> t != null && t != "static_meme" }) return@mapNotNull null // an ad
+            val file = it.o("file") ?: return@mapNotNull null
+            fun r(q: String, f: String) = file.o(q)?.o(f)?.let { x ->
+                secure(x.str("url"))?.let { u -> MynaGifFormats.Rendition(u, x.num("width").toInt(), x.num("height").toInt(), x.num("size")) }
+            }
+            val preview = MynaGifFormats.pickPreview(listOfNotNull(r("sm", "webp"), r("sm", "png"), r("md", "webp"), r("md", "png"),
+                r("hd", "webp"), r("hd", "png"))) ?: return@mapNotNull null
+            val send = MynaGifFormats.pickForSending(listOfNotNull(r("hd", "png"), r("md", "png"), r("sm", "png")))
+                ?: return@mapNotNull null
+            val id = it.str("slug") ?: it.str("id") ?: return@mapNotNull null
+            MynaGifItem(id, it.str("title") ?: "", preview.url, preview.url, preview.width, preview.height, send.url, send.size,
+                null, (r("md", "webp") ?: r("sm", "webp"))?.url)
+        } ?: emptyList()
+        MynaGifResults(items, data.bool("has_next") ?: false)
+    }
+
     override fun parse(json: String): MynaGifResults = with(MynaGifJson) {
         val root = obj(this.json.parseToJsonElement(json)) ?: return MynaGifResults(emptyList(), false)
         if (root.bool("result") == false) throw MynaGifServiceError()

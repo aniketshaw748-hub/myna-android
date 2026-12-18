@@ -340,6 +340,10 @@ Research, Gboard measurements, test results and reviews: `../design/gboard-parit
   keyboard's keys (`MynaEmojiSearch`). With text in the box, up to three angles written on the phone
   (`MynaMemeAngles.derive`: mood, topic words from its tables, taste), one lane each titled with the exact words sent;
   empty box: reaction chips, My taste, Favourites, Recent, Trending. Hold a meme: preview, Send, Save, Less like this.
+  (2.6.1 replaced this layout with the mood drop-down and list described below.) Results are always shown in the
+  service's order: KLIPY's integration rules forbid re-ordering, filtering or hiding Search/Trending results, so the
+  taste only chooses which searches are made and orders the user's own saved memes; "Less like this" lowers a kind in
+  the taste and hides nothing.
   States: off (its switch, what it would search), no key, offline, error, no results. Angles are built ONLY from table
   words (`MynaMemeAngles.vocabulary`, tested with names and numbers): a typed word is never sent, except a description
   the user typed into the Meme Finder's own field and submitted.
@@ -356,6 +360,30 @@ Research, Gboard measurements, test results and reviews: `../design/gboard-parit
   400 ms dwell, off the pill by 48dp cancels, hold-release-still = tap mode, TalkBack = tap mode). LOCAL by default
   (memes on the phone only, else a "GIF" chip with the search words that loads on a tap); the setting "Suggest new
   memes while I type" (`myna_gif_live`, off) allows one request per sentence after 700 ms, cancelled by typing.
+- **2.6.1: the top row's one rule** (`MynaStripMode`, `SuggestionStripView.applyStripMode`): the buttons in an empty
+  box (nothing before or after the cursor) and while the menu is open, the words once something is typed, the
+  clipboard's toggle while it is open; one animator drives both layers (words = 1 - buttons), a call that does not
+  change the mode snaps both to the settled state, the strip shown again decides again, and `dispatchDraw` repairs a
+  frame that would draw both (the 2.6.0 overlap: buttons and predictions together after the emoji panel). Tests:
+  `MynaStripModeTest`.
+- **2.6.1: Meme Finder moods** (design `../design/gboard-parity/meme-finder/v3/`): the mood drop-down lists 12 main
+  moods with 48 subcategories in ONE data file, `MynaMemeMoodTable.kt` (the owner's corrections go there); the logic
+  is `MynaMemeMoods` (lexicon hits + the mood model's probabilities through each subcategory's class links; a main
+  mood scores its best subcategory). Picking a mood shows all its subcategories as a vertical list of lanes (label in
+  melon, the words searched as the title), matching ones first, then "Similar moods" (one lane from 2-3 nearest moods,
+  "Open <mood>"). The drop-down: "For this message" (detected, the chosen one checked), "All moods", Favourites &
+  recent, Trending; two columns when the panel is dragged tall (`MynaEmojiPanel.setTallPanel`: about 520dp, always
+  leaving 400dp of the screen to the app, back to normal when the panel closes). "Powered by KLIPY" sits at the right
+  of the first lane's label and is pinned at the list's foot while that label is out of view. Requests
+  (`MynaMemeLaneLoader`): only lanes on screen or about to be, at most 3 on opening, then one by one after the list
+  rests 220 ms, answers in memory per query for 30 minutes (`MynaMemeLaneCache`, 48 queries, no disk), a busy answer
+  (403/429/503) stops all further requests quietly. The strip's meme offer searches the best subcategory's first
+  phrase (`MynaMemeStrip.withMemeMood`). The phrases are real meme titles, quoted lines and named characters,
+  romanised (KLIPY matches words in titles only: `../design/gboard-parity/research/gif-providers-2.md`); a subcategory
+  with a desi and a global phrase gets a lane for each, desi first for a Hinglish message (`MynaMemeMoods.hinglish`).
+  A "Text memes" lane searches KLIPY's `static-memes/search` for the best desi phrase (PNG pictures, sent through the
+  same insert ladder, `MynaGifInsert` now sniffs GIF / PNG / JPEG / WebP). Tests: `MynaMemeMoodsTest` (tree, uniqueness, 53 chat lines),
+  `MynaMemeLaneLoaderTest`, `MynaMemeRenderTest` (lists at 411 and 360dp, request counts, busy, drop-down).
 - Off-device renders: `MynaMemeRenderTest` writes `app/build/meme-renders/` (top row, Vault header, the four strip
   layouts, chip, Sent, the tray magnified, every Meme Finder state, three looks, 411 and 360 dp).
 

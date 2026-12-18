@@ -5,7 +5,6 @@ import android.content.Context
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.suggestions.MynaEmojiSuggest
-import helium314.keyboard.latin.suggestions.MynaTone
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.prefs
 import java.io.File
@@ -34,40 +33,66 @@ object MynaMemeFinder {
 
     fun live(c: Context) = c.prefs().getBoolean(PREF_LIVE, DEFAULT_LIVE)
 
-    /** One opening of the panel and the searches it made. */
+    /**
+     * One opening of the panel. Myna 2.6.1: it keeps the moods read for the message ([scores]: subcategory ids of
+     * [MynaMemeMoods] and their scores, table data only), the mood chosen in the drop-down ([selected]) and the strip's
+     * own offer handed over ([seed]); never the message itself.
+     */
     class Session(
-        /** The angles for the message (empty: the empty-box state). */
-        val angles: List<MynaMemeAngles.Angle>,
-        /** The mood the selector shows (from the message, or picked by the user). */
-        var mood: MynaTone.Tone?,
+        val scores: Map<String, Float>,
+        var selected: String,
         /** Opened from the top row or the strip: the panel takes the keyboard (no emoji bottom bar). */
         val full: Boolean,
-    )
+        val seed: List<MynaMemeAngles.Angle> = emptyList(),
+        /** The message reads as Hinglish: a subcategory's desi search comes before its global one. */
+        val desiFirst: Boolean = true,
+    ) {
+        /** The searches of the chosen mood (what the off state says it would search). */
+        val angles: List<MynaMemeAngles.Angle> get() = MynaMemeMoods.sections(selected, scores, seed = seed).flatMap { it.lanes }
+    }
 
     @Volatile var session: Session? = null
         private set
 
     /**
-     * Opens the Meme Finder. [angles]: the strip's own angles (its tray's More), else derived from the sentence at the
-     * cursor now. [full]: the panel takes the whole keyboard (top row, strip); false from the emoji panel's GIFs tab.
+     * The moods of the sentence at the cursor, read ON THE PHONE: the mood model's probabilities (or the rules') and the
+     * table's lexicon ([MynaMemeMoods.scores]). A sensitive sentence gives none.
+     */
+    class Reading(val scores: Map<String, Float>, val topic: List<MynaMemeAngles.Angle>, val desiFirst: Boolean)
+
+    fun readMessage(): Reading {
+        val (tokens, reading) = MynaEmojiSuggest.messageReading() ?: return Reading(emptyMap(), emptyList(), true)
+        if (reading?.sensitive == true) return Reading(emptyMap(), emptyList(), true)
+        return Reading(MynaMemeMoods.scores(tokens, MynaMemeMoods.classProbs(reading)), MynaMemeMoods.topicSeed(tokens),
+            MynaMemeMoods.hinglish(tokens))
+    }
+
+    /**
+     * A session for the message now (or the empty box): the drop-down on the best mood ([MynaMemeMoods.selectedFor]);
+     * [seed] (the strip's offer) or else the message's topic search ("late again") comes first.
+     */
+    fun sessionFor(full: Boolean, seed: List<MynaMemeAngles.Angle> = emptyList()): Session {
+        val r = readMessage()
+        return Session(r.scores, MynaMemeMoods.selectedFor(r.scores), full, seed.ifEmpty { r.topic }, r.desiFirst)
+    }
+
+    /**
+     * Opens the Meme Finder. [angles]: the strip's own offer (its tray's More), shown first; the moods come from the
+     * sentence at the cursor now. [full]: the panel takes the whole keyboard (top row, strip); false from the emoji
+     * panel's GIFs tab.
      */
     @JvmStatic
     @JvmOverloads
     fun open(angles: List<MynaMemeAngles.Angle>?, full: Boolean = true) {
-        val ctx = MynaEmojiSuggest.messageContext()
-        val tone = ctx?.second
-        val a = angles ?: ctx?.let { (tokens, t) -> MynaMemeAngles.derive(tokens, t, taste().topKinds(t?.name)) } ?: emptyList()
-        session = Session(a, a.firstOrNull()?.mood ?: tone?.takeIf { it != MynaTone.Tone.NEUTRAL }, full)
+        session = sessionFor(full, angles.orEmpty())
         MynaGif.requestOpen("", MynaGifGate.Cause.OPENED_GIF_TAB)
         KeyboardSwitcher.getInstance().setEmojiKeyboard()
     }
 
-    /** The emoji panel's GIFs tab: the same panel inside the emoji panel (angles from the message too). */
+    /** The emoji panel's GIFs tab: the same panel inside the emoji panel (moods from the message too). */
     fun sessionForTab(): Session {
         session?.let { if (!it.full) return it }
-        val ctx = MynaEmojiSuggest.messageContext()
-        val a = ctx?.let { (tokens, t) -> MynaMemeAngles.derive(tokens, t, taste().topKinds(t?.name)) } ?: emptyList()
-        return Session(a, a.firstOrNull()?.mood ?: ctx?.second?.takeIf { it != MynaTone.Tone.NEUTRAL }, full = false).also { session = it }
+        return sessionFor(full = false).also { session = it }
     }
 
     /** The panel closed for good (not into its search field): the session ends. */
@@ -145,7 +170,10 @@ object MynaMemeFinder {
 
     fun unfavourite(c: Context, id: String) { val app = c.applicationContext; io.execute { library(app).unfavourite(id) } }
 
-    /** "Less like this": the meme hidden, its kinds weigh less. */
+    /**
+     * "Less like this": its kinds weigh less in the taste (which searches it adds). KLIPY's results themselves are never
+     * hidden, filtered or re-ordered on the phone (its integration rules, 2.6.1).
+     */
     fun lessLike(item: MynaGifItem, angle: MynaMemeAngles.Angle?) {
         if (!mayLearn()) return
         io.execute { tasteLoaded?.let { it.lessLike(item.id, MynaMemeAngles.kindsOf(item.title, angle?.words)); saveTaste(it) } }

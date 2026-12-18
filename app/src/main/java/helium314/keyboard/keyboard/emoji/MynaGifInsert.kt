@@ -46,9 +46,16 @@ object MynaGifInsert {
         return after == expected
     }
 
-    /** What to do with a GIF for a box that declares [declared] types. Pure, unit tested. */
+    /** What to do with a GIF (or a [mime] picture meme) for a box that declares [declared] types. Pure, unit tested. */
     enum class Plan { COMMIT, CLIPBOARD }
-    fun plan(declared: Collection<String>): Plan = if (VaultInsert.accepts(declared, MIME)) Plan.COMMIT else Plan.CLIPBOARD
+    @JvmOverloads
+    fun plan(declared: Collection<String>, mime: String = MIME): Plan = if (VaultInsert.accepts(declared, mime)) Plan.COMMIT else Plan.CLIPBOARD
+
+    /**
+     * Myna 2.6.1: the types a sent item may be: a GIF, or a picture meme from KLIPY's text memes (PNG, JPEG, WebP),
+     * told by the file's own bytes, never by its name.
+     */
+    val SENDABLE = setOf(MIME, "image/png", "image/jpeg", "image/webp")
 
     /** The box now takes a GIF from the keyboard (else a GIF is copied, and Share is offered on the hold card). */
     fun takesGifs(ime: LatinIME): Boolean =
@@ -87,17 +94,18 @@ object MynaGifInsert {
         val ei = ime.currentInputEditorInfo ?: return done(Outcome.Failed)
         val app = ime.applicationContext
         MynaGif.worker.execute {
-            val file = runCatching { download(app, item, cancelled) }.getOrNull()
+            val got = runCatching { download(app, item, cancelled) }.getOrNull()
             MynaGif.main.post {
-                if (file == null || cancelled()) { done(Outcome.Failed); return@post }
+                if (got == null || cancelled()) { done(Outcome.Failed); return@post }
+                val (file, mime) = got
                 if (ime.currentInputEditorInfo !== ei) { done(Outcome.Failed); return@post } // the box changed meanwhile
                 if (!ime.isInputViewShown) { done(Outcome.Failed); return@post } // the keyboard hid meanwhile: never insert then
                 val uri = runCatching { FileProvider.getUriForFile(ime, authority(ime), file) }.getOrNull() ?: return@post done(Outcome.Failed)
                 val declared = EditorInfoCompat.getContentMimeTypes(ei).toList()
                 val ic = ime.currentInputConnection
                 val before = runCatching { ic?.getTextBeforeCursor(UNDO_WINDOW, 0)?.toString() }.getOrNull()
-                val ok = plan(declared) == Plan.COMMIT && commit(ime, ei, uri, item.title)
-                if (!ok) { toClipboard(ime, uri, ei, item.title); done(Outcome.Copied); return@post }
+                val ok = plan(declared, mime) == Plan.COMMIT && commit(ime, ei, uri, item.title, mime)
+                if (!ok) { toClipboard(ime, uri, ei, item.title, mime); done(Outcome.Copied); return@post }
                 // did the app put it into the text box? (it answers commitContent first, then edits: look a moment later)
                 MynaGif.main.postDelayed({
                     val after = runCatching { ic?.getTextBeforeCursor(UNDO_WINDOW, 0)?.toString() }.getOrNull()
@@ -118,14 +126,15 @@ object MynaGifInsert {
     fun share(ime: LatinIME, item: MynaGifItem) {
         val app = ime.applicationContext
         MynaGif.worker.execute {
-            val file = runCatching { download(app, item) { false } }.getOrNull()
+            val got = runCatching { download(app, item) { false } }.getOrNull()
             MynaGif.main.post {
-                if (file == null) { toast(ime.getString(R.string.myna_gif_error_send)); return@post }
+                if (got == null) { toast(ime.getString(R.string.myna_gif_error_send)); return@post }
+                val (file, mime) = got
                 val uri = runCatching { FileProvider.getUriForFile(ime, authority(ime), file) }.getOrNull() ?: return@post
                 val send = Intent(Intent.ACTION_SEND).apply {
-                    type = MIME
+                    type = mime
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    clipData = ClipData(ClipDescription(item.title.ifBlank { "GIF" }, arrayOf(MIME)), ClipData.Item(uri))
+                    clipData = ClipData(ClipDescription(item.title.ifBlank { "GIF" }, arrayOf(mime)), ClipData.Item(uri))
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 runCatching {
@@ -136,7 +145,7 @@ object MynaGifInsert {
         }
     }
 
-    private fun download(c: Context, item: MynaGifItem, cancelled: () -> Boolean): File {
+    private fun download(c: Context, item: MynaGifItem, cancelled: () -> Boolean): Pair<File, String> {
         val dir = sendDir(c)
         dir.mkdirs()
         val now = System.currentTimeMillis()
@@ -144,25 +153,27 @@ object MynaGifInsert {
         // the preview's bytes when it is the same file (no second download), else a download
         val bytes = MynaGif.cacheFor(c, item.gifUrl).get(item.gifUrl)
             ?: MynaGifClient.get(c, item.gifUrl, MynaGifGate.Cause.PICKED_GIF, MAX_GIF_BYTES, cancelled)
-        if (VaultInsert.sniff(bytes.copyOf(minOf(bytes.size, 16))) != MIME) throw java.io.IOException("not a gif")
-        val f = File(dir, UUID.randomUUID().toString().take(12) + ".gif") // never the GIF's title or the query
+        val mime = VaultInsert.sniff(bytes.copyOf(minOf(bytes.size, 16)))?.takeIf { it in SENDABLE }
+            ?: throw java.io.IOException("not a gif or picture")
+        val ext = when (mime) { "image/png" -> ".png"; "image/jpeg" -> ".jpg"; "image/webp" -> ".webp"; else -> ".gif" }
+        val f = File(dir, UUID.randomUUID().toString().take(12) + ext) // never the GIF's title or the query
         f.writeBytes(bytes)
-        return f
+        return f to mime
     }
 
-    private fun commit(ime: LatinIME, ei: EditorInfo, uri: Uri, title: String): Boolean {
+    private fun commit(ime: LatinIME, ei: EditorInfo, uri: Uri, title: String, mime: String): Boolean {
         val ic = ime.currentInputConnection ?: return false
-        val info = InputContentInfoCompat(uri, ClipDescription(title.ifBlank { "GIF" }, arrayOf(MIME)), null)
+        val info = InputContentInfoCompat(uri, ClipDescription(title.ifBlank { "GIF" }, arrayOf(mime)), null)
         return try {
             InputConnectionCompat.commitContent(ic, ei, info, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
         } catch (e: Exception) { false }
     }
 
-    private fun toClipboard(ime: LatinIME, uri: Uri, ei: EditorInfo, title: String) {
+    private fun toClipboard(ime: LatinIME, uri: Uri, ei: EditorInfo, title: String, mime: String) {
         val app = appName(ime, ei.packageName)
         try {
             val cm = ime.getSystemService(ClipboardManager::class.java) ?: throw IllegalStateException()
-            cm.setPrimaryClip(ClipData(ClipDescription(title.ifBlank { "GIF" }, arrayOf(MIME)), ClipData.Item(uri)))
+            cm.setPrimaryClip(ClipData(ClipDescription(title.ifBlank { "GIF" }, arrayOf(mime)), ClipData.Item(uri)))
             // readable by any app that reads the clipboard: gone after a minute if it is still the clip
             MynaGif.main.postDelayed({
                 runCatching { if (cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri == uri) cm.clearPrimaryClip() }

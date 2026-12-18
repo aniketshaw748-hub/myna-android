@@ -71,7 +71,11 @@ class MynaMemeTaste {
     /** The My taste row: every kind with something learned, any mood, best first. */
     fun row(): List<String> = topKinds(null, knownKinds.size)
 
-    /** [items] re-ranked by taste for [mood] (a stable sort: the service's order breaks ties), hidden ones out. */
+    /**
+     * [items] re-ranked by taste for [mood] (a stable sort: the given order breaks ties), hidden ones out. Myna 2.6.1:
+     * NEVER for a GIF service's results (KLIPY's rules: no re-ordering, filtering or hiding of Search or Trending
+     * results); only for the user's own saved memes.
+     */
     fun <T> rerank(items: List<T>, mood: String?, id: (T) -> String, kinds: (T) -> List<String>): List<T> =
         items.filter { !isHidden(id(it)) }.withIndex()
             .sortedWith(compareByDescending<IndexedValue<T>> { iv -> kinds(iv.value).maxOfOrNull { score(it, mood) } ?: 0f }.thenBy { it.index })

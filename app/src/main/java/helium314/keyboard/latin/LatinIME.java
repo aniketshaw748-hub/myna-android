@@ -1036,6 +1036,9 @@ public class LatinIME extends InputMethodService implements
                                   int composingSpanStart, int composingSpanEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, composingSpanStart, composingSpanEnd);
         MynaLearn.INSTANCE.onSelectionChanged(this, composingSpanStart, composingSpanEnd); // Myna: notice a dictated word fixed by hand
+        // Myna: the box changed (typed, emptied by the app, the cursor moved): the top row decides again what it shows,
+        // after the expected selection below is updated
+        if (hasSuggestionStripView()) mSuggestionStripView.post(mSuggestionStripView::mynaRefreshStripMode);
         if (DebugFlags.DEBUG_ENABLED) {
             Log.i(TAG, "onUpdateSelection: oss=" + oldSelStart + ", ose=" + oldSelEnd
                     + ", nss=" + newSelStart + ", nse=" + newSelEnd
@@ -1630,6 +1633,16 @@ public class LatinIME extends InputMethodService implements
     public boolean mynaCursorAtBoxStart() {
         final RichInputConnection c = mInputLogic.mConnection;
         return c.getExpectedSelectionStart() == 0 && !c.hasSelection();
+    }
+
+    /**
+     * Myna: the box is empty: the cursor at the start, nothing selected and nothing after it (the top row shows its
+     * buttons then, MynaStripMode). Asks the app for text after the cursor only when the cursor is at the start.
+     */
+    public boolean mynaBoxIsEmpty() {
+        if (!mynaCursorAtBoxStart()) return false;
+        final CharSequence after = mInputLogic.mConnection.getTextAfterCursor(1, 0);
+        return after == null || after.length() == 0;
     }
 
     // Hooks for hardware keyboard

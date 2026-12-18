@@ -197,8 +197,9 @@ class MynaMoodTest {
         assertNotNull(c); c!!
         assertTrue(c.model)
         assertEquals(0.71f, c.confidence, 1e-6f)
-        // topics in message order ("wah" is the "kya baat hai" topic), the class table's first sarcastic phrase
-        assertEquals(listOf("kya baat hai", "slow clap", "late"), (listOf(c.angle) + c.alternatives).map { it.words })
+        // topics in message order ("wah" is the "kya baat hai" topic); (2.6.1) the best meme mood, Sarcasm > Wow great, has
+        // the same desi search "kya baat hai" for this Hinglish message, so it is not repeated; the class table's phrase last
+        assertEquals(listOf("kya baat hai", "late", "slow clap"), (listOf(c.angle) + c.alternatives).map { it.words })
         // NEUTRAL with a high p(meme): the neutral row of the table
         val n = MynaMemeStrip.candidate(emptyList(), MynaMood.result(probs(Tone.NEUTRAL, 0.9f, 0.6f), rules, false),
             MynaMemeAngles.tokens("good morning everyone "), emptyList())
