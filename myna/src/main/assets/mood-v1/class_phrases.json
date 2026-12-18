@@ -1,0 +1,13 @@
+{
+  "_note": "Class -> search phrases table, written once on DEV (2026-12-17). Best first. Used by every classifier's 'class table' Q2 method; topic words come from MynaMemeAngles.TOPICS via the M0 angles.",
+  "sarcastic": ["slow clap", "this is fine", "eye roll", "sure jan"],
+  "joking": ["laughing hard", "crying laughing", "lol", "roast"],
+  "annoyed": ["facepalm", "angry", "frustrated", "why"],
+  "sad": ["crying", "sad", "heartbroken", "virtual hug"],
+  "affectionate": ["love you", "hug", "proud of you", "cute"],
+  "celebrating": ["celebration dance", "congratulations", "lets go", "party"],
+  "grateful": ["thank you", "thank you bow", "lifesaver", "grateful"],
+  "shocked": ["shocked", "what", "omg", "mind blown"],
+  "awkward": ["oops", "awkward", "awkward smile", "cringe"],
+  "neutral": ["ok", "thumbs up", "good morning"]
+}

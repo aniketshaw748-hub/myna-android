@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "search" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M18,10.5C18,11.93 17.6,13.26 16.91,14.4Q17.22,14.57 17.53,14.87L22.08,19.42Q23.4,20.75 22.08,22.08Q20.75,23.4 19.42,22.08L14.87,17.53Q14.57,17.22 14.4,16.91C13.26,17.6 11.93,18 10.5,18C6.36,18 3,14.64 3,10.5C3,6.36 6.36,3 10.5,3C14.64,3 18,6.36 18,10.5ZM14.75,10.5C14.75,8.15 12.85,6.25 10.5,6.25C8.15,6.25 6.25,8.15 6.25,10.5C6.25,12.85 8.15,14.75 10.5,14.75C12.85,14.75 14.75,12.85 14.75,10.5Z" />
+</vector>

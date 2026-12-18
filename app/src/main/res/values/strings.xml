@@ -24,6 +24,73 @@
     <string name="suggest_emojis">Suggest emojis</string>
     <!-- Description for option to suggest emojis -->
     <string name="suggest_emojis_summary">Use emoji dictionary in normal suggestions</string>
+    <!-- Myna: the emoji suggestion switch (MynaEmojiSuggest), same setting as suggest_emojis -->
+    <string name="myna_suggest_emojis" translatable="false">Emoji suggestions</string>
+    <string name="myna_suggest_emojis_summary" translatable="false">Show a matching emoji at the right end of the suggestions while you type. Tap it to add it after the word</string>
+    <!-- Myna: sub-switch of the emoji suggestions: the emoji follows the tone of the sentence (MynaTone) -->
+    <string name="myna_emoji_mood" translatable="false">Match the mood of the message</string>
+    <!-- Myna: description for myna_emoji_mood -->
+    <!-- Myna: the on-device mood model switch (MynaMood) and its state -->
+    <string name="myna_mood_model" translatable="false">Smarter mood reading (on-device model)</string>
+    <string name="myna_mood_model_summary" translatable="false">A small model on this phone reads the mood of your message for emoji and meme suggestions. Nothing you type leaves the phone. %s</string>
+    <string name="myna_mood_model_ready" translatable="false">Model: ready.</string>
+    <string name="myna_mood_model_loaded" translatable="false">Model: ready, in memory now.</string>
+    <string name="myna_mood_model_missing" translatable="false">Model: not installed, so the built-in rules read the mood.</string>
+    <string name="myna_emoji_mood_summary" translatable="false">Reads the sentence you are typing, on this phone only, so a joke gets a laughing emoji and sarcasm an eye-roll instead of a thumbs-up</string>
+    <!-- Myna: the emoji panel's first section, the emoji for the tone of the sentence just typed -->
+    <string name="myna_emoji_header_for_message" translatable="false">For this message</string>
+    <!-- Myna: the emoji panel (MynaEmojiPanel) and its search (MynaEmojiSearch) -->
+    <string name="myna_emoji_search_hint" translatable="false">Search emoji</string>
+    <string name="myna_emoji_search_nothing" translatable="false">No emoji found</string>
+    <string name="myna_emoji_recents_empty" translatable="false">Emoji you use show up here</string>
+    <string name="myna_emoji_header_recents" translatable="false">Recently used</string>
+    <string name="myna_emoji_header_smileys" translatable="false">Smileys and emotions</string>
+    <string name="myna_emoji_header_people" translatable="false">People</string>
+    <string name="myna_emoji_header_nature" translatable="false">Animals and nature</string>
+    <string name="myna_emoji_header_food" translatable="false">Food and drink</string>
+    <string name="myna_emoji_header_travel" translatable="false">Travel and places</string>
+    <string name="myna_emoji_header_activities" translatable="false">Activities</string>
+    <string name="myna_emoji_header_objects" translatable="false">Objects</string>
+    <string name="myna_emoji_header_symbols" translatable="false">Symbols</string>
+    <string name="myna_emoji_header_flags" translatable="false">Flags</string>
+    <string name="myna_emoji_close_search" translatable="false">Back to emoji</string>
+    <!-- Myna: GIFs and memes (MynaGif*, off by default; the only keyboard feature that uses the internet) -->
+    <string name="myna_gifs" translatable="false">GIFs and memes (uses the internet)</string>
+    <string name="myna_gifs_summary" translatable="false">Adds Meme Finder (its button on the top row, the GIFs page in the emoji panel, memes in the suggestions). Only the search words shown are sent to %1$s. Your message never is.</string>
+    <string name="myna_gifs_summary_no_key" translatable="false">This build has no GIF key, so GIF search can\'t work yet (the key is added when the app is built). Only what you search for would be sent to %1$s. Your typing never is.</string>
+    <string name="myna_gif_rating" translatable="false">GIF content</string>
+    <string name="myna_gif_rating_g" translatable="false">Strictest (G)</string>
+    <string name="myna_gif_rating_pg" translatable="false">PG</string>
+    <string name="myna_gif_rating_pg13" translatable="false">PG-13</string>
+    <string name="myna_gif_live" translatable="false">Suggest new memes while I type</string>
+    <string name="myna_gif_live_summary" translatable="false">Sends the short search words, never your message, about once a sentence. Off: only memes saved on this phone are suggested</string>
+    <string name="myna_gif_data_saver" translatable="false">GIF data saver</string>
+    <string name="myna_gif_data_saver_summary" translatable="false">Show still pictures instead of moving previews. The GIF you send still moves</string>
+    <string name="myna_gif_clear_recents" translatable="false">Recent GIFs</string>
+    <string name="myna_gif_clear_recents_summary" translatable="false">Clear the GIFs you sent lately and the cached previews</string>
+    <string name="myna_gif_clear_recents_confirm" translatable="false">Clear your recent GIFs?</string>
+    <string name="myna_gif_clear_recents_done" translatable="false">Recent GIFs cleared</string>
+    <string name="myna_gif_tab_emoji" translatable="false">Emoji</string>
+    <string name="myna_gif_tab_gifs" translatable="false">GIFs</string>
+    <string name="myna_gif_chip" translatable="false">GIF</string>
+    <string name="myna_gif_chip_description" translatable="false">GIFs for %1$s</string>
+    <string name="myna_gif_search_enter" translatable="false">Press enter to search GIFs</string>
+    <string name="myna_gif_recent" translatable="false">Recent</string>
+    <string name="myna_gif_trending" translatable="false">Trending</string>
+    <string name="myna_gif_cell" translatable="false">GIF</string>
+    <string name="myna_gif_loading" translatable="false">Loading GIFs…</string>
+    <string name="myna_gif_off" translatable="false">GIFs are off here</string>
+    <string name="myna_gif_needs_key" translatable="false">GIF search needs a key: see Settings</string>
+    <string name="myna_gif_offline" translatable="false">You\'re offline. GIFs need the internet. Tap to try again</string>
+    <string name="myna_gif_busy" translatable="false">GIF search is busy right now, try again later</string>
+    <string name="myna_gif_bad_key" translatable="false">%1$s refused this build\'s key. Tap to try again</string>
+    <string name="myna_gif_error" translatable="false">%1$s didn\'t answer. Tap to try again</string>
+    <string name="myna_gif_nothing" translatable="false">No GIFs for “%1$s”</string>
+    <string name="myna_gif_nothing_trending" translatable="false">No GIFs right now</string>
+    <string name="myna_gif_error_send" translatable="false">Couldn\'t get that GIF. Check the internet and try again</string>
+    <string name="myna_gif_share" translatable="false">Share GIF</string>
+    <string name="myna_gif_not_taken" translatable="false">%1$s does not take GIFs from keyboards. Copied: paste it, or hold the GIF for Share</string>
+    <string name="myna_gif_not_taken_no_copy" translatable="false">%1$s does not take GIFs from keyboards. Hold the GIF for Share</string>
     <!-- Option to perform inline emoji search -->
     <string name="inline_emoji_search">Inline emoji search</string>
     <!-- Description for option to perform inline emoji search -->
@@ -143,13 +210,26 @@
     <!-- Description for more_autocorrect -->
     <string name="more_autocorrect_summary">Auto-correct even when not explicitly requested by the input field</string>
     <!-- Myna: option to turn aim assist on or off -->
+    <!-- Myna: careful autocorrect switch (MynaCarefulAutocorrect) -->
+    <string name="myna_careful_autocorrect" translatable="false">Careful autocorrect</string>
+    <!-- Myna: description for myna_careful_autocorrect -->
+    <string name="myna_careful_autocorrect_summary" translatable="false">Only correct when sure: never names you capitalise, short words or words of your other language, and not in name, address or search boxes</string>
+    <!-- Myna: typed punctuation moves the automatic space -->
+    <string name="myna_punctuation_moves_space" translatable="false">Punctuation goes before the space</string>
+    <!-- Myna: description for myna_punctuation_moves_space -->
+    <string name="myna_punctuation_moves_space_summary" translatable="false">Typing . , ! ? or a closing bracket right after a space puts it after the word: \"the. \"</string>
     <string name="myna_aim_assist" translatable="false">Aim assist</string>
     <!-- Myna: description for myna_aim_assist -->
     <string name="myna_aim_assist_summary" translatable="false">Fix a tap that slips onto the next key, even when it spells another real word (\"if\" for \"of\"), and learn where your thumbs land</string>
     <!-- Myna: title of the "letter-by-letter guessing" switch (MynaKeyTargets) -->
     <string name="myna_bigger_likely_keys" translatable="false">Bigger likely keys</string>
     <!-- Myna: description for myna_bigger_likely_keys -->
-    <string name="myna_bigger_likely_keys_summary" translatable="false">Near the edge of a key, type the letter that fits the word so far (experimental)</string>
+    <string name="myna_bigger_likely_keys_summary" translatable="false">Near the edge of a key, type the letter that fits the word so far. Learns from your typing; nothing looks different</string>
+    <!-- Myna: forget what "Bigger likely keys" learned from typing (MynaKeyTargets.reset) -->
+    <string name="myna_bigger_likely_keys_reset" translatable="false">Reset what it learned</string>
+    <string name="myna_bigger_likely_keys_reset_summary" translatable="false">Forget the letters and words Bigger likely keys learned from your typing</string>
+    <string name="myna_bigger_likely_keys_reset_confirm" translatable="false">Forget what Bigger likely keys learned from your typing? It starts again from the dictionary.</string>
+    <string name="myna_bigger_likely_keys_reset_done" translatable="false">Forgotten</string>
     <!-- Option to change the confidence level of the auto correction -->
     <string name="auto_correction_confidence">Auto-correction confidence</string>
     <!-- Option to enable auto correction for shortcuts (will correct shortcut to the actual word) -->

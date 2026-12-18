@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "heart" (ink and melon), from design/gboard-parity/meme-finder/gen-icons.mjs. Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:name="ink" android:fillColor="?attr/mynaIconInk" android:pathData="M12,21.2C11.6,21.2 11.2,21 10.9,20.8C6.1,17.2 2.5,13.9 2.5,9.6C2.5,6.6 4.8,4.2 7.7,4.2C9.5,4.2 11,5.1 12,6.5C13,5.1 14.5,4.2 16.3,4.2C19.2,4.2 21.5,6.6 21.5,9.6C21.5,13.9 17.9,17.2 13.1,20.8C12.8,21 12.4,21.2 12,21.2Z" />
+    <path android:name="accent" android:fillColor="?attr/mynaIconAccent" android:pathData="M5.8,9a1.8,1.8 0 1,0 3.6,0a1.8,1.8 0 1,0 -3.6,0Z" />
+</vector>

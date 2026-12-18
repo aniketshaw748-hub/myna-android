@@ -218,7 +218,7 @@ open class KeyboardBuilder<KP : KeyboardParams>(protected val mContext: Context,
     private fun endRow() {
         val rightEdgeKey = mRightEdgeKey
         if (rightEdgeKey != null) {
-            rightEdgeKey.markAsRightEdge(mParams)
+            rightEdgeKey.extendToKeyboardRight(mParams) // Myna: was markAsRightEdge (stopped at the padding line)
             mCurrentY += rightEdgeKey.height + rightEdgeKey.verticalGap
             mRightEdgeKey = null
         }
@@ -229,16 +229,22 @@ open class KeyboardBuilder<KP : KeyboardParams>(protected val mContext: Context,
     private fun endKey(key: Key) {
         mParams.onAddKey(key)
         if (mLeftEdge && !key.isSpacer) {
-            key.markAsLeftEdge(mParams)
+            key.extendToKeyboardLeft(mParams) // Myna: was markAsLeftEdge (stopped at the padding line)
             mLeftEdge = false
         }
         if (mTopEdge) {
-            key.markAsTopEdge(mParams)
+            key.extendToKeyboardTop() // Myna: was markAsTopEdge (stopped at the top padding: a dead strip above the top row)
+        }
+        if (mBottomRow && !key.isSpacer) {
+            key.extendToKeyboardBottom(mParams) // Myna: the bottom padding types the bottom row, like Gboard's space bar
         }
         if (!key.isSpacer) {
             mRightEdgeKey = key
         }
     }
+
+    // Myna: keys of the last row take touches down to the keyboard's bottom (not on emoji pages, whose height grows later)
+    private var mBottomRow = false
 
     private fun endKeyboard() {
         mParams.removeRedundantPopupKeys()
@@ -252,13 +258,16 @@ open class KeyboardBuilder<KP : KeyboardParams>(protected val mContext: Context,
         // (though in the end we could just not touch it at all, final used value is the same as the one before resetting)
         mCurrentY = 0
         startKeyboard()
-        for (row in keysInRows) {
+        val lastRow = if (mParams.mId.element.isEmojiLayout) -1 else keysInRows.indexOfLast { row -> row.any { !it.isSpacer } }
+        keysInRows.forEachIndexed { index, row ->
+            mBottomRow = index == lastRow
             startRow()
             for (keyParams in row) {
                 endKey(keyParams.createKey())
             }
             endRow()
         }
+        mBottomRow = false
         endKeyboard()
     }
 

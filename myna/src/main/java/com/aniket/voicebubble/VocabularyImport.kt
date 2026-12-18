@@ -124,6 +124,8 @@ object VocabularyImport {
             return Result(source, words, shortcuts, 0, "Turn on Myna keyboard first, then import again.")
         val added = runCatching { link.addWords(words) + link.addShortcuts(shortcuts) }
             .onFailure { Log.w(TAG, "import: keyboard refused the words", it) }.getOrDefault(0)
+        if (found.lines.isNotEmpty()) runCatching { link.learnSentences(found.lines) }
+            .onFailure { Log.w(TAG, "import: keyboard refused the sentences", it) }
         return Result(source, words, shortcuts, added)
     }
 
@@ -135,6 +137,8 @@ object VocabularyImport {
         val words = LinkedHashSet<String>()
         val shortcuts = LinkedHashMap<String, String>()
         val formats = LinkedHashSet<String>().apply { firstFormat?.let { add(it) } }
+        /** The user's own chat lines (memory only), for next-word learning. */
+        val lines = ArrayList<String>()
 
         fun isEmpty() = words.isEmpty() && shortcuts.isEmpty()
         fun full() = words.size >= MAX_WORDS
@@ -275,6 +279,7 @@ object VocabularyImport {
         found.formats.add(CHAT)
         val link = Keyboard.link
         ChatWords.words(context, text) { w -> link != null && link.isWord(w) }.forEach { found.word(it) }
+        found.lines.addAll(ChatWords.ownLines(context, text)) // which word follows which, from the user's own messages
     }
 
     private val COMBINED_WORD = Regex("(?m)^\\s*word=")

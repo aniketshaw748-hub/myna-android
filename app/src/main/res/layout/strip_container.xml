@@ -18,12 +18,7 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         style="?attr/suggestionStripViewStyle" />
-    <LinearLayout
-        android:id="@+id/emoji_tab_strip"
-        android:orientation="horizontal"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        style="?attr/suggestionStripViewStyle" />
+    <!-- Myna: no emoji tab strip here any more: the emoji panel (MynaEmojiPanel) has its own top row -->
     <HorizontalScrollView
         android:id="@+id/clipboard_strip_scroll_view"
         android:layout_width="match_parent"

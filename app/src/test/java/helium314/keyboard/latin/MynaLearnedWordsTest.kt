@@ -60,6 +60,27 @@ class MynaLearnedWordsTest {
         assertEquals(listOf("Kubernetes"), MynaLearnedWords.fallbackPersonalWords())
     }
 
+    @Test fun `imported words are remembered across a restart`() {
+        MynaLearnedWords.noteImported(listOf("Kubernetes", "teh"))
+        MynaLearnedWords.init(context)
+        assertTrue(MynaLearnedWords.wasImported("teh")) // the typo clean-up keeps it
+        assertTrue(MynaLearnedWords.wasImported("kubernetes"))
+        assertFalse(MynaLearnedWords.wasImported("pelicona"))
+    }
+
+    @Test fun `clearing what was learned also removes the emoji picks and the clean-up's copies`() {
+        val d = File(context.filesDir, "myna").apply { mkdirs() }
+        val picks = File(d, "emoji_picks.txt").apply { writeText("pizza\t🍕\t3\t1\n") }
+        val bak = File(d, "protected_words.txt.bak-before-cleanup").apply { writeText("teh\n") }
+        val removed = File(d, MynaTypoCleanup.REMOVED_FILE).apply { writeText("teh\n") }
+        MynaLearnedWords.clearLearning()
+        assertFalse(bak.exists())
+        assertFalse(removed.exists())
+        val until = System.currentTimeMillis() + 5000 // the picks file goes on the emoji thread
+        while (picks.exists() && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertFalse(picks.exists())
+    }
+
     @Test fun `a learned word goes only to Myna's store, and removing it never touches Android's dictionary`() {
         Robolectric.setupContentProvider(WorkingUserDictionary::class.java, UserDictionary.AUTHORITY)
         assertTrue(MynaLearnedWords.addLearnedWord("Kubernetes"))

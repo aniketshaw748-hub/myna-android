@@ -45,6 +45,8 @@ object MynaLearnedWords {
     /** What [isProtectedFromAutoCorrection] reads: the protected words' keys, replaced whole after every change. */
     @Volatile private var protectedKeys: Set<String> = emptySet()
     private var fallbackPersonal = WordFile(null, FALLBACK_MAX_WORDS, evictOldest = false)
+    /** Words the user imported (Myna's Words, the vocabulary sync, Gboard / WhatsApp / word-list import): never typos. */
+    private var imported = WordFile(null, FALLBACK_MAX_WORDS)
     private val kept = KeptWordCounter()
     private var keptLoaded = false
     private var keptUnsaved = false
@@ -57,7 +59,10 @@ object MynaLearnedWords {
     private val removals = AtomicLong()
     private val removedAt = HashMap<String, Long>()
 
+    private var appContext: Context? = null
+
     fun init(context: Context) {
+        appContext = context.applicationContext
         val d = File(context.filesDir, "myna")
         synchronized(lock) {
             dir = d
@@ -68,6 +73,7 @@ object MynaLearnedWords {
         }
         synchronized(personalLock) {
             fallbackPersonal = WordFile(File(d, "personal_words.txt"), FALLBACK_MAX_WORDS, evictOldest = false)
+            imported = WordFile(File(d, "imported_words.txt"), FALLBACK_MAX_WORDS)
         }
     }
 
@@ -136,6 +142,16 @@ object MynaLearnedWords {
 
     /** Personalized suggestions went off (or the user history was cleared): what was learned from typing goes. */
     fun clearLearning() {
+        MynaPhrases.clear() // whole-phrase suggestions are learned from typing too
+        // the emoji picks hold typed trigger words; the letter model's prefix counts spell typed words' first letters
+        val d = synchronized(lock) { dir }
+        runCatching { helium314.keyboard.latin.suggestions.MynaEmojiSuggest.clearPicks(appContext) }
+        runCatching { appContext?.let { helium314.keyboard.keyboard.emoji.MynaGif.clearRecents(it) } } // the GIFs sent lately
+        runCatching { MynaKeyTargets.resetFromAnyThread() }
+        // the typo clean-up's copies of protected and personal words (both made by backUpBeforeCleanup; REVIEW-2 minor 5),
+        // and its record of what it removed
+        if (d != null) for (name in listOf("protected_words.txt.bak-before-cleanup", "personal_words.txt.bak-before-cleanup",
+                MynaTypoCleanup.REMOVED_FILE)) File(d, name).delete()
         synchronized(lock) {
             epoch.incrementAndGet()
             protected.clear()
@@ -166,6 +182,49 @@ object MynaLearnedWords {
             saveKept()
         }
     }
+
+    /** The protected words, as saved (for [MynaTypoCleanup]). */
+    fun protectedWords(): List<String> = synchronized(lock) { protected.all() }
+
+    /**
+     * Copies protected_words.txt and personal_words.txt to `*.bak-before-cleanup` (an existing backup is kept: it is
+     * the older state). Returns false if a copy failed: then nothing may be cleaned.
+     */
+    fun backUpBeforeCleanup(): Boolean {
+        val d = synchronized(lock) { dir } ?: return false
+        return listOf("protected_words.txt", "personal_words.txt").all { name ->
+            val f = File(d, name)
+            val bak = File(d, "$name.bak-before-cleanup")
+            if (!f.isFile || bak.exists()) true
+            else runCatching { writeFileAtomically(bak, f.readText()) }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Adds [words] to `files/myna/typo_cleanup_removed.txt` ([MynaTypoCleanup.REMOVED_FILE]), the record of what the
+     * typo clean-up takes out of protection, Myna's personal store and user history: one word per line, and one
+     * [MynaTypoCleanup.historyRecord] line per user-history entry removed (they have no other backup). Returns false
+     * if it could not be written: then nothing may be removed.
+     */
+    fun recordCleanupRemovals(words: Collection<String>): Boolean {
+        val d = synchronized(lock) { dir } ?: return false
+        val f = File(d, MynaTypoCleanup.REMOVED_FILE)
+        val before = runCatching { if (f.isFile) f.readText() else "" }.getOrNull() ?: return false
+        val text = before + words.joinToString("") { "$it\n" }
+        return runCatching { writeFileAtomically(f, text) }.getOrDefault(false)
+    }
+
+    /**
+     * [words] came from an import (MynaKeyboardLink.addWords): remembered so the typo clean-up never takes one for an
+     * accident (it may sit in Myna's personal store next to words learned from typing). Call off the main thread.
+     */
+    fun noteImported(words: Collection<String>) {
+        if (words.isEmpty()) return
+        synchronized(personalLock) { imported.addAll(words) }
+    }
+
+    /** [word] was imported by the user ([noteImported]). */
+    fun wasImported(word: String): Boolean = synchronized(personalLock) { imported.containsKey(word) }
 
     /** Words for [UserBinaryDictionary] that could not go to the system personal dictionary. */
     fun fallbackPersonalWords(): List<String> = synchronized(personalLock) { fallbackPersonal.all() }

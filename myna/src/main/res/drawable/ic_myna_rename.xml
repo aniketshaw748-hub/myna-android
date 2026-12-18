@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "rename" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M18.29,9.1L9.45,17.94L4.58,19.42L6.06,14.55L14.9,5.71ZM19.99,7.4L19,8.39L15.61,5L16.6,4.01C17.22,3.38 18.23,3.38 18.86,4.01L19.99,5.14C20.62,5.77 20.62,6.78 19.99,7.4Z" />
+</vector>

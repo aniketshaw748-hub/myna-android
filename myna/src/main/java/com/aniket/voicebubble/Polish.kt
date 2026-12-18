@@ -26,6 +26,8 @@ object Polish {
     private external fun nativeLoad(dir: String): Long
     private external fun nativeMark(handle: Long, text: String): String
     private external fun nativeFree(handle: Long)
+    private external fun nativeSetLeaveOutLike(on: Boolean)
+    private external fun nativeTidy(text: String): String
 
     private val lock = Object()
     private var handle = 0L
@@ -56,7 +58,17 @@ object Polish {
     fun finish(c: Context, text: String): String {
         if (text.isBlank()) { rest(); return text }
         val marked = synchronized(lock) {
-            if (!ensureLoaded(c.applicationContext)) return@synchronized text
+            // The clean-up rules (doubled words, filler "like" when the setting is on) run inside the library.
+            // runCatching: an older library without these functions must not break dictation.
+            if (hasLibrary) runCatching { nativeSetLeaveOutLike(Prefs(c).leaveOutLike) }
+            if (!ensureLoaded(c.applicationContext)) {
+                // No polish model yet: the clean-up rules alone.
+                if (!hasLibrary) return@synchronized text
+                val t0 = System.currentTimeMillis()
+                return@synchronized runCatching { nativeTidy(text) }.getOrDefault(text).also {
+                    Log.i(TAG, "tidied ${text.count { ch -> ch == ' ' } + 1} words in ${System.currentTimeMillis() - t0} ms (no polish model)")
+                }
+            }
             val t0 = System.currentTimeMillis()
             nativeMark(handle, text).also {
                 Log.i(TAG, "polished ${text.count { ch -> ch == ' ' } + 1} words in ${System.currentTimeMillis() - t0} ms")

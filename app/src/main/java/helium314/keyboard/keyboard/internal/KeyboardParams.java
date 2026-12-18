@@ -33,6 +33,8 @@ import java.util.TreeSet;
 public class KeyboardParams {
     private static final int DEFAULT_KEYBOARD_COLUMNS = 10;
     public static final int DEFAULT_KEYBOARD_ROWS = 4;
+    // Myna: number pads use half the letter keyboard's vertical gap (Gboard: 6dp instead of 12dp)
+    private static final float NUMBER_PAD_VERTICAL_GAP_FACTOR = 0.5f;
 
     public KeyboardId mId;
     public int mThemeId;
@@ -244,6 +246,8 @@ public class KeyboardParams {
                     R.styleable.Keyboard_horizontalGap, 1, 1, 0) * sv.mKeyGapScale;
             mRelativeVerticalGap = keyboardAttr.getFraction(
                     R.styleable.Keyboard_verticalGap, 1, 1, 0) * sv.mKeyGapScale;
+            // Myna: Gboard's number pads keep the row pitch but halve the gap between rows (53dp keys, 6dp apart)
+            if (mId.getElement().isNumberLayout()) mRelativeVerticalGap *= NUMBER_PAD_VERTICAL_GAP_FACTOR;
             mHorizontalGap = (int) (mRelativeHorizontalGap * width);
             mVerticalGap = (int) (mRelativeVerticalGap * height);
 

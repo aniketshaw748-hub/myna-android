@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.latin.MynaKeyTargets
+import helium314.keyboard.keyboard.emoji.MynaGif
+import helium314.keyboard.settings.preferences.ListPreference
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.permissions.PermissionsUtil
 import helium314.keyboard.latin.settings.Defaults
@@ -64,8 +67,11 @@ fun TextCorrectionScreen(
         Settings.PREF_BLOCK_POTENTIALLY_OFFENSIVE,
         Settings.PREF_AUTO_CORRECTION,
         if (autocorrectEnabled) Settings.PREF_MORE_AUTO_CORRECTION else null,
+        if (autocorrectEnabled) Settings.PREF_MYNA_CAREFUL_AUTOCORRECT else null, // Myna
         if (autocorrectEnabled) Settings.PREF_MYNA_AIM_ASSIST else null, // Myna
         Settings.PREF_MYNA_BIGGER_LIKELY_KEYS, // Myna
+        if (prefs.getBoolean(Settings.PREF_MYNA_BIGGER_LIKELY_KEYS, Defaults.PREF_MYNA_BIGGER_LIKELY_KEYS))
+            SettingsWithoutKey.MYNA_RESET_KEY_TARGETS else null, // Myna
         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_SHORTCUTS else null,
         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION else null,
         if (autocorrectEnabled) Settings.PREF_AUTO_CORRECT_CONFIDENCE else null,
@@ -74,6 +80,7 @@ fun TextCorrectionScreen(
         R.string.settings_category_space,
         Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
         Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION,
+        Settings.PREF_MYNA_PUNCTUATION_MOVES_SPACE, // Myna
         Settings.PREF_AUTOSPACE_AFTER_SUGGESTION,
         if (gestureEnabled) Settings.PREF_AUTOSPACE_BEFORE_GESTURE_TYPING else null,
         if (gestureEnabled) Settings.PREF_AUTOSPACE_AFTER_GESTURE_TYPING else null,
@@ -85,7 +92,17 @@ fun TextCorrectionScreen(
             Settings.PREF_ALWAYS_SHOW_SUGGESTIONS_EXCEPT_WEB_TEXT else null,
         if (suggestionsEnabled) Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER else null,
         if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_SUGGEST_EMOJIS else null,
+        if ((suggestionsEnabled || autocorrectEnabled) && prefs.getBoolean(Settings.PREF_SUGGEST_EMOJIS, Defaults.PREF_SUGGEST_EMOJIS))
+            Settings.PREF_MYNA_EMOJI_MOOD else null, // Myna
+        // Myna: the mood model drives the mood emoji and the strip's memes, so it shows with either
+        if (((suggestionsEnabled || autocorrectEnabled) && prefs.getBoolean(Settings.PREF_SUGGEST_EMOJIS, Defaults.PREF_SUGGEST_EMOJIS))
+            || prefs.getBoolean(MynaGif.PREF_GIFS, MynaGif.DEFAULT_GIFS)) Settings.PREF_MYNA_MOOD_MODEL else null,
         if (suggestionsEnabled || autocorrectEnabled) Settings.PREF_INLINE_EMOJI_SEARCH else null,
+        MynaGif.PREF_GIFS, // Myna: GIFs and memes (off by default)
+        if (prefs.getBoolean(MynaGif.PREF_GIFS, MynaGif.DEFAULT_GIFS)) MynaGif.PREF_GIF_RATING else null, // Myna
+        if (prefs.getBoolean(MynaGif.PREF_GIFS, MynaGif.DEFAULT_GIFS)) MynaGif.PREF_GIF_DATA_SAVER else null, // Myna
+        if (prefs.getBoolean(MynaGif.PREF_GIFS, MynaGif.DEFAULT_GIFS)) helium314.keyboard.keyboard.emoji.MynaMemeFinder.PREF_LIVE else null, // Myna
+        SettingsWithoutKey.MYNA_GIF_CLEAR_RECENTS, // Myna
         Settings.PREF_KEY_USE_PERSONALIZED_DICTS,
         Settings.PREF_BIGRAM_PREDICTIONS,
         Settings.PREF_SUGGEST_PUNCTUATION,
@@ -128,6 +145,16 @@ fun createCorrectionSettings(context: Context) = listOf(
     ) {
         SwitchPreference(it, Defaults.PREF_MORE_AUTO_CORRECTION)
     },
+    Setting(context, Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, // Myna
+        R.string.myna_careful_autocorrect, R.string.myna_careful_autocorrect_summary
+    ) {
+        SwitchPreference(it, Defaults.PREF_MYNA_CAREFUL_AUTOCORRECT)
+    },
+    Setting(context, Settings.PREF_MYNA_PUNCTUATION_MOVES_SPACE, // Myna
+        R.string.myna_punctuation_moves_space, R.string.myna_punctuation_moves_space_summary
+    ) {
+        SwitchPreference(it, Defaults.PREF_MYNA_PUNCTUATION_MOVES_SPACE)
+    },
     Setting(context, Settings.PREF_MYNA_AIM_ASSIST, // Myna
         R.string.myna_aim_assist, R.string.myna_aim_assist_summary
     ) {
@@ -137,6 +164,22 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.myna_bigger_likely_keys, R.string.myna_bigger_likely_keys_summary
     ) {
         SwitchPreference(it, Defaults.PREF_MYNA_BIGGER_LIKELY_KEYS)
+    },
+    Setting(context, SettingsWithoutKey.MYNA_RESET_KEY_TARGETS, // Myna
+        R.string.myna_bigger_likely_keys_reset, R.string.myna_bigger_likely_keys_reset_summary
+    ) {
+        var showConfirm by rememberSaveable { mutableStateOf(false) }
+        val ctx = LocalContext.current
+        Preference(name = it.title, description = it.description, onClick = { showConfirm = true })
+        if (showConfirm)
+            ConfirmationDialog(
+                onDismissRequest = { showConfirm = false },
+                onConfirmed = {
+                    MynaKeyTargets.reset()
+                    android.widget.Toast.makeText(ctx, R.string.myna_bigger_likely_keys_reset_done, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                content = { Text(stringResource(R.string.myna_bigger_likely_keys_reset_confirm)) }
+            )
     },
     Setting(context, Settings.PREF_AUTOCORRECT_SHORTCUTS,
         R.string.auto_correct_shortcuts, R.string.auto_correct_shortcuts_summary
@@ -280,9 +323,57 @@ fun createCorrectionSettings(context: Context) = listOf(
         SwitchPreference(setting, Defaults.PREF_USE_APPS)
     },
     Setting(
-        context, Settings.PREF_SUGGEST_EMOJIS, R.string.suggest_emojis, R.string.suggest_emojis_summary
+        // Myna: "Emoji suggestions" uses Myna's bundled emoji keywords (MynaEmojiSuggest), no download needed
+        context, Settings.PREF_SUGGEST_EMOJIS, R.string.myna_suggest_emojis, R.string.myna_suggest_emojis_summary
     ) {
-        SwitchPreferenceWithEmojiDictWarning(it, Defaults.PREF_SUGGEST_EMOJIS)
+        SwitchPreference(it, Defaults.PREF_SUGGEST_EMOJIS)
+    },
+    Setting( // Myna: the emoji in the strip follows the tone of the sentence (MynaTone)
+        context, Settings.PREF_MYNA_EMOJI_MOOD, R.string.myna_emoji_mood, R.string.myna_emoji_mood_summary
+    ) {
+        SwitchPreference(it, Defaults.PREF_MYNA_EMOJI_MOOD)
+    },
+    Setting(context, Settings.PREF_MYNA_MOOD_MODEL, R.string.myna_mood_model) { // Myna: the on-device mood model (MynaMood)
+        helium314.keyboard.latin.suggestions.MynaMood.init(LocalContext.current)
+        val state = stringResource(when {
+            !helium314.keyboard.latin.suggestions.MynaMood.installed() -> R.string.myna_mood_model_missing
+            helium314.keyboard.latin.suggestions.MynaMood.loaded -> R.string.myna_mood_model_loaded
+            else -> R.string.myna_mood_model_ready
+        })
+        SwitchPreference(name = it.title, key = it.key, default = Defaults.PREF_MYNA_MOOD_MODEL,
+            description = stringResource(R.string.myna_mood_model_summary, state))
+    },
+    // Myna: GIFs and memes. The one keyboard feature that uses the internet: off by default, and the switch says
+    // exactly what is sent (MynaGif, MynaGifGate).
+    Setting(context, MynaGif.PREF_GIFS, R.string.myna_gifs) {
+        SwitchPreference(name = it.title, key = it.key, default = MynaGif.DEFAULT_GIFS,
+            description = stringResource(if (MynaGif.hasKey()) R.string.myna_gifs_summary else R.string.myna_gifs_summary_no_key,
+                MynaGif.provider().name))
+    },
+    Setting(context, MynaGif.PREF_GIF_RATING, R.string.myna_gif_rating) {
+        ListPreference(it, listOf(stringResource(R.string.myna_gif_rating_g) to "g", stringResource(R.string.myna_gif_rating_pg) to "pg",
+            stringResource(R.string.myna_gif_rating_pg13) to "pg13"), MynaGif.DEFAULT_RATING)
+    },
+    Setting(context, MynaGif.PREF_GIF_DATA_SAVER, R.string.myna_gif_data_saver, R.string.myna_gif_data_saver_summary) {
+        SwitchPreference(it, MynaGif.DEFAULT_DATA_SAVER)
+    },
+    // Myna: the strip's LIVE meme suggestions (MynaMemeStrip); off: only memes saved on this phone are suggested
+    Setting(context, helium314.keyboard.keyboard.emoji.MynaMemeFinder.PREF_LIVE, R.string.myna_gif_live, R.string.myna_gif_live_summary) {
+        SwitchPreference(it, helium314.keyboard.keyboard.emoji.MynaMemeFinder.DEFAULT_LIVE)
+    },
+    Setting(context, SettingsWithoutKey.MYNA_GIF_CLEAR_RECENTS, R.string.myna_gif_clear_recents, R.string.myna_gif_clear_recents_summary) {
+        var showConfirm by rememberSaveable { mutableStateOf(false) }
+        val ctx = LocalContext.current
+        Preference(name = it.title, description = it.description, onClick = { showConfirm = true })
+        if (showConfirm)
+            ConfirmationDialog(
+                onDismissRequest = { showConfirm = false },
+                onConfirmed = {
+                    MynaGif.clearRecents(ctx)
+                    android.widget.Toast.makeText(ctx, R.string.myna_gif_clear_recents_done, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                content = { Text(stringResource(R.string.myna_gif_clear_recents_confirm)) }
+            )
     },
     Setting(
         context, Settings.PREF_INLINE_EMOJI_SEARCH, R.string.inline_emoji_search, R.string.inline_emoji_search_summary) {

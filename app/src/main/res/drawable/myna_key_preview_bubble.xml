@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna: the key preview, Gboard-style: a rounded bubble just above the key, tinted to the key's colour
+     (DefaultColors, KEY_PREVIEW_BACKGROUND). Its size is set in KeyPreviewChoreographer (1.3 x the key's width,
+     1.15 x its height); the intrinsic width below only bounds how wide a label may be before it is squeezed. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FFFFFF" />
+    <size
+        android:width="46dp"
+        android:height="54dp" />
+    <padding
+        android:left="3dp"
+        android:top="3dp"
+        android:right="3dp"
+        android:bottom="3dp" />
+    <corners android:radius="@dimen/myna_key_preview_radius" />
+</shape>

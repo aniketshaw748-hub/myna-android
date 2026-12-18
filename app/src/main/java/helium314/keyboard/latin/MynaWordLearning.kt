@@ -33,6 +33,7 @@ object MynaWordLearning {
      */
     fun isLearnableNewWord(word: String): Boolean {
         if (word.length < 2 || word.length > MAX_WORD_LENGTH) return false
+        if (MynaSecretSession.isSecretWord(word)) return false // a password the vault typed (REVIEW-2 N-M2)
         if (word.any { it.isDigit() }) return false // "2day", "4u", codes, times: HeliBoard never corrects these either
         if (word.none { it.isLetter() }) return false
         if (word.any { it.isWhitespace() || it.isISOControl() }) return false
@@ -57,6 +58,56 @@ object MynaWordLearning {
         val withWord = candidates.filter(hasInHistory)
         // maxByOrNull keeps the first of equal maxima, so ties go to the earlier (primary) group
         return (withWord.ifEmpty { candidates }).maxByOrNull(confidence)
+    }
+
+    /**
+     * Unigram frequency (0..255) of a common word, about the 5,000 most used English words. A new word one slip from
+     * one of them is far more likely a missed typo of it than a word of the user's own.
+     */
+    const val COMMON_NEIGHBOUR_FREQUENCY = 120
+
+    /**
+     * [word] (in no dictionary) looks like a missed typo of a common word: all lower case a-z, at least 3 letters, not a
+     * Hinglish word ([isHinglish]: the bundled Hinglish dictionary, which counts even with Hinglish off), and one slip
+     * ([oneSlipVariants]) from a word whose [frequency] is at least [COMMON_NEIGHBOUR_FREQUENCY]. Such a word is not
+     * learned by being kept twice ("tommorow" typed twice must not be protected for good); it is learned only when the
+     * user keeps it explicitly (undoes its autocorrection, or taps it in the strip). Names and capitalised words, words
+     * with no common neighbour and Hinglish words keep the 2-use rule.
+     */
+    fun looksLikeTypoOfCommonWord(word: String, frequency: (String) -> Int, isHinglish: (String) -> Boolean): Boolean {
+        if (word.length < 3 || word.any { it !in 'a'..'z' }) return false
+        if (isHinglish(word)) return false
+        return oneSlipVariants(word).any { frequency(it) >= COMMON_NEIGHBOUR_FREQUENCY }
+    }
+
+    /**
+     * Every word one slip from [word] (lower case a-z): a letter dropped, added or replaced, two neighbouring letters
+     * swapped, or a doubled letter moved ("tommorow" -> "tomorrow").
+     */
+    fun oneSlipVariants(word: String): Set<String> {
+        val out = HashSet<String>()
+        val n = word.length
+        for (i in 0 until n) out.add(word.removeRange(i, i + 1))
+        for (i in 0 until n - 1) {
+            if (word[i] == word[i + 1]) continue
+            val c = word.toCharArray()
+            c[i] = word[i + 1]; c[i + 1] = word[i]
+            out.add(String(c))
+        }
+        for (i in 0..n) for (ch in 'a'..'z') {
+            out.add(word.substring(0, i) + ch + word.substring(i))
+            if (i < n && word[i] != ch) out.add(word.substring(0, i) + ch + word.substring(i + 1))
+        }
+        for (i in 0 until n - 1) {
+            if (word[i] != word[i + 1]) continue
+            val single = word.removeRange(i, i + 1) // the double undone...
+            for (j in single.indices) {
+                if (j == i) continue
+                out.add(single.substring(0, j + 1) + single[j] + single.substring(j + 1)) // ...and another letter doubled
+            }
+        }
+        out.remove(word)
+        return out
     }
 
     /** The form protected and counted words are compared in: "Pelicona" at the start of a sentence is "pelicona". */
@@ -245,12 +296,15 @@ class WordFile(private val file: File?, private val maxEntries: Int = 5000, priv
  * a temporary file beside it, synced to disk, then moved over it in one step. Returns false (and leaves [f] as it
  * was) on failure.
  */
-fun writeFileAtomically(f: File, text: String): Boolean {
+fun writeFileAtomically(f: File, text: String): Boolean = writeBytesAtomically(f, text.toByteArray(Charsets.UTF_8))
+
+/** [writeFileAtomically] for bytes. */
+fun writeBytesAtomically(f: File, bytes: ByteArray): Boolean {
     val tmp = File(f.path + ".tmp")
     return try {
         f.parentFile?.mkdirs()
         FileOutputStream(tmp).use { out ->
-            out.write(text.toByteArray(Charsets.UTF_8))
+            out.write(bytes)
             out.fd.sync()
         }
         Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)

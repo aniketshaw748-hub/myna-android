@@ -108,6 +108,36 @@ object ChatWords {
         return out.toList()
     }
 
+    /** Most of the user's own lines handed to the keyboard's suggestions ([ownLines]). */
+    private const val MAX_OWN_LINES = 5000
+
+    /**
+     * The user's own message lines (system lines and links left out), for the keyboard to learn which word follows
+     * which (KeyboardLink.learnSentences). Only once the user can be told apart from the others ([me]: "You", or the
+     * one sender in every chat shared so far); before that, none, so nobody else's way of writing is learned. Like
+     * [words], nothing of the chat is stored.
+     */
+    fun ownLines(c: Context, text: String): List<String> {
+        val bySender = LinkedHashMap<String, StringBuilder>()
+        var current: StringBuilder? = null
+        for (line in text.lineSequence()) {
+            val m = ANDROID.matchEntire(line) ?: IPHONE.matchEntire(line)
+            if (m != null) {
+                current = bySender.getOrPut(m.groupValues[1].trim()) { StringBuilder() }
+                current.append(m.groupValues[2]).append('\n')
+            } else if (!STAMP.containsMatchIn(line)) current?.append(line)?.append('\n')
+        }
+        val me = me(c, bySender.keys) ?: return emptyList()
+        val out = ArrayList<String>()
+        for (raw in bySender[me]?.lineSequence() ?: emptySequence()) {
+            val msg = raw.trim()
+            if (msg.isEmpty() || SYSTEM.any { msg.lowercase().startsWith(it) }) continue
+            out.add(LINKS.replace(msg.replace("<This message was edited>", ""), " . "))
+            if (out.size >= MAX_OWN_LINES) break
+        }
+        return out
+    }
+
     private fun known(w: String, isWord: (String) -> Boolean) = runCatching { isWord(w) }.getOrDefault(false)
 
     /** The way a word was written most often (lower case wins a tie, so "yaar" not "Yaar"). */

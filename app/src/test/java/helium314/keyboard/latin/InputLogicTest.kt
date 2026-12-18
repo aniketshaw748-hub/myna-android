@@ -562,7 +562,20 @@ class InputLogicTest {
         assertEquals("\"this i", text)
     }
 
-    @Test fun `double space results in period and space, and delete removes the period`() {
+    // Myna: like Gboard, backspace deletes only the space ("Backspace reverts autocorrect" off, the default)
+    @Test fun `double space results in period and space, and delete removes only the space`() {
+        chainInput("hello")
+        input(' ')
+        input(' ')
+        assertEquals("hello. ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello.", text)
+        input('x') // the full stop stays: typing goes on after it
+        assertEquals("hello.x", text)
+    }
+
+    @Test fun `double space results in period and space, and delete removes the period with reverts on`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) }
         chainInput("hello")
         input(' ')
         input(' ')
@@ -649,8 +662,10 @@ class InputLogicTest {
         assertEquals("\uD83E\uDEC6\uD83E\uDEC6", text)
     }
 
+    // Myna: "Backspace reverts autocorrect" is off by default now (Gboard-like); HeliBoard's revert with it on
     @Test fun `revert autocorrect on delete`() {
         setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, true) }
         chainInput("hullo")
         getAutocorrectedWithSpaceAfter("hello", "hullo")
         assertEquals("hello ", text)
@@ -664,6 +679,310 @@ class InputLogicTest {
         getAutocorrectedWithSpaceAfter("hello", "hullo")
         functionalKeyPress(KeyCode.DELETE)
         assertEquals("hello", text)
+    }
+
+    // ------- Myna: Gboard-like backspace and punctuation after an autocorrection (gboard-parity, stream "type") -------
+
+    private fun autocorrectHulloToHello() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("hullo")
+        getAutocorrectedWithSpaceAfter("hello", "hullo")
+        assertEquals("hello ", text)
+    }
+
+    private val stripWords get() = latinIME.mInputLogic.mSuggestedWords.suggestedWordInfoList.map { it.word }
+
+    @Test fun `backspace after autocorrect deletes only the space and offers the typed word`() {
+        autocorrectHulloToHello()
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello", text)
+        assertEquals("hello", composingText)
+        assert("hullo" in stripWords) { "strip: $stripWords" }
+        assertEquals("hello", stripWords.first()) // the corrected word stays the word being edited
+    }
+
+    @Test fun `picking the offered word restores it and protects it once the user moves on`() {
+        autocorrectHulloToHello()
+        functionalKeyPress(KeyCode.DELETE)
+        pickSuggestion("hullo")
+        assertEquals("hullo", text)
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone) // not yet: a backspace now would cancel it
+        input('x')
+        assertEquals("hullo x", text)
+        assertEquals(listOf("hullo"), ShadowFacilitator2.learnedUndone)
+    }
+
+    // Myna: an emoji from the strip while an autocorrection is pending (review M1)
+    private fun pickStripEmoji(emoji: String) {
+        val info = SuggestedWordInfo(emoji, "", 0, SuggestedWordInfo.KIND_COMPLETION,
+            helium314.keyboard.latin.suggestions.MynaEmojiSuggest.DICTIONARY, SuggestedWordInfo.NOT_AN_INDEX,
+            SuggestedWordInfo.NOT_A_CONFIDENCE)
+        latinIME.pickSuggestionManually(info)
+        handleMessages()
+        checkConnectionConsistency()
+    }
+
+    @Test fun `strip emoji applies the pending autocorrection like a space and protects nothing`() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("I love piza")
+        val info = SuggestedWordInfo("pizza", "", 0, 0, dict, 0, 0)
+        val typedInfo = SuggestedWordInfo("piza", "", 0, 0, dict, 0, 0)
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(typedInfo, info)), null, typedInfo,
+            false, true, false, InputStyle.NONE, 0))
+        pickStripEmoji("🍕")
+        assertEquals("I love pizza 🍕 ", text)
+        input('x')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone) // "piza" is not refused / protected
+    }
+
+    @Test fun `strip emoji after a word in no dictionary keeps it as typed without protecting it`() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("yay")
+        pickStripEmoji("🎉")
+        assertEquals("yay 🎉 ", text)
+        input('x')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `strip emoji with nothing being typed never types the previous word again`() {
+        chainInput("pizza ")
+        val typedInfo = SuggestedWordInfo("pizza", "", 0, 0, dict, 0, 0) // a stale strip from before the space
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(typedInfo)), null, typedInfo,
+            false, false, false, InputStyle.NONE, 0))
+        pickStripEmoji("🍕")
+        assertEquals("pizza 🍕 ", text)
+    }
+
+    @Test fun `quote after deleting the auto space keeps the correction and teaches nothing`() {
+        autocorrectHulloToHello()
+        functionalKeyPress(KeyCode.DELETE)
+        input('"')
+        assertEquals("hello\"", text)
+        input('x')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `letter and comma after deleting the auto space keep the correction and teach nothing`() {
+        autocorrectHulloToHello()
+        functionalKeyPress(KeyCode.DELETE)
+        input('s')
+        assertEquals("hellos", text)
+        reset()
+        autocorrectHulloToHello()
+        functionalKeyPress(KeyCode.DELETE)
+        input(',')
+        assertEquals("hello,", text)
+        input(' ')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `second backspace after autocorrect deletes a letter of the corrected word`() {
+        autocorrectHulloToHello()
+        functionalKeyPress(KeyCode.DELETE)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hell", text)
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+        // The strip itself is refreshed 100 ms later (MSG_UPDATE_SUGGESTION_STRIP, which this harness skips), so the
+        // stale list may still show "hullo" here. What must not outlive the next key is the offer: taking "hullo" now
+        // is an ordinary pick, never the revert that teaches the typed word.
+        pickSuggestion("hullo")
+        input('x')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `backspace after autocorrect on a period deletes only the period and offers the typed word`() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("hullo")
+        val info = SuggestedWordInfo("hello", "", 0, 0, dict, 0, 0)
+        val typedInfo = SuggestedWordInfo("hullo", "", 0, 0, dict, 0, 0)
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(typedInfo, info)), null, typedInfo, false, true, false, InputStyle.NONE, 0))
+        rawInput('.')
+        assertEquals("hello.", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello", text)
+        assert("hullo" in stripWords) { "strip: $stripWords" }
+    }
+
+    @Test fun `typed punctuation after the space that ended a word goes before it`() {
+        for (mark in listOf('.', ',', '!', '?', ')')) {
+            reset()
+            autocorrectHulloToHello()
+            rawInput(mark)
+            assertEquals("hello$mark ", text, "mark $mark")
+            rawInput('x')
+            assertEquals("hello$mark x", text, "mark $mark")
+        }
+        // also after a space typed by hand after a word
+        reset()
+        chainInput("hi ")
+        rawInput('.')
+        assertEquals("hi. ", text)
+    }
+
+    @Test fun `punctuation from a hardware keyboard never moves the space`() {
+        chainInput("a ")
+        latinIME.onEvent(Event.createHardwareKeypressEvent('.'.code, 0, 0, null, false))
+        handleMessages()
+        checkConnectionConsistency()
+        assertEquals("a .", text) // code or markdown typed on a real keyboard keeps its spaces
+    }
+
+    @Test fun `further marks join a moved one`() {
+        chainInput("wait ")
+        rawInput('.')
+        rawInput('.')
+        rawInput('.')
+        assertEquals("wait... ", text) // an ellipsis, not "wait. .."
+        rawInput(' ')
+        assertEquals("wait... ", text)
+        reset()
+        chainInput("what ")
+        rawInput('?')
+        rawInput('!')
+        assertEquals("what?! ", text)
+    }
+
+    @Test fun `colon, semicolon, opening brackets and quotes keep the space`() {
+        for (mark in listOf(':', ';', '(', '"')) {
+            reset()
+            autocorrectHulloToHello()
+            rawInput(mark)
+            assertEquals("hello $mark", text, "mark $mark")
+        }
+        for (smiley in listOf(":)", ";)", ";P")) {
+            reset()
+            autocorrectHulloToHello()
+            smiley.forEach { rawInput(it) }
+            assertEquals("hello $smiley", text) // a smiley still works
+        }
+    }
+
+    @Test fun `punctuation never moves the space in password, email and URL fields`() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_URI)) {
+            reset()
+            setInputType(InputType.TYPE_CLASS_TEXT or variation)
+            chainInput("example ")
+            rawInput('.')
+            assertEquals("example .", text, "variation $variation")
+        }
+    }
+
+    @Test fun `punctuation moving the space can be switched off`() {
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_PUNCTUATION_MOVES_SPACE, false) }
+        autocorrectHulloToHello()
+        rawInput('.')
+        assertEquals("hello .", text)
+    }
+
+    @Test fun `after a moved space, backspace deletes the space and a typed space adds no second one`() {
+        autocorrectHulloToHello()
+        rawInput('.')
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello.", text)
+        reset()
+        autocorrectHulloToHello()
+        rawInput('.')
+        rawInput(' ')
+        assertEquals("hello. ", text)
+        rawInput(' ')
+        assertEquals("hello.  ", text) // a second one is the user's own
+    }
+
+    @Test fun `picked suggestion then punctuation`() {
+        pickSuggestion("hello")
+        input(',')
+        assertEquals("hello,", text)
+        input('x')
+        assertEquals("hello, x", text)
+        reset()
+        pickSuggestion("hello")
+        input('.')
+        assertEquals("hello.", text)
+    }
+
+    @Test fun `backspace after a picked suggestion deletes a letter and teaches nothing`() {
+        chainInput("hel")
+        pickSuggestion("hello")
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hell", text)
+        input(' ')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `double space full stop after an autocorrection, then backspace`() {
+        autocorrectHulloToHello()
+        rawInput(' ')
+        assertEquals("hello. ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello.", text) // Gboard: only the space goes, the correction stays
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `backspace after a swiped word and a space deletes the space`() {
+        glideTypingInput("hello")
+        input(' ')
+        assertEquals("hello ", text)
+        functionalKeyPress(KeyCode.DELETE)
+        assertEquals("hello", text)
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `picking the typed word instead of a pending autocorrection protects it`() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("hullo")
+        val info = SuggestedWordInfo("hello", "", 0, 0, dict, 0, 0)
+        val typedInfo = SuggestedWordInfo("hullo", "", 0, 0, dict, 0, 0)
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(typedInfo, info, typedInfo)), null, typedInfo, false, true, false, InputStyle.NONE, 0))
+        pickSuggestion("hullo")
+        input('x')
+        assertEquals("hullo x", text)
+        assertEquals(listOf("hullo"), ShadowFacilitator2.learnedUndone)
+        // not with careful autocorrect off
+        reset()
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("hullo")
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(typedInfo, info, typedInfo)), null, typedInfo, false, true, false, InputStyle.NONE, 0))
+        pickSuggestion("hullo")
+        input('x')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `tapping the typed word in no dictionary keeps it explicitly`() {
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("tommorow")
+        // no correction pending; the strip shows the typed word (e.g. "centre the typed word" on)
+        val typed = SuggestedWordInfo("tommorow", "", 0, SuggestedWordInfo.KIND_TYPED, Dictionary.DICTIONARY_USER_TYPED, 0, 0)
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(typed, typed)), null, typed, false, false, false, InputStyle.NONE, 0))
+        latinIME.pickSuggestionManually(typed)
+        input('x')
+        assertEquals("tommorow x", text)
+        assertEquals(listOf("tommorow"), ShadowFacilitator2.learnedUndone)
+        // a dictionary word tapped as typed teaches nothing
+        reset()
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        chainInput("hello")
+        val known = SuggestedWordInfo("hello", "", 0, SuggestedWordInfo.KIND_TYPED, dict, 0, 0)
+        latinIME.mInputLogic.setSuggestedWords(SuggestedWords(ArrayList(listOf(known, known)), null, known, true, false, false, InputStyle.NONE, 0))
+        latinIME.pickSuggestionManually(known)
+        input('x')
+        assertEquals(listOf<String>(), ShadowFacilitator2.learnedUndone)
+    }
+
+    @Test fun `no autocorrect in name, address and search fields unless the app asks`() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PERSON_NAME, InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_FILTER)) {
+            setInputType(InputType.TYPE_CLASS_TEXT or variation)
+            assert(!settingsValues.mAutoCorrectEnabled) { "variation $variation" }
+            setInputType(InputType.TYPE_CLASS_TEXT or variation or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+            assert(settingsValues.mAutoCorrectEnabled) { "variation $variation, app asks" }
+        }
+        setInputType(InputType.TYPE_CLASS_TEXT)
+        assert(settingsValues.mAutoCorrectEnabled) // "more autocorrect": plain fields still corrected
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        setInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME)
+        assert(settingsValues.mAutoCorrectEnabled)
     }
 
     @Test fun `remove glide typing word on delete`() {
@@ -721,6 +1040,95 @@ class InputLogicTest {
         assertEquals(5, cursor)
     }
 
+    // ------- Myna: capitals in every kind of box (QA-device-2: "Shift then q gave q" in the Vault's Name field) -------
+
+    private val vaultLearning = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+    private val noSuggestions = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+
+    @Test fun shiftGivesCapitalInNormalBox() =
+        assertEquals("Q", typeWithKeys(InputType.TYPE_CLASS_TEXT, 0, shiftTaps = 1))
+
+    @Test fun shiftGivesCapitalWithoutSuggestions() =
+        assertEquals("Q", typeWithKeys(noSuggestions, 0, shiftTaps = 1))
+
+    @Test fun shiftGivesCapitalWithoutSuggestionsOrLearning() = // the Vault's Rename field (0x80001)
+        assertEquals("Q", typeWithKeys(noSuggestions, vaultLearning, shiftTaps = 1))
+
+    @Test fun autoCapGivesCapitalAtStartWithoutSuggestions() { // the Vault's Save sheet Name field (0x84001)
+        assertEquals("Q", typeWithKeys(noSuggestions or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, vaultLearning, shiftTaps = 0))
+        assertEquals("Q", typeWithKeys(noSuggestions or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 0, shiftTaps = 0))
+        assertEquals("Q", typeWithKeys(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 0, shiftTaps = 0))
+    }
+
+    @Test fun capsLockGivesCapitalsInEveryBox() {
+        for ((type, options) in listOf(InputType.TYPE_CLASS_TEXT to 0, noSuggestions to 0, noSuggestions to vaultLearning,
+                (noSuggestions or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) to vaultLearning))
+            assertEquals("QQ", typeWithKeys(type, options, shiftTaps = 0, capsLock = true, letters = 2), "0x${type.toString(16)}")
+    }
+
+    /**
+     * What the device QA saw, pinned as intended behaviour (HeliBoard's and Gboard's): in an empty box that starts a
+     * sentence the keyboard is already shifted by auto-capitalisation, so a tap on Shift turns the shift OFF and the
+     * letter is small, in every box alike (suggestions or not).
+     */
+    @Test fun shiftOnAnAutoCapitalisedKeyboardTurnsItOff() {
+        assertEquals("q", typeWithKeys(noSuggestions or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, vaultLearning, shiftTaps = 1))
+        assertEquals("q", typeWithKeys(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 0, shiftTaps = 1))
+    }
+
+    /** The keyboard's shift as the keys see it ([KeyboardState] drives which layout, and so which letter codes, is shown). */
+    private class RecordingSwitch : helium314.keyboard.keyboard.internal.KeyboardState.SwitchActions {
+        var shiftMode = helium314.keyboard.keyboard.internal.ShiftMode.UNSHIFT
+        override fun setAlphabetKeyboard(shiftMode: helium314.keyboard.keyboard.internal.ShiftMode) { this.shiftMode = shiftMode }
+        override fun setEmojiKeyboard() = Unit
+        override fun setClipboardKeyboard() = Unit
+        override fun setNumpadKeyboard() = Unit
+        override fun setDpadKeyboard() = Unit
+        override fun setSymbolsKeyboard() = Unit
+        override fun setSymbolsShiftedKeyboard() = Unit
+        override fun startDoubleTapShiftKeyTimer() = Unit
+        override fun popDoubleTapShiftKeyTimer() = false
+        override fun cancelDoubleTapShiftKeyTimer() = Unit
+        override fun setOneHandedModeEnabled(enabled: Boolean) = Unit
+        override fun switchOneHandedMode() = Unit
+        override fun setFloatingKeyboardEnabled(enabled: Boolean) = Unit
+    }
+
+    /**
+     * Opens an empty box of [inputType] / [imeOptions], loads the keyboard state with the box's auto-caps, taps Shift
+     * [shiftTaps] times (or Caps lock), then types [letters] "q"s, each as the code of the key on the layout shown (a
+     * shifted layout's letter keys carry upper-case codes: Key.needsToUpcase). Every step goes through LatinIME and
+     * InputLogic as on a phone, with the shift updates they ask for. Returns the box's text.
+     */
+    private fun typeWithKeys(inputType: Int, imeOptions: Int, shiftTaps: Int, capsLock: Boolean = false, letters: Int = 1): String {
+        ShadowInputMethodService.currentImeOptions = imeOptions
+        setInputType(inputType)
+        setText("")
+        val switch = RecordingSwitch()
+        val state = helium314.keyboard.keyboard.internal.KeyboardState(switch)
+        fun caps() = inputLogic.getCurrentAutoCapsState(settingsValues)
+        state.onLoadKeyboard(caps(), null, false)
+        repeat(shiftTaps) {
+            state.onPressKey(KeyCode.SHIFT, 1, caps(), null)
+            functionalKeyPress(KeyCode.SHIFT)                       // InputLogic asks for a shift update now...
+            state.onUpdateShiftState(caps(), null)                  // ...which a pressed Shift ignores
+            state.onReleaseKey(KeyCode.SHIFT, false, caps(), null)
+        }
+        if (capsLock) {
+            state.onPressKey(KeyCode.CAPS_LOCK, 1, caps(), null)
+            state.onReleaseKey(KeyCode.CAPS_LOCK, false, caps(), null)
+        }
+        repeat(letters) {
+            state.onPressKey('q'.code, 1, caps(), null)
+            val shifted = switch.shiftMode != helium314.keyboard.keyboard.internal.ShiftMode.UNSHIFT
+            val code = if (shifted) 'Q'.code else 'q'.code
+            input(code)
+            state.onReleaseKey(code, false, caps(), null)
+            state.onEvent(Event.createEventForCodePointFromUnknownSource(code), caps(), null)
+        }
+        return text
+    }
+
     // ------- helper functions ---------
 
     // should be called before every test, so the same state is guaranteed
@@ -730,6 +1138,7 @@ class InputLogicTest {
         currentScript = ScriptUtils.SCRIPT_LATIN
         ShadowInputMethodService.reset()
         lastAddedWord = ""
+        ShadowFacilitator2.learnedUndone.clear()
 
         // reset settings
         latinIME.prefs().edit { clear() }
@@ -765,6 +1174,13 @@ class InputLogicTest {
         assertEquals(textBeforeCursor + textAfterCursor, getTextFromConnection())
         if (composer.isComposingWord) // if we're not composing any more cursor is always at the end
             assertEquals(oldIsAtEnd, !composer.isCursorFrontOrMiddleOfComposingWord)
+        checkConnectionConsistency()
+    }
+
+    // Myna: a key press without input()'s "the text grew by this character" check (punctuation may move a space)
+    private fun rawInput(char: Char) {
+        latinIME.onEvent(Event.createEventForCodePointFromUnknownSource(char.code))
+        handleMessages()
         checkConnectionConsistency()
     }
 
@@ -849,6 +1265,7 @@ class InputLogicTest {
         // restarting is false, so this is seen as a new text field
         val ei = EditorInfo()
         ei.inputType = currentInputType
+        ei.imeOptions = ShadowInputMethodService.currentImeOptions // Myna
         latinIME.mHandler.onStartInput(ei, false)
         latinIME.mHandler.onStartInputView(ei, false)
         handleMessages() // this is important so the composing span is set correctly
@@ -975,7 +1392,14 @@ class ShadowFacilitator2 {
                          blockPotentiallyOffensive: Boolean) {
         lastAddedWord = suggestion
     }
+    // Myna: what an undone or refused autocorrection taught (protected words), recorded instead of saved
+    @Implementation
+    fun learnUndoneAutoCorrection(typedWord: String, wasAutoCapitalized: Boolean, ngramContext: NgramContext,
+                                  timeStampInSeconds: Long, addToPersonalDictionary: Boolean) {
+        learnedUndone.add(typedWord)
+    }
     companion object {
         var lastAddedWord = ""
+        val learnedUndone = mutableListOf<String>()
     }
 }

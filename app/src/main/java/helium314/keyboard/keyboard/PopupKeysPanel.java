@@ -8,7 +8,6 @@ package helium314.keyboard.keyboard;
 
 import android.view.View;
 import android.view.ViewGroup;
-import helium314.keyboard.keyboard.emoji.EmojiViewCallback;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function1;
 
@@ -68,7 +67,7 @@ public interface PopupKeysPanel {
      * Initializes the layout and event handling of this {@link PopupKeysPanel} and calls the
      * controller's onShowPopupKeysPanel to add the panel's container view.
      * Same as {@link PopupKeysPanel#showPopupKeysPanel(View, Controller, int, int, KeyboardActionListener)},
-     * but with a {@link EmojiViewCallback}.
+     * but with a callback for the released key. // Myna: the old emoji panel's EmojiViewCallback is gone
      *
      * @param parentView the parent view of this {@link PopupKeysPanel}
      * @param controller the controller that can dismiss this {@link PopupKeysPanel}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "other" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M15,2.75L19.25,2.75C20.35,2.75 21.25,3.65 21.25,4.75L21.25,9C21.25,10.1 20.35,11 19.25,11L15,11C13.9,11 13,10.1 13,9L13,4.75C13,3.65 13.9,2.75 15,2.75ZM11.75,7.25C11.75,9.74 9.74,11.75 7.25,11.75C4.76,11.75 2.75,9.74 2.75,7.25C2.75,4.76 4.76,2.75 7.25,2.75C9.74,2.75 11.75,4.76 11.75,7.25ZM7.93,13.78L11.88,20.18Q12.3,20.86 11.62,21.28Q11.43,21.4 11.2,21.4L3.3,21.4Q2.5,21.4 2.5,20.6Q2.5,20.37 2.62,20.18L6.57,13.78Q6.99,13.1 7.67,13.52Q7.83,13.62 7.93,13.78Z" />
+    <path
+        android:name="accent"
+        android:fillColor="?attr/mynaIconAccent"
+        android:fillType="evenOdd"
+        android:pathData="M21.35,17C21.35,19.35 19.45,21.25 17.1,21.25C14.75,21.25 12.85,19.35 12.85,17C12.85,14.65 14.75,12.75 17.1,12.75C19.45,12.75 21.35,14.65 21.35,17Z" />
+</vector>

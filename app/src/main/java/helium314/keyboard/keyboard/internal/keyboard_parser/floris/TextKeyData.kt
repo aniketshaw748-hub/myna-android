@@ -95,25 +95,25 @@ sealed interface KeyData : AbstractKeyData {
 
         // todo: emoji and language switch popups should actually disappear depending on current layout (including functional keys)
         //  keys could be replaced with toolbar keys, but parsing needs to be adjusted (should happen anyway...)
+        // Myna: Gboard-like: holding the comma gives punctuation, not HeliBoard's tools (clipboard, one-handed, floating,
+        // settings all live in Myna's menu on the toolbar). The emoji and language keys stay here when their own key is
+        // hidden, so they can always be reached.
         private fun getCommaPopupKeys(params: KeyboardParams): List<String> {
             val keys = mutableListOf<String>()
-            if (!params.mId.deviceLocked)
-                keys.add("!icon/clipboard_normal_key|!code/key_clipboard")
-            if (!params.mId.emojiKeyEnabled && !params.mId.element.isNumberLayout)
+            if (!params.mId.emojiKeyEnabled && !params.mId.element.isNumberLayout && !params.mId.isPasswordInput)
                 keys.add("!icon/emoji_normal_key|!code/key_emoji")
             if (!params.mId.languageSwitchKeyEnabled && !params.mId.element.isNumberLayout && RichInputMethodManager.canSwitchLanguage())
                 keys.add("!icon/language_switch_key|!code/key_language_switch")
-            if (!params.mId.oneHandedModeEnabled && !Settings.getValues().mIsFloatingKeyboard)
-                keys.add("!icon/start_onehanded_mode_key|!code/key_toggle_onehanded")
-            if (!params.mId.deviceLocked)
-                keys.add(ToolbarKey.FLOATING.name.lowercase())
-            if (!params.mId.deviceLocked)
-                keys.add("!icon/settings_key|!code/key_settings")
+            if (!params.mId.element.isNumberLayout)
+                keys.addAll(MYNA_COMMA_PUNCTUATION)
             if (shouldShowTldPopups(params)) {
                 keys.add(",")
             }
             return keys
         }
+
+        /** Myna: the comma's long-press marks, most used first (nearest the finger). */
+        private val MYNA_COMMA_PUNCTUATION = listOf("?", "!", "'", "\"", ";", ":", "-")
 
         private fun getPunctuationPopupKeys(params: KeyboardParams): List<String> {
             if (params.mId.element == KeyboardElement.SYMBOLS || params.mId.element == KeyboardElement.SYMBOLS_SHIFTED)
@@ -318,10 +318,12 @@ sealed interface KeyData : AbstractKeyData {
         val newCode = code.checkAndConvertCode(isPopup)
         val newLabelFlags = if (labelFlags == 0 && params.mId.element.isNumberLayout) {
             if (type == KeyType.NUMERIC) {
+                // Myna: digits at the letters' ratio (Gboard's pad digits are letter-sized on its taller pad keys); the
+                // "large letter" ratio (90% of the key) drew ~40dp digits next to ~25dp letters
                 when (params.mId.element) {
-                    KeyboardElement.PHONE -> Key.LABEL_FLAGS_ALIGN_LABEL_OFF_CENTER or Key.LABEL_FLAGS_HAS_HINT_LABEL or Key.LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO
+                    KeyboardElement.PHONE -> Key.LABEL_FLAGS_ALIGN_LABEL_OFF_CENTER or Key.LABEL_FLAGS_HAS_HINT_LABEL or Key.LABEL_FLAGS_FOLLOW_KEY_LETTER_RATIO
                     KeyboardElement.PHONE_SYMBOLS -> 0
-                    else -> Key.LABEL_FLAGS_FOLLOW_KEY_LARGE_LETTER_RATIO
+                    else -> Key.LABEL_FLAGS_FOLLOW_KEY_LETTER_RATIO
                 }
             } else 0
         } else labelFlags

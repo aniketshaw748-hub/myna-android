@@ -56,12 +56,19 @@ object SubtypeSettings {
 
     fun addEnabledSubtype(prefs: SharedPreferences, newSubtype: InputMethodSubtype) {
         val subtype = newSubtype.toSettingsSubtype()
-        val subtypes = createSettingsSubtypes(prefs.getString(Settings.PREF_ENABLED_SUBTYPES, Defaults.PREF_ENABLED_SUBTYPES)!!) + subtype
+        val written = prefs.getString(Settings.PREF_ENABLED_SUBTYPES, Defaults.PREF_ENABLED_SUBTYPES)!!
+        // Myna: a keyboard still on the phone's default languages has never written them down. Turning on another
+        // language (e.g. Hinglish) then left only that one enabled and English was gone. Keep the implicit ones.
+        val implicit = if (written.isNotEmpty()) emptyList()
+            else getDefaultEnabledSubtypes().filter { it.toSettingsSubtype() != SettingsSubtype.fallbackSubtype }
+        val old = if (written.isNotEmpty()) createSettingsSubtypes(written) else implicit.map { it.toSettingsSubtype() }
+        val subtypes = if (subtype in old) old else old + subtype
         val newString = createPrefSubtypes(subtypes)
         prefs.edit { putString(Settings.PREF_ENABLED_SUBTYPES, newString) }
 
-        if (newSubtype !in enabledSubtypes) {
-            enabledSubtypes.add(newSubtype)
+        val missing = (implicit + newSubtype).filter { it !in enabledSubtypes }
+        if (missing.isNotEmpty()) {
+            enabledSubtypes.addAll(missing)
             enabledSubtypes.sortBy { it.locale().toLanguageTag() } // for consistent order
             RichInputMethodManager.getInstance().refreshSubtypeCaches()
         }

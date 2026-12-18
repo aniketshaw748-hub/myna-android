@@ -1,0 +1,47 @@
+{
+  "data": [
+    {
+      "type": "gif",
+      "id": "3o7TKSjRrfIPjeiVyM",
+      "url": "https://giphy.com/gifs/thank-you-3o7TKSjRrfIPjeiVyM",
+      "slug": "thank-you-3o7TKSjRrfIPjeiVyM",
+      "title": "Thank You GIF",
+      "rating": "g",
+      "alt_text": "",
+      "images": {
+        "original": {
+          "height": "270", "width": "480", "size": "3456789",
+          "url": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif",
+          "mp4_size": "456789", "mp4": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.mp4",
+          "webp_size": "567890", "webp": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.webp",
+          "frames": "48", "hash": "abc"
+        },
+        "downsized_medium": {
+          "height": "270", "width": "480", "size": "1876543",
+          "url": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy-downsized-medium.gif"
+        },
+        "fixed_width": {
+          "height": "113", "width": "200", "size": "345678",
+          "url": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.gif",
+          "mp4_size": "45678", "mp4": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.mp4",
+          "webp_size": "98765", "webp": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/200w.webp"
+        },
+        "fixed_width_small": {
+          "height": "56", "width": "100", "size": "98765",
+          "url": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/100w.gif"
+        },
+        "fixed_width_small_still": {
+          "height": "56", "width": "100", "size": "4567",
+          "url": "https://media2.giphy.com/media/3o7TKSjRrfIPjeiVyM/100w_s.gif"
+        }
+      },
+      "analytics": {
+        "onload": {"url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=e%3DZXZlbnRf&action_type=SEEN"},
+        "onclick": {"url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=e%3DZXZlbnRf&action_type=CLICK"},
+        "onsent": {"url": "https://giphy-analytics.giphy.com/v2/pingback_simple?analytics_response_payload=e%3DZXZlbnRf&action_type=SENT"}
+      }
+    }
+  ],
+  "pagination": {"total_count": 3200, "count": 1, "offset": 0},
+  "meta": {"status": 200, "msg": "OK", "response_id": "abc123"}
+}

@@ -48,6 +48,24 @@ import java.util.Locale
 class MynaKeyboardLink(context: Context) : KeyboardLink {
     private val context: Context = context.applicationContext
 
+    // ---- sentences and contacts ---------------------------------------------------------------------------------
+
+    /** The user's own chat lines go to user history as word sequences (MynaHistoryFeed), in memory until the keys run. */
+    override fun learnSentences(lines: List<String>): Int = MynaHistoryFeed.learnLines(lines)
+
+    /**
+     * HeliBoard's "Use contact names" (off by default), only ever on with the contacts permission granted: Myna's
+     * Settings asks for the permission before turning it on. The keyboard reloads its dictionaries on the change.
+     */
+    override var contactNames: Boolean
+        get() = context.prefs().getBoolean(Settings.PREF_USE_CONTACTS, Defaults.PREF_USE_CONTACTS) && contactsGranted()
+        set(value) {
+            context.prefs().edit { putBoolean(Settings.PREF_USE_CONTACTS, value && contactsGranted()) }
+        }
+
+    private fun contactsGranted() = helium314.keyboard.latin.permissions.PermissionsUtil.checkAllPermissionsGranted(
+        context, android.Manifest.permission.READ_CONTACTS)
+
     // ---- Hinglish -----------------------------------------------------------------------------------------------
 
     /**
@@ -64,14 +82,8 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         }
 
     private fun applyHinglish(on: Boolean) {
-        val prefs = context.prefs()
-        if (prefs.getString(Settings.PREF_ENABLED_SUBTYPES, Defaults.PREF_ENABLED_SUBTYPES).isNullOrEmpty()) {
-            // The keyboard is still on the phone's default languages and has never written them down. Write them
-            // down first, or the changed layout below would not be an enabled one.
-            SubtypeSettings.getEnabledSubtypes(true)
-                .filter { it.toSettingsSubtype() != SettingsSubtype.fallbackSubtype }
-                .forEach { SubtypeSettings.addEnabledSubtype(prefs, it) }
-        }
+        // A keyboard still on the phone's default languages gets them written down by changeAdditionalSubtype itself,
+        // so the changed layout stays enabled and selected (the same path as the keyboard's own layout settings).
         for (subtype in englishSubtypes()) { // a copy: changeAdditionalSubtype reloads the enabled list
             val from = subtype.toSettingsSubtype()
             val current = getSecondaryLocales(from.extraValues)
@@ -94,6 +106,7 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
     override fun addWords(words: Collection<String>): Int {
         val clean = words.asSequence().map { it.trim().replace(SPACES, " ") }.filter(::isStorable).distinct().toList()
         if (clean.isEmpty() || !canUsePersonalDictionary()) return 0
+        MynaLearnedWords.noteImported(clean) // Myna: the typo clean-up never removes an imported word
         val knownWords = knownEntries()?.mapTo(hashSetOf()) { it.first }
             // the phone has no personal dictionary: keep them in the keyboard's own store (MynaLearnedWords)
             ?: return MynaLearnedWords.addToFallbackPersonalDictionary(clean)

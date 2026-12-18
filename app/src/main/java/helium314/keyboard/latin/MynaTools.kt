@@ -133,7 +133,11 @@ object MynaUndo {
         when (keyCode) {
             KeyCode.UNDO -> set(undo = true, redo = true)
             KeyCode.REDO -> {}
-            KeyCode.DELETE, KeyCode.DELETE_WORD, KeyCode.CLIPBOARD_CUT, KeyCode.CLIPBOARD_PASTE, KeyCode.SHIFT_ENTER -> edited()
+            KeyCode.DELETE, KeyCode.DELETE_WORD -> {
+                edited()
+                helium314.keyboard.latin.suggestions.MynaMemeStrip.onDeleteKey() // Myna: a strip pick deleted at once counts against
+            }
+            KeyCode.CLIPBOARD_CUT, KeyCode.CLIPBOARD_PASTE, KeyCode.SHIFT_ENTER -> edited()
             else -> if (codePoint > 0) edited()
         }
     }
@@ -152,27 +156,31 @@ object MynaUndo {
     }
 }
 
+/** Myna: the buttons between the menu key and the bird on the top row (design `meme-finder/toprow.png`, "Proposed"). */
+enum class MynaTopButton(val label: String) { MEME_FINDER("Meme Finder"), CLIPBOARD("Clipboard"), VAULT("Vault") }
+
 /**
- * The top row while there are no suggestions: Clipboard in the middle of the keyboard, and left of it Undo and Redo,
- * each only while it is any use ([MynaUndo]). They fade in and out in their own places, so nothing moves. Every icon
- * is a full 48dp to tap. [SuggestionStripView] lays the row over the suggestions and crossfades between the two.
+ * The top row while there are no suggestions (the owner's decision, December 2026): menu, Meme Finder, Clipboard, Vault,
+ * bird, five evenly spaced icons in the ink-and-melon set. The menu key and the bird are [SuggestionStripView]'s own
+ * keys; this row holds the three between them, each in its fixed slot (a button a field does not get leaves its slot
+ * empty, so nothing moves): Meme Finder only where GIFs may be offered at all ([MynaGif.fieldAllowed]: not in
+ * incognito, password, email, URL or number fields), the Vault everywhere the clipboard panel opens (it opened as a
+ * tab of that panel before, with no other condition). Every icon is a full 48dp to tap. [SuggestionStripView] lays the
+ * row over the suggestions and crossfades between the two. (Undo and Redo, on this row until 2.6.0, are left out: the
+ * design has no room for them; the keyboard's own Undo stays in HeliBoard's toolbar keys.)
  */
 @SuppressLint("ViewConstructor")
 class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val size = (48 * dp).toInt()
-    private val undo = button("Undo") { ime()?.let { MynaMenu.hide(); MynaTools.send(it, ToolbarKey.UNDO, false) } }
-    private val redo = button("Redo") { ime()?.let { MynaMenu.hide(); MynaTools.send(it, ToolbarKey.REDO, false) } }
-    private val clipboard = button(MynaTool.CLIPBOARD.label) { ime()?.let { MynaTools.run(it, MynaTool.CLIPBOARD) } }
-    private var ink: Int? = null            // the colour the icons are drawn in
-    private var undoOn = false
-    private var redoOn = false
+    private val buttons = MynaTopButton.entries.associateWith { b -> button(b.label) { ime()?.let { run(it, b) } } }
+    private var ground: Int? = null            // the colour the icons sit on (picks the icon set)
+    private var shown: List<MynaTopButton> = MynaTopButton.entries
 
     init {
         isClickable = true                  // a tap between icons must not reach the empty suggestions underneath
-        for (b in listOf(undo, redo)) { b.alpha = 0f; b.visibility = INVISIBLE }
-        addView(undo); addView(redo); addView(clipboard)
-        MynaUndo.onChanged = { showUndoRedo() }
+        buttons.values.forEach { addView(it) }
+        MynaUndo.onChanged = null
     }
 
     private fun button(label: String, action: () -> Unit) = ImageButton(context).apply {
@@ -186,35 +194,29 @@ class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : ViewGrou
         Brand.pressable(this, 0.9f)
     }
 
-    /** Icons in the theme's colour, and Undo / Redo as they should be now. */
-    fun update() {
-        val ink = Settings.getValues().mColors.get(ColorType.TOOL_BAR_KEY)
-        if (ink != this.ink) {
-            this.ink = ink
-            undo.setImageDrawable(MynaDiscIcon(context, MynaTools.toolbarIcon(context, ToolbarKey.UNDO, ink), Color.TRANSPARENT))
-            redo.setImageDrawable(MynaDiscIcon(context, MynaTools.toolbarIcon(context, ToolbarKey.REDO, ink), Color.TRANSPARENT))
-            clipboard.setImageDrawable(MynaDiscIcon(context, MynaTools.icon(context, MynaTool.CLIPBOARD, ink), Color.TRANSPARENT))
+    private fun run(ime: LatinIME, b: MynaTopButton) {
+        MynaMenu.hide()
+        when (b) {
+            MynaTopButton.MEME_FINDER -> helium314.keyboard.keyboard.emoji.MynaMemeFinder.open(null)
+            MynaTopButton.CLIPBOARD -> MynaClipboard.showClipboard()
+            MynaTopButton.VAULT -> MynaClipboard.showVault()
         }
-        showUndoRedo()
     }
 
-    private fun showUndoRedo() {
-        if (MynaUndo.canUndo != undoOn) { undoOn = MynaUndo.canUndo; fadeButton(undo, undoOn) }
-        if (MynaUndo.canRedo != redoOn) { redoOn = MynaUndo.canRedo; fadeButton(redo, redoOn) }
-    }
-
-    /** A short fade in its own place; INVISIBLE (not GONE) once out, so it takes no taps and nothing else moves. */
-    private fun fadeButton(b: View, show: Boolean) {
-        b.animate().cancel()
-        b.isEnabled = show
-        if (!isShown) {
-            b.alpha = if (show) 1f else 0f
-            b.visibility = if (show) VISIBLE else INVISIBLE
-        } else if (show) {
-            b.visibility = VISIBLE
-            b.animate().alpha(1f).setDuration(FADE_MS).start()
-        } else {
-            b.animate().alpha(0f).setDuration(FADE_MS).withEndAction { b.visibility = INVISIBLE }.start()
+    /** Icons for the theme's ground, and which buttons this field gets. */
+    @JvmOverloads
+    fun update(memeFinderAllowed: Boolean = helium314.keyboard.keyboard.emoji.MynaGif.fieldAllowed()) {
+        val ground = helium314.keyboard.keyboard.emoji.MynaMemeLook.current().row
+        if (ground != this.ground) {
+            this.ground = ground
+            val look = com.aniket.voicebubble.Icons.forGround(ground)
+            for ((b, v) in buttons) v.setImageDrawable(MynaDiscIcon(context, com.aniket.voicebubble.Icons.get(context, iconOf(b), look), Color.TRANSPARENT))
+        }
+        shown = compose(memeFinderAllowed = memeFinderAllowed, vaultAllowed = true)
+        for ((b, v) in buttons) {
+            val on = b in shown
+            v.visibility = if (on) VISIBLE else INVISIBLE
+            v.isEnabled = on
         }
     }
 
@@ -226,26 +228,24 @@ class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : ViewGrou
         setMeasuredDimension(w, h)
     }
 
-    /** Clipboard on the centre of the whole keyboard (not of the space between the menu key and the bird); Redo, then Undo, towards the menu key. */
+    /**
+     * Five evenly spaced icons across the whole keyboard: the menu key's centre (24dp from the left edge) and the
+     * bird's (24dp from the right) are the ends, these three sit at a quarter, half and three quarters between them.
+     */
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val h = b - t
-        val parentWidth = (parent as? View)?.width ?: 0
-        val centre = (if (parentWidth > 0) parentWidth / 2 - l else w / 2).coerceIn(size / 2, (w - size / 2).coerceAtLeast(size / 2))
+        val parentWidth = (parent as? View)?.width?.takeIf { it > 0 } ?: (w + 2 * size)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
-        val room = if (rtl) w - centre else centre                  // from the centre to the menu key's side
-        val step = ((room - size / 2) / 2).coerceIn(size, (56 * dp).toInt())
-        fun place(v: View, slot: Int) {
-            val x = if (rtl) centre + slot * step else centre - slot * step
-            v.layout(x - size / 2, 0, x + size / 2, h)
+        MynaTopButton.entries.forEachIndexed { i, button ->
+            val centreInParent = slotCentre(i, parentWidth, size / 2)
+            val c = (if (rtl) parentWidth - centreInParent else centreInParent) - l
+            buttons.getValue(button).layout(c - size / 2, 0, c + size / 2, h)
         }
-        place(clipboard, 0)
-        place(redo, 1)
-        place(undo, 2)
     }
 
     /**
-     * Fades the row in over the suggestions [strip] (true) or back out (false), 120 ms, nothing moves. The strip stays
+     * Fades the row in over the suggestions [over] (true) or back out (false), 120 ms, nothing moves. The strip stays
      * laid out underneath, so the suggestions arrive in place; the row goes GONE when out, so touches reach them.
      */
     fun fade(over: View, show: Boolean) {
@@ -261,7 +261,25 @@ class MynaToolRow(context: Context, private val ime: () -> LatinIME?) : ViewGrou
         }
     }
 
-    private companion object { const val FADE_MS = 120L }
+    companion object {
+        private const val FADE_MS = 120L
+
+        fun iconOf(b: MynaTopButton) = when (b) {
+            MynaTopButton.MEME_FINDER -> com.aniket.voicebubble.R.drawable.ic_myna_memefinder
+            MynaTopButton.CLIPBOARD -> com.aniket.voicebubble.R.drawable.ic_myna_clipboard
+            MynaTopButton.VAULT -> com.aniket.voicebubble.R.drawable.ic_myna_vault
+        }
+
+        /** The buttons a field gets, in their order. Pure (tested). */
+        fun compose(memeFinderAllowed: Boolean, vaultAllowed: Boolean): List<MynaTopButton> = buildList {
+            if (memeFinderAllowed) add(MynaTopButton.MEME_FINDER)
+            add(MynaTopButton.CLIPBOARD)
+            if (vaultAllowed) add(MynaTopButton.VAULT)
+        }
+
+        /** The centre of middle slot [i] (0..2) on a keyboard [width] wide whose end keys' centres are [edge] in. Pure. */
+        fun slotCentre(i: Int, width: Int, edge: Int): Int = edge + (width - 2 * edge) * (i + 1) / 4
+    }
 }
 
 /** An icon at 24dp, optionally on a round [disc] (a switch that is on). */

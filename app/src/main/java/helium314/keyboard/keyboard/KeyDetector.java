@@ -122,7 +122,7 @@ public class KeyDetector {
         mResolvedKey = mKeyboard == null ? null : keyAt(touchX, touchY);
         if (!mMynaAim || mKeyboard == null) return;
         aim(touchX, touchY);
-        // Myna: "Bigger likely keys" (off by default): near a letter's border, the letter that fits the word so far
+        // Myna: "Bigger likely keys" (on by default, works with aim assist): near a letter's border, the letter that fits the word so far
         mResolvedKey = MynaKeyTargets.choose(mKeyboard, mResolvedKey, mResolvedX, mResolvedY);
     }
 

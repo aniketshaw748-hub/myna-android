@@ -16,6 +16,7 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -31,12 +32,15 @@ import androidx.core.view.doOnNextLayout
 import androidx.core.view.isVisible
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardSwitcher
+import helium314.keyboard.keyboard.emoji.MynaGif // Myna
+import helium314.keyboard.keyboard.emoji.MynaGifGate // Myna
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.MynaMenu
 import helium314.keyboard.latin.MynaMenuKeyDrawable
+import helium314.keyboard.latin.MynaAbcKeyDrawable
 import helium314.keyboard.latin.MynaToolRow
 import com.aniket.voicebubble.Brand
 import helium314.keyboard.latin.dictionary.Dictionary
@@ -48,6 +52,7 @@ import helium314.keyboard.latin.define.DebugFlags
 import helium314.keyboard.latin.settings.DebugSettings
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.SettingsValues
 import helium314.keyboard.latin.utils.ToolbarKey
 import helium314.keyboard.latin.utils.ToolbarMode
 import helium314.keyboard.latin.utils.addPinnedKey
@@ -137,6 +142,9 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private var mynaToolsShown = false
     // Myna: the clipboard's toggle while the clipboard is open (see showClipboardTabs)
     private var clipboardTabs: View? = null
+    // Myna: the meme cell in the strip's left slot (MynaMemeStrip; see updateMynaMemeSlot), drawn over its placeholder
+    private val mynaMemeSlot = MynaMemeSlotView(context) { this }.also { it.visibility = GONE; addView(it, LayoutParams(0, 0)) }
+    private var lastRtl = false
 
     private val toolbarKeyLayoutParams = LinearLayout.LayoutParams(
         resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_edge_key_width),
@@ -193,6 +201,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
 
         // Myna: the menu key shows whether the menu is open (an X), and the top row shows the tools while it is
         MynaMenu.onShowingChanged = { if (leftKeyIsMenu) { updateMenuKey(); updateMynaTools() } }
+        // Myna: the meme cell changed (a LIVE result, Sent, Undo gone): the same suggestions laid out again
+        MynaMemeStrip.onChanged = { post { if (isAttachedToWindow) setSuggestions(suggestedWords, lastRtl) } }
         updateKeys()
     }
 
@@ -260,6 +270,11 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     }
 
     fun setSuggestions(suggestions: SuggestedWords, isRtlLanguage: Boolean) {
+        lastRtl = isRtlLanguage
+        // Myna: new suggestions (a key was typed) or no meme any more: an open tray closes, nothing is sent; the same
+        // suggestions laid out again (MynaMemeStrip.onChanged) leave it open
+        if (suggestions !== suggestedWords || (0 until suggestions.size).none { MynaMemeStrip.isMeme(suggestions.getInfo(it)) })
+            mynaMemeSlot.closeTray()
         clear()
         setRtl(isRtlLanguage)
         suggestedWords = suggestions
@@ -313,6 +328,8 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         }
         MynaMenu.hide()
         dismissMoreSuggestionsPanel()
+        mynaMemeSlot.visibility = GONE // Myna: no meme over the clipboard's toggle
+        mynaMemeSlot.closeTray()
         mynaTools.animate().cancel()
         suggestionsStrip.animate().cancel()
         mynaTools.visibility = GONE
@@ -388,6 +405,40 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
                 it.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             it.layout(x, y, x + w, y + h)
         }
+        // Myna: the meme cell over its placeholder (the left slot; updateMynaMemeSlot)
+        if (mynaMemeSlot.visibility == VISIBLE) {
+            val p = layoutHelper.mynaMemePlaceholder()
+            if (p.parent === suggestionsStrip && p.width > 0) {
+                val px = x + p.left
+                mynaMemeSlot.measure(MeasureSpec.makeMeasureSpec(p.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                mynaMemeSlot.layout(px, y, px + p.width, y + h)
+            } else mynaMemeSlot.layout(0, 0, 0, 0)
+        }
+    }
+
+    /**
+     * Myna: the strip's meme ([MynaMemeStrip]): shown when the suggestions hold its placeholder in the left slot (the
+     * timing decided so, MynaStripTiming), never over the tools, the clipboard's toggle or an external chip.
+     */
+    /** Myna: Back with the meme tray open closes the tray, not the keyboard (KeyboardSwitcher.mynaBack). */
+    fun mynaBack(): Boolean = mynaMemeSlot.closeTrayForBack()
+
+    private fun updateMynaMemeSlot(toolsShown: Boolean) {
+        // Myna: the init block calls this (updateKeys) before suggestedWords and layoutHelper below are set; Kotlin
+        // types them non-null but they are still null then, and the first keyboard show crashed on it (QA-device-4)
+        val words: SuggestedWords? = suggestedWords
+        val helper: SuggestionStripLayoutHelper? = layoutHelper
+        if (words == null || helper == null) { mynaMemeSlot.visibility = GONE; return }
+        val placeholder = helper.mynaMemePlaceholder()
+        val has = words !is PunctuationSuggestions && (0 until words.size).any { MynaMemeStrip.isMeme(words.getInfo(it)) } &&
+            placeholder.parent === suggestionsStrip
+        val show = has && !toolsShown && clipboardTabs == null && !isExternalSuggestionVisible &&
+            suggestionsStrip.isVisible && !toolbarContainer.isVisible && (MynaMemeStrip.offer != null || MynaMemeStrip.sent != null)
+        if (!show) { mynaMemeSlot.visibility = GONE; mynaMemeSlot.closeTray(); return }
+        mynaMemeSlot.update()
+        mynaMemeSlot.visibility = VISIBLE
+        mynaMemeSlot.bringToFront()
+        requestLayout()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -646,14 +697,25 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
         val incognito = sv.mIncognitoModeEnabled && !open
         val disc = if (incognito) Brand.MELON else Color.TRANSPARENT
         val ink = if (incognito) Brand.INK else sv.mColors.get(ColorType.TOOL_BAR_KEY)
-        toolbarExpandKey.setImageDrawable(MynaMenuKeyDrawable(context, ink, disc, close = open))
+        // Myna vault (design B2): while the clipboard is open this key is ABC, back to the letters (was an X)
+        toolbarExpandKey.setImageDrawable(if (clipboard) mynaAbcKey(sv) else MynaMenuKeyDrawable(context, ink, disc, close = open))
         toolbarExpandKey.contentDescription = when {
-            clipboard -> "Close clipboard"
+            clipboard -> "Back to the letters"
             open -> "Close menu"
             incognito -> "Menu, incognito is on"
             else -> "Menu"
         }
         toolbarExpandKey.isVisible = true
+    }
+
+    /** Myna: the ABC key, in the colours of the clipboard's tabs beside it (ClipboardHistoryView.setupPages). */
+    private fun mynaAbcKey(sv: SettingsValues): Drawable {
+        val colors = sv.mColors
+        val ink = colors.get(ColorType.KEY_TEXT)
+        val fill = colors.get(ColorType.MAIN_BACKGROUND)
+        val rowFill = colors.get(ColorType.STRIP_BACKGROUND).takeIf { Color.alpha(it) == 255 } ?: fill
+        val key = helium314.keyboard.keyboard.clipboard.ClipboardLook.visibleOn(rowFill, colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND), ink)
+        return MynaAbcKeyDrawable(context, ink, key)
     }
 
     // Myna: Gboard's top row. While there is nothing to suggest (no words, no clipboard or screenshot chip), and while
@@ -662,9 +724,13 @@ class SuggestionStripView(context: Context, attrs: AttributeSet?, defStyle: Int)
     private fun updateMynaTools() {
         if (clipboardTabs != null) return // the clipboard's toggle holds the row (showClipboardTabs)
         val words: SuggestedWords? = suggestedWords        // null while the view is still being built
+        // an empty box shows the tools even with a learned first-word prediction, as Gboard does (QA-device-4: once a
+        // name had been learned as a sentence start, every empty box showed it and hid Meme Finder, Clipboard, Vault)
+        val emptyBox = words != null && words.isPrediction && ::listener.isInitialized && (listener as? LatinIME)?.mynaCursorAtBoxStart() == true
         val show = leftKeyIsMenu && suggestionsStrip.isVisible && !toolbarContainer.isVisible &&
-            (MynaMenu.isShowing || (!isExternalSuggestionVisible && (words == null || words.isEmpty())))
+            (MynaMenu.isShowing || (!isExternalSuggestionVisible && (words == null || words.isEmpty() || emptyBox)))
         if (show) mynaTools.update()
+        updateMynaMemeSlot(show)
         if (show == mynaToolsShown) return
         mynaToolsShown = show
         if (isAttachedToWindow && isShown) {

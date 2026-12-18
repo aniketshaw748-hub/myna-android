@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "clock" (ink and melon), from design/gboard-parity/meme-finder/gen-icons.mjs. Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:name="ink" android:fillColor="?attr/mynaIconInk" android:pathData="M12,2a10,10 0 1,1 0,20a10,10 0 1,1 0,-20Z" />
+    <path android:name="accent" android:fillColor="?attr/mynaIconAccent" android:pathData="M10.9,6.4a1.1,1.1 0 0,1 2.2,0V11.4l3.3,2.2a1.1,1.1 0 1,1 -1.2,1.8l-3.8,-2.5a1.1,1.1 0 0,1 -0.5,-0.9Z" />
+</vector>

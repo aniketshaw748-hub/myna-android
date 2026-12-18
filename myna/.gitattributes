@@ -1,0 +1,2 @@
+# Myna: the mood model files are checked by SHA-256 (Mood.kt, MoodAssetsTest): never convert their line endings.
+src/main/assets/mood-v1/** -text

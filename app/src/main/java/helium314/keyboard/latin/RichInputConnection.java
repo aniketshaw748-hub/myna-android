@@ -481,6 +481,20 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         return mCommittedTextBeforeComposingText.charAt(length - 2);
     }
 
+    /**
+     * Myna: the committed text before the cursor (without the word being composed), at most [n] characters, from the
+     * cache only: null when the cache cannot answer (cursor unknown, or it holds less than asked and less than the
+     * whole text before the cursor). Never a call to the app, so it may be used on the typing path.
+     */
+    @Nullable public String getCachedCommittedTextBeforeCursor(final int n) {
+        if (INVALID_CURSOR_POSITION == mExpectedSelStart) return null;
+        final int committed = mCommittedTextBeforeComposingText.length();
+        final int composing = mComposingText.length();
+        if (committed < n && committed + composing < mExpectedSelStart) return null;
+        final int from = Math.max(0, committed - n);
+        return mCommittedTextBeforeComposingText.substring(from);
+    }
+
     @Nullable public CharSequence getTextBeforeCursor(final int n, final int flags) {
         final int cachedLength = mCommittedTextBeforeComposingText.length() + mComposingText.length();
         // If we have enough characters to satisfy the request, or if we have all characters in
@@ -748,7 +762,7 @@ public final class RichInputConnection implements PrivateCommandPerformer {
                 // Note that the check may also fail because the text field is not yet updated, so we don't want to check everything!
                 final CharSequence lastChar = mIC.getTextBeforeCursor(1, 0);
                 if (lastChar == null || lastChar.length() == 0 || text.charAt(text.length() - 1) != lastChar.charAt(0)) {
-                    Log.w(TAG, "did set " + text + ", but got " + mIC.getTextBeforeCursor(text.length(), 0) + " as last character");
+                    Log.w(TAG, "did set text of length " + text.length() + ", but the last character differs"); // Myna: never the text
                     return false;
                 }
             }

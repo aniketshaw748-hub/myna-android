@@ -1,0 +1,1184 @@
+# Myna emoji keywords: emoji|name|keywords (space separated). UTF-8, one emoji per line.
+# Hand-written for Myna (GPL-3.0 like the app); names follow the Unicode short names. Chat and Hinglish
+# triggers are in emoji_chat.txt. A fuller CLDR-derived table is a follow-up.
+# Smileys
+😀|grinning face|smile happy grin
+😃|grinning face with big eyes|smile happy joy
+😄|grinning face with smiling eyes|smile happy laugh
+😁|beaming face with smiling eyes|grin happy smile teeth
+😆|grinning squinting face|laugh lol satisfied
+😅|grinning face with sweat|sweat relief nervous phew
+🤣|rolling on the floor laughing|rofl lmao laughing funny
+😂|face with tears of joy|lol laughing funny joke tears joy haha
+🙂|slightly smiling face|smile fine okay
+🙃|upside down face|sarcasm silly irony
+🫠|melting face|melt embarrassed hot
+😉|winking face|wink flirt
+😊|smiling face with smiling eyes|blush happy pleased shy
+😇|smiling face with halo|angel innocent halo
+🥰|smiling face with hearts|love adore crush hearts
+😍|smiling face with heart eyes|love crush heart eyes beautiful gorgeous
+🤩|star struck|wow amazing starstruck excited
+😘|face blowing a kiss|kiss love muah
+😗|kissing face|kiss
+☺️|smiling face|smile relaxed
+😚|kissing face with closed eyes|kiss
+😙|kissing face with smiling eyes|kiss whistle
+🥲|smiling face with tear|grateful proud touched
+😋|face savoring food|yum delicious tasty yummy
+😛|face with tongue|tongue playful
+😜|winking face with tongue|crazy joke wink tongue
+🤪|zany face|crazy goofy wild silly
+😝|squinting face with tongue|tongue horrible taste
+🤑|money mouth face|money rich cash
+🤗|smiling face with open hands|hug hugs
+🤭|face with hand over mouth|oops giggle
+🫢|face with open eyes and hand over mouth|gasp shock
+🫣|face with peeking eye|peek scared shy
+🤫|shushing face|quiet shh secret
+🤔|thinking face|think hmm thinking wonder
+🫡|saluting face|salute respect yes sir
+🤐|zipper mouth face|zip secret quiet
+🤨|face with raised eyebrow|suspicious doubt skeptical
+😐|neutral face|meh blank neutral
+😑|expressionless face|expressionless blank
+😶|face without mouth|speechless silent
+🫥|dotted line face|invisible hidden
+😶‍🌫️|face in clouds|confused foggy
+😏|smirking face|smirk smug
+😒|unamused face|unamused annoyed bored
+🙄|face with rolling eyes|eyeroll whatever
+😬|grimacing face|grimace awkward cringe
+😮‍💨|face exhaling|sigh relief exhale
+🤥|lying face|liar lie pinocchio
+🫨|shaking face|shake shock earthquake
+😌|relieved face|relieved calm content
+😔|pensive face|pensive sad sorry
+😪|sleepy face|sleepy tired
+🤤|drooling face|drool hungry
+😴|sleeping face|sleep sleeping tired zzz
+😷|face with medical mask|mask sick covid
+🤒|face with thermometer|sick fever ill
+🤕|face with head bandage|hurt injured
+🤢|nauseated face|nausea gross sick
+🤮|face vomiting|vomit puke disgusting
+🤧|sneezing face|sneeze cold flu
+🥵|hot face|hot heat sweating
+🥶|cold face|cold freezing frozen
+🥴|woozy face|drunk dizzy tipsy
+😵|face with crossed out eyes|dizzy dead
+😵‍💫|face with spiral eyes|dizzy confused hypnotized
+🤯|exploding head|mind blown shocked
+🤠|cowboy hat face|cowboy yeehaw
+🥳|partying face|party celebrate birthday celebration
+🥸|disguised face|disguise incognito
+😎|smiling face with sunglasses|cool sunglasses awesome chill
+🤓|nerd face|nerd geek glasses
+🧐|face with monocle|curious inspect fancy
+😕|confused face|confused unsure
+🫤|face with diagonal mouth|meh skeptical unsure
+😟|worried face|worried concerned
+🙁|slightly frowning face|sad frown
+☹️|frowning face|sad frown
+😮|face with open mouth|surprised wow
+😯|hushed face|surprised hushed
+😲|astonished face|shocked astonished amazed
+😳|flushed face|flushed embarrassed shy
+🥺|pleading face|please puppy eyes begging cute
+🥹|face holding back tears|touched grateful emotional
+😦|frowning face with open mouth|shocked
+😧|anguished face|anguished
+😨|fearful face|fear scared afraid
+😰|anxious face with sweat|anxious nervous stress
+😥|sad but relieved face|disappointed relieved
+😢|crying face|cry sad tear
+😭|loudly crying face|sob crying sad bawling
+😱|face screaming in fear|scream shock horror omg
+😖|confounded face|confounded frustrated
+😣|persevering face|struggle persevere
+😞|disappointed face|disappointed sad
+😓|downcast face with sweat|sweat hard work
+😩|weary face|weary tired exhausted
+😫|tired face|tired exhausted
+🥱|yawning face|yawn bored sleepy
+😤|face with steam from nose|frustrated triumph huff
+😡|enraged face|angry rage mad furious
+😠|angry face|angry mad
+🤬|face with symbols on mouth|swearing cursing angry
+😈|smiling face with horns|devil evil naughty
+👿|angry face with horns|devil imp angry
+💀|skull|dead dying skull lmao
+☠️|skull and crossbones|danger death poison
+💩|pile of poo|poop poo shit crap
+🤡|clown face|clown joker
+👹|ogre|monster ogre demon
+👺|goblin|goblin monster
+👻|ghost|ghost boo halloween spooky
+👽|alien|alien ufo
+👾|alien monster|game alien arcade
+🤖|robot|robot bot ai
+😺|grinning cat|cat happy
+😸|grinning cat with smiling eyes|cat smile
+😹|cat with tears of joy|cat laugh
+😻|smiling cat with heart eyes|cat love
+😼|cat with wry smile|cat smirk
+😽|kissing cat|cat kiss
+🙀|weary cat|cat shock
+😿|crying cat|cat sad
+😾|pouting cat|cat angry
+🙈|see no evil monkey|monkey shy oops hide embarrassed
+🙉|hear no evil monkey|monkey deaf
+🙊|speak no evil monkey|monkey secret oops
+# Hearts and emotion symbols
+💌|love letter|letter mail love
+💘|heart with arrow|cupid love
+💝|heart with ribbon|gift love valentine
+💖|sparkling heart|love sparkle heart
+💗|growing heart|love heart
+💓|beating heart|heartbeat love
+💞|revolving hearts|love hearts
+💕|two hearts|love hearts
+💟|heart decoration|heart
+❣️|heart exclamation|heart love
+💔|broken heart|heartbreak breakup broken sad
+❤️‍🔥|heart on fire|passion love burning
+❤️‍🩹|mending heart|healing recovery
+❤️|red heart|love heart like romance
+🩷|pink heart|love heart pink
+🧡|orange heart|love heart orange
+💛|yellow heart|love heart yellow friendship
+💚|green heart|love heart green
+💙|blue heart|love heart blue
+🩵|light blue heart|love heart
+💜|purple heart|love heart purple
+🤎|brown heart|love heart brown
+🖤|black heart|love heart black dark
+🩶|grey heart|love heart grey
+🤍|white heart|love heart white pure
+💋|kiss mark|kiss lips
+💯|hundred points|100 perfect hundred score
+💢|anger symbol|angry anger
+💥|collision|boom explosion bang
+💫|dizzy|dizzy stars
+💦|sweat droplets|water sweat splash
+💨|dashing away|fast dash wind
+🕳️|hole|hole
+💬|speech balloon|chat message talk comment
+🗨️|left speech bubble|chat speech
+🗯️|right anger bubble|angry speech
+💭|thought balloon|thought thinking dream
+💤|zzz|sleep zzz sleeping
+# People and gestures
+👋|waving hand|wave hello hi bye goodbye
+🤚|raised back of hand|hand raised
+🖐️|hand with fingers splayed|hand five
+✋|raised hand|hand stop high five
+🖖|vulcan salute|spock vulcan
+🫱|rightwards hand|hand right
+🫲|leftwards hand|hand left
+👌|ok hand|ok okay perfect fine
+🤌|pinched fingers|italian what
+🤏|pinching hand|small little tiny
+✌️|victory hand|peace victory
+🤞|crossed fingers|luck hope fingers crossed
+🫰|hand with index finger and thumb crossed|money love snap
+🤟|love you gesture|love you
+🤘|sign of the horns|rock metal
+🤙|call me hand|call shaka
+👈|backhand index pointing left|left point
+👉|backhand index pointing right|right point
+👆|backhand index pointing up|up point
+🖕|middle finger|finger rude
+👇|backhand index pointing down|down point
+☝️|index pointing up|one up attention
+🫵|index pointing at the viewer|you
+👍|thumbs up|like yes agree good thumbs approve
+👎|thumbs down|dislike no bad
+✊|raised fist|fist power solidarity
+👊|oncoming fist|punch fist bump
+🤛|left facing fist|fist bump
+🤜|right facing fist|fist bump
+👏|clapping hands|clap applause bravo congrats well done
+🙌|raising hands|celebrate hooray yay praise
+🫶|heart hands|love heart hands
+👐|open hands|open hands hug
+🤲|palms up together|prayer dua please
+🤝|handshake|deal agreement handshake partner
+🙏|folded hands|please thanks pray namaste thank you hope
+✍️|writing hand|write writing
+💅|nail polish|nails manicure sassy
+🤳|selfie|selfie photo
+💪|flexed biceps|strong muscle gym power workout strength
+🦾|mechanical arm|robot arm strong
+🦵|leg|leg kick
+🦶|foot|foot
+👂|ear|ear listen hear
+👃|nose|nose smell
+🧠|brain|brain smart mind think
+🫀|anatomical heart|heart organ
+🦷|tooth|tooth dentist teeth
+👀|eyes|eyes look see watching
+👁️|eye|eye see
+👅|tongue|tongue taste
+👄|mouth|lips mouth
+🫦|biting lip|nervous flirt
+👶|baby|baby infant newborn
+🧒|child|child kid
+👦|boy|boy son
+👧|girl|girl daughter
+🧑|person|person adult
+👨|man|man guy
+👩|woman|woman lady
+🧓|older person|old elder
+👴|old man|grandpa grandfather dada nana
+👵|old woman|grandma grandmother dadi nani
+🙍|person frowning|sad upset
+🙎|person pouting|pout upset
+🙅|person gesturing no|no stop nope
+🙆|person gesturing ok|ok yes
+💁|person tipping hand|sassy information
+🙋|person raising hand|question hand raise me
+🧏|deaf person|deaf
+🙇|person bowing|bow sorry respect
+🤦|person facepalming|facepalm ugh disbelief
+🤷|person shrugging|shrug dunno whatever idk
+🧑‍⚕️|health worker|doctor nurse
+👨‍⚕️|man health worker|doctor
+👩‍⚕️|woman health worker|doctor nurse
+🧑‍🎓|student|student graduate
+🧑‍🏫|teacher|teacher professor
+🧑‍⚖️|judge|judge law
+🧑‍🌾|farmer|farmer
+🧑‍🍳|cook|cook chef
+🧑‍🔧|mechanic|mechanic
+🧑‍🏭|factory worker|worker
+🧑‍💼|office worker|office business job
+🧑‍🔬|scientist|scientist science
+🧑‍💻|technologist|coder developer programmer computer coding
+🧑‍🎤|singer|singer star
+🧑‍🎨|artist|artist painter
+🧑‍✈️|pilot|pilot
+🧑‍🚀|astronaut|astronaut space
+🧑‍🚒|firefighter|firefighter
+👮|police officer|police cop
+🕵️|detective|detective spy
+💂|guard|guard
+🥷|ninja|ninja stealth
+👷|construction worker|construction builder
+🤴|prince|prince
+👸|princess|princess queen
+👳|person wearing turban|turban
+🤵|person in tuxedo|groom tuxedo
+👰|person with veil|bride wedding
+🤰|pregnant woman|pregnant
+🤱|breast feeding|baby feeding
+👼|baby angel|angel
+🎅|santa claus|santa christmas
+🤶|mrs claus|christmas
+🦸|superhero|superhero hero
+🦹|supervillain|villain
+🧙|mage|wizard magic
+🧚|fairy|fairy
+🧛|vampire|vampire dracula
+🧜|merperson|mermaid
+🧞|genie|genie wish
+🧟|zombie|zombie
+💆|person getting massage|massage relax spa
+💇|person getting haircut|haircut salon
+🚶|person walking|walk walking
+🧍|person standing|stand
+🧎|person kneeling|kneel
+🏃|person running|run running jog
+💃|woman dancing|dance dancing party
+🕺|man dancing|dance dancing disco
+👯|people with bunny ears|party dancers
+🧖|person in steamy room|sauna spa
+🧘|person in lotus position|yoga meditation meditate
+🛀|person taking bath|bath
+🛌|person in bed|sleep bed
+👭|women holding hands|friends sisters
+👫|woman and man holding hands|couple
+👬|men holding hands|friends brothers
+💏|kiss|couple kiss romance
+💑|couple with heart|couple love romance
+👪|family|family parents
+🗣️|speaking head|speak talk shout
+👤|bust in silhouette|user person
+👥|busts in silhouette|users people group
+👣|footprints|footprints steps
+# Animals and nature
+🐵|monkey face|monkey
+🐒|monkey|monkey
+🦍|gorilla|gorilla
+🐶|dog face|dog puppy doggo pet
+🐕|dog|dog pet
+🦮|guide dog|dog
+🐩|poodle|dog poodle
+🐺|wolf|wolf
+🦊|fox|fox clever
+🦝|raccoon|raccoon
+🐱|cat face|cat kitty kitten pet
+🐈|cat|cat
+🐈‍⬛|black cat|cat black
+🦁|lion|lion king brave
+🐯|tiger face|tiger
+🐅|tiger|tiger
+🐆|leopard|leopard
+🐴|horse face|horse
+🐎|horse|horse racing
+🦄|unicorn|unicorn magic rainbow
+🦓|zebra|zebra
+🦌|deer|deer
+🐮|cow face|cow
+🐂|ox|ox bull
+🐃|water buffalo|buffalo
+🐄|cow|cow
+🐷|pig face|pig
+🐖|pig|pig
+🐗|boar|boar
+🐏|ram|ram sheep
+🐑|ewe|sheep lamb
+🐐|goat|goat
+🐪|camel|camel desert
+🐫|two hump camel|camel
+🦙|llama|llama alpaca
+🦒|giraffe|giraffe
+🐘|elephant|elephant
+🦏|rhinoceros|rhino
+🦛|hippopotamus|hippo
+🐭|mouse face|mouse
+🐁|mouse|mouse
+🐀|rat|rat
+🐹|hamster|hamster pet
+🐰|rabbit face|rabbit bunny
+🐇|rabbit|rabbit bunny
+🐿️|chipmunk|squirrel chipmunk
+🦔|hedgehog|hedgehog
+🦇|bat|bat vampire
+🐻|bear|bear teddy
+🐻‍❄️|polar bear|polar bear
+🐨|koala|koala
+🐼|panda|panda
+🦥|sloth|sloth lazy
+🦘|kangaroo|kangaroo
+🦡|badger|badger
+🐾|paw prints|paw pet
+🦃|turkey|turkey thanksgiving
+🐔|chicken|chicken hen
+🐓|rooster|rooster
+🐣|hatching chick|chick baby
+🐤|baby chick|chick
+🐦|bird|bird tweet
+🐧|penguin|penguin
+🕊️|dove|dove peace
+🦅|eagle|eagle
+🦆|duck|duck
+🦢|swan|swan
+🦉|owl|owl wise night
+🦩|flamingo|flamingo
+🦚|peacock|peacock mor
+🦜|parrot|parrot tota
+🐸|frog|frog
+🐊|crocodile|crocodile croc
+🐢|turtle|turtle slow
+🦎|lizard|lizard
+🐍|snake|snake
+🐲|dragon face|dragon
+🐉|dragon|dragon
+🦖|t rex|dinosaur trex
+🐳|spouting whale|whale
+🐋|whale|whale
+🐬|dolphin|dolphin
+🦭|seal|seal
+🐟|fish|fish
+🐠|tropical fish|fish
+🐡|blowfish|blowfish
+🦈|shark|shark
+🐙|octopus|octopus
+🐚|spiral shell|shell beach
+🐌|snail|snail slow
+🦋|butterfly|butterfly
+🐛|bug|bug caterpillar
+🐜|ant|ant
+🐝|honeybee|bee honey
+🐞|lady beetle|ladybug
+🦗|cricket|cricket insect
+🕷️|spider|spider
+🦂|scorpion|scorpion
+🦟|mosquito|mosquito machhar
+💐|bouquet|flowers bouquet
+🌸|cherry blossom|flower blossom spring
+🌹|rose|rose flower romance
+🥀|wilted flower|wilted sad
+🌺|hibiscus|flower
+🌻|sunflower|sunflower flower
+🌼|blossom|flower
+🌷|tulip|tulip flower
+🌱|seedling|plant grow sprout
+🪴|potted plant|plant
+🌲|evergreen tree|tree
+🌳|deciduous tree|tree
+🌴|palm tree|palm beach tropical
+🌵|cactus|cactus desert
+🌾|sheaf of rice|rice crop farm
+🌿|herb|herb leaf
+☘️|shamrock|shamrock
+🍀|four leaf clover|luck lucky clover
+🍁|maple leaf|leaf autumn fall
+🍂|fallen leaf|leaves autumn fall
+🍃|leaf fluttering in wind|leaves wind
+🍄|mushroom|mushroom
+🌍|globe showing europe africa|earth world globe
+🌎|globe showing americas|earth world
+🌏|globe showing asia australia|earth world
+🌙|crescent moon|moon night eid
+🌚|new moon face|moon dark
+🌝|full moon face|moon
+🌞|sun with face|sun sunny
+⭐|star|star
+🌟|glowing star|star shine glow
+✨|sparkles|sparkle magic shiny new clean
+⚡|high voltage|lightning electric power fast energy
+🔥|fire|fire hot lit flame amazing
+🌈|rainbow|rainbow pride
+☀️|sun|sun sunny hot weather
+🌤️|sun behind small cloud|weather sunny
+⛅|sun behind cloud|cloudy weather
+☁️|cloud|cloud cloudy
+🌧️|cloud with rain|rain rainy weather
+⛈️|cloud with lightning and rain|storm thunder
+❄️|snowflake|snow cold winter
+☃️|snowman|snowman winter
+⛄|snowman without snow|snowman
+🌪️|tornado|tornado storm
+🌊|water wave|wave ocean sea beach
+💧|droplet|water drop
+☔|umbrella with rain drops|rain umbrella monsoon
+# Food and drink
+🍇|grapes|grapes fruit
+🍈|melon|melon
+🍉|watermelon|watermelon fruit summer
+🍊|tangerine|orange fruit
+🍋|lemon|lemon nimbu
+🍌|banana|banana fruit
+🍍|pineapple|pineapple fruit
+🥭|mango|mango aam fruit
+🍎|red apple|apple fruit
+🍏|green apple|apple
+🍐|pear|pear
+🍑|peach|peach
+🍒|cherries|cherry cherries
+🍓|strawberry|strawberry fruit
+🫐|blueberries|blueberry blueberries
+🥝|kiwi fruit|kiwi
+🍅|tomato|tomato tamatar
+🥥|coconut|coconut nariyal
+🥑|avocado|avocado
+🍆|eggplant|eggplant brinjal baingan
+🥔|potato|potato aloo
+🥕|carrot|carrot gajar
+🌽|ear of corn|corn bhutta
+🌶️|hot pepper|chilli spicy mirchi hot
+🫑|bell pepper|capsicum pepper
+🥒|cucumber|cucumber
+🥬|leafy green|greens spinach
+🥦|broccoli|broccoli
+🧄|garlic|garlic
+🧅|onion|onion pyaz
+🥜|peanuts|peanuts
+🌰|chestnut|nut
+🍞|bread|bread toast
+🥐|croissant|croissant
+🥖|baguette bread|bread
+🫓|flatbread|roti chapati paratha naan
+🥨|pretzel|pretzel
+🥯|bagel|bagel
+🥞|pancakes|pancakes breakfast
+🧇|waffle|waffle
+🧀|cheese wedge|cheese
+🍖|meat on bone|meat
+🍗|poultry leg|chicken leg
+🥩|cut of meat|steak meat
+🥓|bacon|bacon
+🍔|hamburger|burger hamburger
+🍟|french fries|fries chips
+🍕|pizza|pizza
+🌭|hot dog|hotdog
+🥪|sandwich|sandwich
+🌮|taco|taco
+🌯|burrito|burrito wrap roll
+🥙|stuffed flatbread|wrap kebab
+🧆|falafel|falafel
+🥚|egg|egg anda
+🍳|cooking|cooking fried egg breakfast
+🥘|shallow pan of food|paella curry food
+🍲|pot of food|stew curry soup
+🥣|bowl with spoon|bowl cereal
+🥗|green salad|salad healthy diet
+🍿|popcorn|popcorn movie
+🧈|butter|butter makhan
+🧂|salt|salt
+🥫|canned food|can
+🍱|bento box|bento lunch
+🍘|rice cracker|cracker
+🍙|rice ball|rice
+🍚|cooked rice|rice chawal
+🍛|curry rice|curry dal chawal rice
+🍜|steaming bowl|noodles ramen maggi soup
+🍝|spaghetti|pasta spaghetti
+🍠|roasted sweet potato|sweet potato
+🍢|oden|skewer
+🍣|sushi|sushi
+🍤|fried shrimp|shrimp prawn
+🍥|fish cake with swirl|fishcake
+🥮|moon cake|mooncake
+🍡|dango|dango
+🥟|dumpling|dumpling momo momos
+🥠|fortune cookie|fortune
+🥡|takeout box|takeout chinese
+🦀|crab|crab
+🦞|lobster|lobster
+🦐|shrimp|shrimp prawn
+🦑|squid|squid
+🦪|oyster|oyster
+🍦|soft ice cream|icecream ice cream
+🍧|shaved ice|ice dessert
+🍨|ice cream|icecream ice cream dessert
+🍩|doughnut|donut doughnut
+🍪|cookie|cookie biscuit
+🎂|birthday cake|birthday cake bday
+🍰|shortcake|cake pastry dessert
+🧁|cupcake|cupcake muffin
+🥧|pie|pie
+🍫|chocolate bar|chocolate
+🍬|candy|candy sweet toffee
+🍭|lollipop|lollipop candy
+🍮|custard|pudding dessert
+🍯|honey pot|honey shahad
+🍼|baby bottle|milk baby bottle
+🥛|glass of milk|milk doodh
+☕|hot beverage|coffee tea chai hot
+🫖|teapot|tea chai kettle
+🍵|teacup without handle|tea green tea matcha
+🍶|sake|sake
+🍾|bottle with popping cork|champagne celebrate cheers
+🍷|wine glass|wine drink
+🍸|cocktail glass|cocktail martini drink
+🍹|tropical drink|cocktail drink vacation
+🍺|beer mug|beer drink
+🍻|clinking beer mugs|cheers beers drink party
+🥂|clinking glasses|cheers toast celebrate
+🥃|tumbler glass|whiskey drink
+🧃|beverage box|juice
+🧋|bubble tea|boba tea
+🥤|cup with straw|soda cold drink
+🧊|ice|ice cold
+🥢|chopsticks|chopsticks
+🍽️|fork and knife with plate|dinner lunch food meal khana
+🍴|fork and knife|food eat restaurant
+🥄|spoon|spoon
+# Travel and places
+🗺️|world map|map travel
+🧭|compass|compass direction
+🏔️|snow capped mountain|mountain snow
+⛰️|mountain|mountain hills
+🌋|volcano|volcano
+🏕️|camping|camping camp tent
+🏖️|beach with umbrella|beach vacation holiday
+🏜️|desert|desert
+🏝️|desert island|island vacation
+🏟️|stadium|stadium
+🏛️|classical building|museum building
+🏗️|building construction|construction
+🏘️|houses|houses
+🏠|house|house home ghar
+🏡|house with garden|home house garden
+🏢|office building|office work building
+🏥|hospital|hospital
+🏦|bank|bank money
+🏨|hotel|hotel
+🏪|convenience store|shop store
+🏫|school|school
+🏬|department store|mall shopping
+🏭|factory|factory
+🏰|castle|castle
+💒|wedding|wedding chapel shaadi
+🗼|tokyo tower|tower
+🗽|statue of liberty|liberty america
+⛪|church|church
+🕌|mosque|mosque eid
+🛕|hindu temple|temple mandir
+🕍|synagogue|synagogue
+🕋|kaaba|kaaba
+⛲|fountain|fountain
+⛺|tent|tent camping
+🌁|foggy|fog
+🌃|night with stars|night city
+🏙️|cityscape|city
+🌄|sunrise over mountains|sunrise
+🌅|sunrise|sunrise morning
+🌆|cityscape at dusk|evening city
+🌇|sunset|sunset evening
+🌉|bridge at night|bridge
+🎠|carousel horse|carousel
+🎡|ferris wheel|ferris wheel fair
+🎢|roller coaster|rollercoaster
+🚂|locomotive|train engine
+🚃|railway car|train
+🚄|high speed train|train fast
+🚅|bullet train|train bullet
+🚆|train|train rail
+🚇|metro|metro subway
+🚉|station|station
+🚌|bus|bus
+🚑|ambulance|ambulance emergency
+🚒|fire engine|fire truck
+🚓|police car|police
+🚕|taxi|taxi cab
+🚗|automobile|car drive
+🚙|sport utility vehicle|suv car
+🚚|delivery truck|truck delivery
+🚜|tractor|tractor farm
+🏎️|racing car|racing car fast
+🏍️|motorcycle|motorcycle bike
+🛵|motor scooter|scooter scooty
+🚲|bicycle|bicycle cycle bike
+🛺|auto rickshaw|auto rickshaw tuktuk
+🛴|kick scooter|scooter
+⛽|fuel pump|petrol fuel gas
+🚨|police car light|alert siren emergency
+🚥|horizontal traffic light|traffic signal
+🚦|vertical traffic light|traffic signal
+🚧|construction|construction work in progress
+⚓|anchor|anchor ship
+⛵|sailboat|boat sail
+🚤|speedboat|boat
+🚢|ship|ship cruise
+✈️|airplane|plane flight travel airport
+🛫|airplane departure|takeoff flight departure
+🛬|airplane arrival|landing arrival
+🪂|parachute|parachute
+💺|seat|seat
+🚁|helicopter|helicopter
+🚀|rocket|rocket launch space startup
+🛸|flying saucer|ufo
+⌛|hourglass done|time hourglass
+⏳|hourglass not done|time waiting
+⌚|watch|watch time
+⏰|alarm clock|alarm clock wake up
+⏱️|stopwatch|stopwatch timer
+🕰️|mantelpiece clock|clock time
+🌡️|thermometer|temperature fever
+🪐|ringed planet|planet saturn space
+🌠|shooting star|wish shooting star
+🌌|milky way|galaxy space
+🎆|fireworks|fireworks celebration diwali new year
+🎇|sparkler|sparkler diwali
+🧨|firecracker|firecracker cracker diwali patakha
+🪔|diya lamp|diya diwali lamp deepavali
+# Activities
+🎃|jack o lantern|halloween pumpkin
+🎄|christmas tree|christmas xmas
+🎉|party popper|party celebrate congrats tada yay
+🎊|confetti ball|confetti celebrate party
+🎈|balloon|balloon party birthday
+🎁|wrapped gift|gift present surprise birthday
+🎀|ribbon|ribbon bow
+🎗️|reminder ribbon|ribbon awareness
+🎟️|admission tickets|ticket tickets
+🎫|ticket|ticket
+🎖️|military medal|medal honor
+🏆|trophy|trophy winner champion win award
+🏅|sports medal|medal winner
+🥇|first place medal|gold first winner
+🥈|second place medal|silver second
+🥉|third place medal|bronze third
+⚽|soccer ball|football soccer
+⚾|baseball|baseball
+🥎|softball|softball
+🏀|basketball|basketball
+🏐|volleyball|volleyball
+🏈|american football|football
+🏉|rugby football|rugby
+🎾|tennis|tennis
+🥏|flying disc|frisbee
+🎳|bowling|bowling
+🏏|cricket game|cricket bat ball match
+🏑|field hockey|hockey
+🏒|ice hockey|hockey
+🏓|ping pong|ping pong table tennis
+🏸|badminton|badminton
+🥊|boxing glove|boxing fight
+🥋|martial arts uniform|karate martial arts
+🥅|goal net|goal
+⛳|flag in hole|golf
+⛸️|ice skate|skating
+🎣|fishing pole|fishing
+🎽|running shirt|running
+🎿|skis|ski skiing
+🛷|sled|sled
+🎯|bullseye|target goal bullseye focus
+🪀|yo yo|yoyo
+🪁|kite|kite patang
+🎱|pool 8 ball|pool billiards
+🔮|crystal ball|crystal fortune future
+🪄|magic wand|magic wand
+🎮|video game|game gaming controller
+🕹️|joystick|joystick game
+🎰|slot machine|casino slot
+🎲|game die|dice game ludo
+🧩|puzzle piece|puzzle
+🧸|teddy bear|teddy bear toy
+♟️|chess pawn|chess
+🃏|joker|joker cards
+🎴|flower playing cards|cards
+🎭|performing arts|theatre drama acting
+🖼️|framed picture|picture painting frame
+🎨|artist palette|art paint painting
+🧵|thread|thread sewing
+🧶|yarn|yarn knitting
+🏋️|person lifting weights|gym weights workout lifting
+🤸|person cartwheeling|cartwheel gymnastics
+🤼|people wrestling|wrestling
+🤾|person playing handball|handball
+🏌️|person golfing|golf
+🏇|horse racing|horse racing
+🧗|person climbing|climbing
+🏄|person surfing|surfing surf
+🏊|person swimming|swimming swim
+🚴|person biking|cycling biking
+🚵|person mountain biking|mountain biking
+🤹|person juggling|juggling multitask
+# Objects
+👓|glasses|glasses spectacles
+🕶️|sunglasses|sunglasses cool
+👔|necktie|tie office formal
+👕|t shirt|tshirt shirt clothes
+👖|jeans|jeans pants
+🧣|scarf|scarf winter
+🧤|gloves|gloves
+🧥|coat|coat jacket
+🧦|socks|socks
+👗|dress|dress
+👘|kimono|kimono
+🥻|sari|saree sari
+👙|bikini|bikini swim
+👚|womans clothes|clothes top
+👛|purse|purse wallet
+👜|handbag|handbag bag
+👝|clutch bag|pouch
+🛍️|shopping bags|shopping bags
+🎒|backpack|backpack school bag
+👞|mans shoe|shoe shoes
+👟|running shoe|sneakers shoes running
+👠|high heeled shoe|heels shoes
+👡|womans sandal|sandal chappal
+👢|womans boot|boots
+👑|crown|crown king queen royal
+👒|womans hat|hat
+🎩|top hat|hat fancy
+🎓|graduation cap|graduation degree college exam result
+🧢|billed cap|cap
+💄|lipstick|lipstick makeup
+💍|ring|ring engagement proposal marriage
+💎|gem stone|diamond gem precious
+🔇|muted speaker|mute silent
+🔊|speaker high volume|loud volume
+📢|loudspeaker|announcement loud
+📣|megaphone|megaphone cheer announce
+🔔|bell|bell notification
+🔕|bell with slash|mute silent
+🎼|musical score|music score
+🎵|musical note|music note song
+🎶|musical notes|music song singing gaana
+🎙️|studio microphone|mic podcast recording
+🎤|microphone|mic sing karaoke
+🎧|headphone|headphones music listen
+📻|radio|radio
+🎷|saxophone|saxophone jazz
+🎸|guitar|guitar rock music
+🎹|musical keyboard|piano keyboard
+🎺|trumpet|trumpet
+🎻|violin|violin
+🥁|drum|drum drums
+🪘|long drum|dhol drum
+📱|mobile phone|phone mobile smartphone
+📲|mobile phone with arrow|call phone
+☎️|telephone|telephone phone call
+📞|telephone receiver|call phone
+🔋|full battery|battery charge
+🪫|low battery|low battery charge
+🔌|electric plug|plug charger
+💻|laptop|laptop computer work
+🖥️|desktop computer|computer pc
+🖨️|printer|printer
+⌨️|keyboard|keyboard typing
+🖱️|computer mouse|mouse click
+💽|computer disk|disk
+💾|floppy disk|save floppy
+💿|optical disk|cd
+📀|dvd|dvd
+🎥|movie camera|movie camera film
+🎬|clapper board|movie film action shoot
+📺|television|tv television
+📷|camera|camera photo
+📸|camera with flash|photo picture selfie camera
+📹|video camera|video
+🔍|magnifying glass tilted left|search find look
+🔎|magnifying glass tilted right|search find
+🕯️|candle|candle
+💡|light bulb|idea bulb light smart
+🔦|flashlight|torch flashlight
+🏮|red paper lantern|lantern
+📔|notebook with decorative cover|notebook
+📕|closed book|book
+📖|open book|book read reading study
+📚|books|books study library exam padhai
+📓|notebook|notebook notes
+📒|ledger|ledger notes
+📃|page with curl|document page
+📜|scroll|scroll document
+📄|page facing up|document file
+📰|newspaper|news newspaper
+🔖|bookmark|bookmark
+🏷️|label|label tag price
+💰|money bag|money rich paisa cash
+🪙|coin|coin money
+💴|yen banknote|money
+💵|dollar banknote|money dollar cash
+💶|euro banknote|money euro
+💷|pound banknote|money pound
+💸|money with wings|money spend expensive paisa
+💳|credit card|card payment credit
+🧾|receipt|receipt bill
+💹|chart increasing with yen|growth
+✉️|envelope|mail letter email
+📧|e mail|email mail
+📨|incoming envelope|mail inbox
+📩|envelope with arrow|mail send
+📤|outbox tray|outbox send
+📥|inbox tray|inbox
+📦|package|package parcel delivery box
+📫|closed mailbox with raised flag|mailbox
+📮|postbox|postbox
+✏️|pencil|pencil write edit
+✒️|black nib|pen
+🖋️|fountain pen|pen
+🖊️|pen|pen
+🖌️|paintbrush|paint brush
+🖍️|crayon|crayon
+📝|memo|memo note notes write
+💼|briefcase|work job business office
+📁|file folder|folder file
+📂|open file folder|folder
+📅|calendar|calendar date
+📆|tear off calendar|calendar date
+🗓️|spiral calendar|calendar schedule
+📇|card index|contacts
+📈|chart increasing|growth up chart stocks profit
+📉|chart decreasing|down chart loss stocks
+📊|bar chart|chart stats data
+📋|clipboard|clipboard list
+📌|pushpin|pin location
+📍|round pushpin|location pin place
+📎|paperclip|attachment clip
+🖇️|linked paperclips|clips
+📏|straight ruler|ruler
+📐|triangular ruler|ruler
+✂️|scissors|scissors cut
+🗃️|card file box|box
+🗄️|file cabinet|cabinet
+🗑️|wastebasket|trash bin delete dustbin
+🔒|locked|lock locked secure private
+🔓|unlocked|unlock open
+🔏|locked with pen|lock privacy
+🔐|locked with key|lock secure
+🔑|key|key password
+🗝️|old key|key
+🔨|hammer|hammer tool build
+🪓|axe|axe
+⛏️|pick|pick
+⚒️|hammer and pick|tools
+🛠️|hammer and wrench|tools fix repair
+🗡️|dagger|knife
+⚔️|crossed swords|fight battle
+🔫|water pistol|gun water
+🪃|boomerang|boomerang
+🏹|bow and arrow|archery
+🛡️|shield|shield protect security
+🔧|wrench|wrench tool fix
+🪛|screwdriver|screwdriver
+🔩|nut and bolt|bolt
+⚙️|gear|gear settings
+🗜️|clamp|clamp
+⚖️|balance scale|justice law scale
+🦯|white cane|cane
+🔗|link|link chain
+⛓️|chains|chains
+🧰|toolbox|toolbox tools
+🧲|magnet|magnet attract
+🪜|ladder|ladder
+⚗️|alembic|chemistry
+🧪|test tube|science lab experiment
+🧫|petri dish|lab
+🧬|dna|dna genetics
+🔬|microscope|microscope science
+🔭|telescope|telescope stars
+📡|satellite antenna|satellite signal
+💉|syringe|injection vaccine syringe
+🩸|drop of blood|blood donate
+💊|pill|pill medicine tablet dawai
+🩹|adhesive bandage|bandage hurt
+🩺|stethoscope|doctor stethoscope checkup
+🚪|door|door
+🛗|elevator|lift elevator
+🪞|mirror|mirror
+🪟|window|window
+🛏️|bed|bed sleep
+🛋️|couch and lamp|sofa couch relax
+🪑|chair|chair
+🚽|toilet|toilet bathroom
+🚿|shower|shower bath
+🛁|bathtub|bath tub
+🪒|razor|razor shave
+🧴|lotion bottle|lotion sunscreen
+🧹|broom|broom cleaning jhadu
+🧺|basket|basket laundry
+🧻|roll of paper|tissue toilet paper
+🧼|soap|soap wash clean
+🪥|toothbrush|toothbrush brush
+🧽|sponge|sponge
+🛒|shopping cart|shopping cart groceries
+🚬|cigarette|cigarette smoke
+🪦|headstone|rip grave
+🗿|moai|moai stone
+🪧|placard|sign protest
+# Symbols
+🏧|atm sign|atm cash
+🚮|litter in bin sign|bin trash
+🚰|potable water|water
+♿|wheelchair symbol|accessible wheelchair
+🚹|mens room|men
+🚺|womens room|women
+🚻|restroom|toilet restroom
+🚼|baby symbol|baby
+🚾|water closet|wc toilet
+⚠️|warning|warning caution alert danger
+🚸|children crossing|children
+⛔|no entry|no stop entry
+🚫|prohibited|no forbidden ban not allowed
+🚭|no smoking|no smoking
+🔞|no one under eighteen|adult 18
+☢️|radioactive|radioactive
+☣️|biohazard|biohazard
+⬆️|up arrow|up arrow
+↗️|up right arrow|arrow
+➡️|right arrow|right arrow next
+↘️|down right arrow|arrow
+⬇️|down arrow|down arrow
+↙️|down left arrow|arrow
+⬅️|left arrow|left arrow back
+↖️|up left arrow|arrow
+↕️|up down arrow|arrow
+↔️|left right arrow|arrow
+↩️|right arrow curving left|return reply
+↪️|left arrow curving right|forward
+🔃|clockwise vertical arrows|reload
+🔄|counterclockwise arrows button|refresh repeat reload sync
+🔙|back arrow|back
+🔚|end arrow|end
+🔛|on arrow|on
+🔜|soon arrow|soon
+🔝|top arrow|top
+🛐|place of worship|worship pray
+⚛️|atom symbol|atom science
+🕉️|om|om hindu
+✡️|star of david|star of david
+☸️|wheel of dharma|dharma
+☯️|yin yang|yin yang balance
+✝️|latin cross|cross christian
+☦️|orthodox cross|cross
+☪️|star and crescent|islam
+☮️|peace symbol|peace
+🕎|menorah|menorah
+🔯|dotted six pointed star|star
+🪯|khanda|khanda sikh
+♈|aries|aries zodiac
+♉|taurus|taurus zodiac
+♊|gemini|gemini zodiac
+♋|cancer|cancer zodiac
+♌|leo|leo zodiac
+♍|virgo|virgo zodiac
+♎|libra|libra zodiac
+♏|scorpio|scorpio zodiac
+♐|sagittarius|sagittarius zodiac
+♑|capricorn|capricorn zodiac
+♒|aquarius|aquarius zodiac
+♓|pisces|pisces zodiac
+🔀|shuffle tracks button|shuffle
+🔁|repeat button|repeat
+🔂|repeat single button|repeat one
+▶️|play button|play start
+⏩|fast forward button|fast forward
+⏭️|next track button|next
+⏯️|play or pause button|play pause
+◀️|reverse button|reverse back
+⏪|fast reverse button|rewind
+⏮️|last track button|previous
+🔼|upwards button|up
+🔽|downwards button|down
+⏸️|pause button|pause
+⏹️|stop button|stop
+⏺️|record button|record
+🎦|cinema|cinema movie
+🔅|dim button|dim
+🔆|bright button|bright
+📶|antenna bars|signal network
+📳|vibration mode|vibrate
+📴|mobile phone off|phone off
+♀️|female sign|female woman
+♂️|male sign|male man
+⚧️|transgender symbol|transgender
+✖️|multiply|multiply times
+➕|plus|plus add
+➖|minus|minus subtract
+➗|divide|divide
+🟰|heavy equals sign|equals
+♾️|infinity|infinity forever
+‼️|double exclamation mark|exclamation
+⁉️|exclamation question mark|what
+❓|red question mark|question what huh
+❔|white question mark|question
+❕|white exclamation mark|exclamation
+❗|red exclamation mark|exclamation important attention
+〰️|wavy dash|wavy
+💱|currency exchange|currency exchange
+💲|heavy dollar sign|dollar money
+⚕️|medical symbol|medical health
+♻️|recycling symbol|recycle green
+⚜️|fleur de lis|fleur
+🔱|trident emblem|trident trishul
+📛|name badge|name badge
+🔰|japanese symbol for beginner|beginner
+⭕|hollow red circle|circle correct
+✅|check mark button|done check yes correct complete tick
+☑️|check box with check|check done
+✔️|check mark|check done tick
+❌|cross mark|no wrong cross cancel
+❎|cross mark button|cross
+➰|curly loop|loop
+➿|double curly loop|loop
+〽️|part alternation mark|mark
+✳️|eight spoked asterisk|asterisk
+✴️|eight pointed star|star
+❇️|sparkle|sparkle
+©️|copyright|copyright
+®️|registered|registered
+™️|trade mark|trademark
+#️⃣|keycap number sign|hashtag number
+*️⃣|keycap asterisk|asterisk
+0️⃣|keycap 0|zero 0
+1️⃣|keycap 1|one 1 first
+2️⃣|keycap 2|two 2
+3️⃣|keycap 3|three 3
+4️⃣|keycap 4|four 4
+5️⃣|keycap 5|five 5
+6️⃣|keycap 6|six 6
+7️⃣|keycap 7|seven 7
+8️⃣|keycap 8|eight 8
+9️⃣|keycap 9|nine 9
+🔟|keycap 10|ten 10
+🔠|input latin uppercase|abc letters
+🔢|input numbers|numbers 1234
+🔣|input symbols|symbols
+🔤|input latin letters|abc
+🆎|ab button|ab blood
+🆑|cl button|clear
+🆒|cool button|cool
+🆓|free button|free
+ℹ️|information|info information
+🆔|id button|id identity
+🆕|new button|new
+🆖|ng button|ng
+🆗|ok button|ok okay
+🆘|sos button|sos help emergency
+🆙|up button|up
+🆚|vs button|versus vs
+🔴|red circle|red circle live
+🟠|orange circle|orange circle
+🟡|yellow circle|yellow circle
+🟢|green circle|green circle online
+🔵|blue circle|blue circle
+🟣|purple circle|purple circle
+🟤|brown circle|brown circle
+⚫|black circle|black circle
+⚪|white circle|white circle
+🟥|red square|red square
+🟧|orange square|orange square
+🟨|yellow square|yellow square
+🟩|green square|green square
+🟦|blue square|blue square
+🟪|purple square|purple square
+⬛|black large square|black square
+⬜|white large square|white square
+🔶|large orange diamond|diamond
+🔷|large blue diamond|diamond
+🔺|red triangle pointed up|triangle up
+🔻|red triangle pointed down|triangle down
+💠|diamond with a dot|diamond
+🔘|radio button|button
+🏁|chequered flag|finish race flag
+🚩|triangular flag|red flag warning
+🎌|crossed flags|flags
+🏴|black flag|flag black
+🏳️|white flag|flag white surrender
+🏳️‍🌈|rainbow flag|pride lgbt rainbow
+🏳️‍⚧️|transgender flag|transgender pride
+🏴‍☠️|pirate flag|pirate
+# Flags (most used)
+🇮🇳|flag india|india bharat indian hindustan
+🇺🇸|flag united states|usa america us american
+🇬🇧|flag united kingdom|uk britain england london british
+🇨🇦|flag canada|canada
+🇦🇺|flag australia|australia
+🇳🇿|flag new zealand|new zealand
+🇦🇪|flag united arab emirates|uae dubai emirates
+🇸🇦|flag saudi arabia|saudi
+🇶🇦|flag qatar|qatar
+🇸🇬|flag singapore|singapore
+🇲🇾|flag malaysia|malaysia
+🇳🇵|flag nepal|nepal
+🇧🇩|flag bangladesh|bangladesh
+🇱🇰|flag sri lanka|sri lanka
+🇵🇰|flag pakistan|pakistan
+🇯🇵|flag japan|japan
+🇨🇳|flag china|china
+🇰🇷|flag south korea|korea
+🇩🇪|flag germany|germany german
+🇫🇷|flag france|france paris french
+🇮🇹|flag italy|italy italian
+🇪🇸|flag spain|spain spanish
+🇵🇹|flag portugal|portugal
+🇳🇱|flag netherlands|netherlands holland dutch
+🇨🇭|flag switzerland|switzerland swiss
+🇷🇺|flag russia|russia
+🇧🇷|flag brazil|brazil
+🇦🇷|flag argentina|argentina
+🇲🇽|flag mexico|mexico
+🇿🇦|flag south africa|south africa
+🇳🇬|flag nigeria|nigeria
+🇰🇪|flag kenya|kenya
+🇪🇬|flag egypt|egypt
+🇹🇷|flag turkey|turkey turkiye
+🇮🇩|flag indonesia|indonesia
+🇹🇭|flag thailand|thailand
+🇻🇳|flag vietnam|vietnam
+🇵🇭|flag philippines|philippines
+🇮🇪|flag ireland|ireland
+🇸🇪|flag sweden|sweden
+🇳🇴|flag norway|norway
+🇩🇰|flag denmark|denmark
+🇫🇮|flag finland|finland
+🇺🇦|flag ukraine|ukraine
+🇵🇱|flag poland|poland
+🇪🇺|flag european union|eu europe

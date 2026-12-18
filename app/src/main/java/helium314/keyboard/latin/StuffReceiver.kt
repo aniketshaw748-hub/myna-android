@@ -16,7 +16,6 @@ import android.provider.UserDictionary.Words
 import androidx.core.content.ContextCompat
 import helium314.keyboard.dictionarypack.DictionaryPackConstants
 import helium314.keyboard.keyboard.KeyboardSwitcher
-import helium314.keyboard.keyboard.emoji.EmojiSearchActivity
 import helium314.keyboard.latin.dictionary.ExpandableDictionaryUtils
 import helium314.keyboard.latin.dictionary.UserBinaryDictionary
 import helium314.keyboard.latin.dictionary.contacts.ContactsUtils
@@ -39,27 +38,12 @@ class StuffReceiver(latinIME: LatinIME) {
         }
     }
 
-    private val emojiSearchReceiver: BroadcastReceiver = object : BroadcastReceiver() {
-        private fun isImeClosed(intent: Intent) = intent.getBooleanExtra(EmojiSearchActivity.IME_CLOSED_KEY, false)
+    // Myna: no emoji search receiver: emoji search happens inside the keyboard (MynaEmojiSearch)
 
-        private fun getSelectedEmoji(intent: Intent) = intent.getStringExtra(EmojiSearchActivity.EMOJI_KEY)
-
-        private fun isEmojiSearch() = EmojiSearchActivity.decodePrivateImeOptions(latinIME.currentInputEditorInfo).height > 0
-
+    // Myna: a vault password waiting to be pasted is dropped when the screen goes off (REVIEW-2 N-M1)
+    private val screenOffReceiver: BroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            Log.d(
-                TAG, "after activity closing. isEmojiSearch: ${isEmojiSearch()}. Intent: $intent" +
-                    intent?.let { ". imeClosed: ${isImeClosed(intent)}. selected emoji: ${getSelectedEmoji(intent)}" }
-            )
-            if (intent?.action != EmojiSearchActivity.EMOJI_SEARCH_DONE_ACTION || isEmojiSearch()) return
-            if (isImeClosed(intent)) {
-                latinIME.requestHideSelf(0)
-            } else {
-                latinIME.mHandler.postDelayed({ KeyboardSwitcher.getInstance().setEmojiKeyboard() }, 100)
-                if (intent.hasExtra(EmojiSearchActivity.EMOJI_KEY)) {
-                    latinIME.onTextInput(intent.getStringExtra(EmojiSearchActivity.EMOJI_KEY))
-                }
-            }
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) MynaVault.onScreenOff(latinIME)
         }
     }
 
@@ -70,13 +54,12 @@ class StuffReceiver(latinIME: LatinIME) {
 
     fun register(context: Context) {
         context.registerReceiver(ringerModeChangeReceiver, IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION))
+        context.registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF)) // Myna: system broadcast
 
         val dictFilter = IntentFilter(DictionaryPackConstants.NEW_DICTIONARY_INTENT_ACTION)
         // RECEIVER_EXPORTED is necessary because apparently Android 15 (and others?) don't recognize
         // if the sender and receiver are the same app, see https://github.com/HeliBorg/HeliBoard/pull/1756
         ContextCompat.registerReceiver(context, dictionaryChangeReceiver, dictFilter, ContextCompat.RECEIVER_EXPORTED)
-
-        ContextCompat.registerReceiver(context, emojiSearchReceiver, IntentFilter(EmojiSearchActivity.EMOJI_SEARCH_DONE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             context.registerReceiver(restartAfterDeviceUnlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
@@ -89,12 +72,12 @@ class StuffReceiver(latinIME: LatinIME) {
 
     fun unregisterAll(context: Context) {
         context.unregisterReceiver(ringerModeChangeReceiver)
+        context.unregisterReceiver(screenOffReceiver) // Myna
         foldableObserver?.unregister(context)
         foldableObserver = null
         context.unregisterReceiver(dictionaryChangeReceiver)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             context.unregisterReceiver(restartAfterDeviceUnlockReceiver)
-        context.unregisterReceiver(emojiSearchReceiver)
         unregisterAppsReceiver(context)
         unregisterPersonalDictObserver(context)
         unregisterContactsObserver(context)

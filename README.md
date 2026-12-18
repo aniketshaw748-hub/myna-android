@@ -1,6 +1,29 @@
-> **This is the source of [Myna](https://github.com/aniketshaw748-hub/myna), a voice-typing keyboard built on HeliBoard.**
-> What Myna changed and how to build it is in [MYNA.md](MYNA.md). Everything below is HeliBoard's own README.
-> Please report Myna problems to the Myna project, not to HeliBoard.
+# Myna (Android)
+
+This repository is the source of **[Myna](https://github.com/aniketshaw748-hub/myna)**, an Android keyboard with
+on-device voice typing. It is a fork of [HeliBoard](https://github.com/HeliBorg/HeliBoard) (commit `1063863`,
+v4.3-beta2) with Myna's app added as the module `myna/`: setup, voice typing (the speech engine
+[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), MIT), the punctuation and mood models (Rust,
+`myna/polish/`), History, Words, the Vault and updates.
+
+- **What Myna changed, how each part works, and how to build it:** [MYNA.md](MYNA.md). Every change inside
+  HeliBoard's code is marked with a `// Myna:` comment.
+- **Licence:** GPL-3.0, like HeliBoard. The built-in dictionaries are CC BY-SA 4.0
+  ([dictionaries/SOURCES.md](dictionaries/SOURCES.md)). The speech model is not in this repository; the app downloads
+  it, and it is under the NVIDIA Open Model License.
+- **Releases (APK):** [github.com/aniketshaw748-hub/myna/releases](https://github.com/aniketshaw748-hub/myna/releases)
+  and [getmyna.pages.dev](https://getmyna.pages.dev). Research notes and benchmarks:
+  [getmyna.pages.dev/research](https://getmyna.pages.dev/research/).
+- **Unlike HeliBoard, Myna uses the internet:** to download its models and updates (Hugging Face), for anonymous
+  usage counts (can be switched off), for optional dictation sharing (off by default), and for optional GIF search
+  (off by default; only the shown search words are sent). Typed text and voice stay on the phone. HeliBoard's line
+  below about having no internet permission describes HeliBoard, not Myna.
+- **Report Myna problems to the [Myna project](https://github.com/aniketshaw748-hub/myna/issues)**, not to HeliBoard.
+
+Thank you to the HeliBoard developers and contributors: Myna would not exist without their keyboard.
+Everything below is HeliBoard's own README, kept as it is.
+
+---
 
 # HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.

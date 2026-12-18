@@ -59,21 +59,39 @@ object Defaults {
     const val PREF_VIBRATE_IN_DND_MODE = false
     const val PREF_SOUND_ON = false
     const val PREF_SUGGEST_EMOJIS = true
+    const val PREF_MYNA_EMOJI_MOOD = true // Myna
+    const val PREF_MYNA_MOOD_MODEL = true // Myna: used when the model files are in the app (MynaMood)
     const val PREF_INLINE_EMOJI_SEARCH = true
     const val PREF_SHOW_EMOJI_DESCRIPTIONS = true
     @JvmField
     var PREF_POPUP_ON = true
     const val PREF_AUTO_CORRECTION = true
     const val PREF_MORE_AUTO_CORRECTION = true // Myna: correct in every text field like Gboard, not only those that ask (URL, email, password, no-suggestion fields stay untouched)
-    const val PREF_AUTO_CORRECT_CONFIDENCE = 0.45f // Myna: was 0.24 (AOSP "modest"); fixes more typos, while personal words and Hinglish keep his own words safe
+    // Myna: HeliBoard 0.24. Lower = fewer corrections. Benchmarked 2026-12-17 with careful autocorrect on
+    // (design/gboard-parity/bench/typing_bench.py sweep2, RESULTS-typing.md), a broken correct word counted 3x a missed
+    // typo: 0.24 / 0.30 / 0.36 / 0.45 cost -17988 / -18367 / -18612 / -18850 held-out (0.45: 558 more typos fixed than
+    // 0.30 for 25 more words broken, of 45k). The careful rules, not a low confidence, keep the wrong corrections down.
+    // Default kept at 0.30 all the same: 0.45 is the value the owner found too aggressive in daily use, and simulated
+    // taps under-count correctly typed names and slang. The slider is in settings.
+    const val PREF_AUTO_CORRECT_CONFIDENCE = 0.30f
     // Myna: Gboard-style aim assist: a sloppy tap that spells another real word ("if" for "of") is fixed when the other
     // word is clearly more likely (MynaAimAssist), misses are measured in key widths and heights, and taps are moved by
     // where this user's thumbs land (MynaAim: a static thumb correction, then learned from kept words)
     const val PREF_MYNA_AIM_ASSIST = true
-    // Myna: letter-by-letter guessing near key borders (MynaKeyTargets), an experiment the user turns on
-    const val PREF_MYNA_BIGGER_LIKELY_KEYS = false
+    // Myna: letter-by-letter guessing near key borders (MynaKeyTargets), learning from the user's typing. On since
+    // gp-learn: with the 1-nat margin careful typists lose nothing (broken words 489 vs 485 of 63k) and noisy ones gain
+    // (+0.18 points); design/gboard-parity/bench/RESULTS-keytargets.md. A user who switched it off stays off.
+    const val PREF_MYNA_BIGGER_LIKELY_KEYS = true
     const val PREF_AUTOCORRECT_SHORTCUTS = true
-    const val PREF_BACKSPACE_REVERTS_AUTOCORRECT = true
+    // Myna: off, like Gboard with "Undo auto-correct on backspace" off: the first backspace after an autocorrection
+    // deletes only the space, the word stays corrected and the strip offers what was typed (one tap brings it back)
+    const val PREF_BACKSPACE_REVERTS_AUTOCORRECT = false
+    // Myna: a typed . , ! ? or closing bracket right after the keyboard's own space goes before that space ("the. ")
+    const val PREF_MYNA_PUNCTUATION_MOVES_SPACE = true
+    // Myna: far fewer wrong corrections (MynaCarefulAutocorrect): no hand-capitalised words, no 2-letter words, a
+    // higher bar for 3 letters, no correction when two candidates are close, never across languages, not in name,
+    // address or search fields, and a refused correction protects the word
+    const val PREF_MYNA_CAREFUL_AUTOCORRECT = true
     const val PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION = true
     const val PREF_CENTER_SUGGESTION_TEXT_TO_ENTER = false
     const val PREF_SHOW_SUGGESTIONS = true
@@ -101,7 +119,9 @@ object Defaults {
     // DEFAULT_SIZE_SCALE for portrait, 0 for landscape (normal and folded)
     val PREF_BOTTOM_PADDING_SCALE = arrayOf(DEFAULT_SIZE_SCALE, 0f, DEFAULT_SIZE_SCALE, 0f)
     @JvmField
-    val PREF_SIDE_PADDING_SCALE = Array(8) { 0f }
+    // Myna: Gboard keeps 1.9dp (5px of 1080) beside the outer keys: 0.058 x the 8% side padding. Portrait only, not split
+    // (index = landscape + 2 * split + 4 * folded, see findIndexOfDefaultSetting); was 0 everywhere
+    val PREF_SIDE_PADDING_SCALE = Array(8) { if (it == 0 || it == 4) 0.058f else 0f }
     @JvmField
     val PREF_KEY_GAP_SCALE = Array(4) { DEFAULT_SIZE_SCALE }
     const val PREF_FONT_SCALE = 0.9f // Myna: Bricolage is wide and dark, slightly smaller letters keep the keys calm
@@ -113,7 +133,9 @@ object Defaults {
     val PREF_SPACE_HORIZONTAL_SWIPE = KeyboardActionListener.SwipeAction.MOVE_CURSOR.name
     @JvmField
     val PREF_SPACE_VERTICAL_SWIPE = KeyboardActionListener.SwipeAction.NONE.name
-    const val PREF_DELETE_SWIPE = 1
+    // Myna: Gboard's gesture delete: slide left from delete to select whole words (slide back to give them back), lift
+    // to delete. Was 1 (characters). An install where the setting was never changed has no stored value and gets this.
+    const val PREF_DELETE_SWIPE = 2
     const val PREF_AUTOSPACE_AFTER_PUNCTUATION = false
     const val PREF_AUTOSPACE_AFTER_SUGGESTION = true
     const val PREF_AUTOSPACE_AFTER_GESTURE_TYPING = true
@@ -200,7 +222,9 @@ object Defaults {
     const val PREF_RECENT_EMOJIS = ""
     const val PREF_LAST_SHOWN_EMOJI_CATEGORY_PAGE_ID = 0
     const val PREF_SHOW_DEBUG_SETTINGS = false
-    val PREF_DEBUG_MODE = BuildConfig.DEBUG
+    // Myna: off in every build type (HeliBoard: on in debug builds). With it on, committed words are logged; the owner
+    // runs debug builds as his daily keyboard, so it is only ever on when switched on by hand.
+    const val PREF_DEBUG_MODE = false
     const val PREF_SHOW_SUGGESTION_INFOS = false
     const val PREF_FORCE_NON_DISTINCT_MULTITOUCH = false
     const val PREF_SLIDING_KEY_INPUT_PREVIEW = true

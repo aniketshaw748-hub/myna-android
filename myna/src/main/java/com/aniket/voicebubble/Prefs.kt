@@ -7,6 +7,10 @@ import android.content.Context
 class Prefs(c: Context) {
     private val p = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    var expressive: Boolean
+        get() = p.getBoolean("expressive", false)
+        set(v) { p.edit().putBoolean("expressive", v).apply() }
+
     /** A short vibration when the bird starts and stops listening. */
     var buzz: Boolean
         get() = p.getBoolean("buzz", true)
@@ -16,6 +20,12 @@ class Prefs(c: Context) {
     var removeFillers: Boolean
         get() = p.getBoolean("fillers", true)
         set(v) { val was = p.getBoolean("fillers", true); p.edit().putBoolean("fillers", v).apply(); if (was != v) Analytics.setting("fillers", v) }
+
+    /** Leave out "like" where it is only a filler ("and like the files" -> "and the files"). On by default: the owner
+     *  asked for clean-up and the desktop measured 89 of 89 removals correct on his recordings. */
+    var leaveOutLike: Boolean
+        get() = p.getBoolean("leave_out_like", LEAVE_OUT_LIKE_DEFAULT)
+        set(v) { val was = p.getBoolean("leave_out_like", LEAVE_OUT_LIKE_DEFAULT); p.edit().putBoolean("leave_out_like", v).apply(); if (was != v) Analytics.setting("leave_out_like", v) }
 
     /** Days to keep history; 0 = always. */
     var keepDays: Int
@@ -51,4 +61,9 @@ class Prefs(c: Context) {
     var analytics: Boolean
         get() = p.getBoolean("analytics", true)
         set(v) = p.edit().putBoolean("analytics", v).apply()
+
+    companion object {
+        /** "Leave out filler like" for a phone that never touched the switch (see [leaveOutLike]). */
+        const val LEAVE_OUT_LIKE_DEFAULT = true
+    }
 }

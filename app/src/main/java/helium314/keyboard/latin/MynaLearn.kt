@@ -75,6 +75,10 @@ object MynaLearn {
         var verified = 0                                     // [edits] as of the last read that counted
         var reading = false                                  // a read is running on the worker
         var again = false                                    // and another was asked for meanwhile
+        var seen: List<String>? = null                       // the dictation as the last read that counted saw it (tokens)
+        var deletes = 0                                      // backspaces into the text (the keyboard's) during the watch
+        var deletesAtRead = 0                                // [deletes] as of the last read that counted
+        var historyDone = false                              // its final text went to the suggestions (MynaHistoryFeed)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -129,6 +133,7 @@ object MynaLearn {
     fun type(ime: LatinIME, text: String, keep: Boolean) {
         val watchIt = keep && !privateField() && text.isNotBlank()
         ime.onDictatedText(text)
+        watch?.let { w -> if (valid(ime, w) && !w.reading && w.edits == w.verified) learnHistory(w) }
         forget()
         session++
         shown = true
@@ -173,6 +178,8 @@ object MynaLearn {
     /** From LatinIME.onUpdateSelection: the cursor moved or the text changed. Cheap: no reading here. */
     fun onSelectionChanged(ime: LatinIME, composingStart: Int, composingEnd: Int) {
         val w = watch ?: return
+        // the watch ran out with the box as last read: that is the text the user kept
+        if (SystemClock.uptimeMillis() > w.until && !w.reading && w.edits == w.verified) learnHistory(w)
         w.edits++                                            // a read running now no longer shows the box as it is
         if (privateField()) { onPrivateSession(); return }   // incognito switched on in this very box
         if (!valid(ime, w)) { forget(); return }
@@ -193,7 +200,10 @@ object MynaLearn {
         shown = false
         val w = watch
         val c = ime
-        if (w != null && c != null && valid(c, w) && !w.reading && w.edits == w.verified) settleLastSeen(w)
+        if (w != null && c != null && valid(c, w) && !w.reading && w.edits == w.verified) {
+            settleLastSeen(w)
+            learnHistory(w)
+        }
         endSession()
     }
 
@@ -231,6 +241,26 @@ object MynaLearn {
         ime = null
     }
 
+    /** From InputLogic: backspace (or delete of a selection) into text, not inside a word being typed. Main thread. */
+    fun onBackspaceInText() {
+        watch?.let { it.deletes++ }
+    }
+
+    /**
+     * The dictation's text, as the last read that counted saw it (or as typed, if the box never changed), goes to the
+     * suggestions as a word sequence ([MynaHistoryFeed]), once. Not in a private field or after a private session began.
+     */
+    private fun learnHistory(w: Watch) {
+        if (w.historyDone) return
+        w.historyDone = true
+        if (w.privacy != privacy || privateField()) return
+        val c = ime ?: keysIme() ?: return
+        val tokens = w.seen ?: if (w.verified == 0 && w.edits == 0) MynaTextRuns.tokens(w.dictated) else return
+        runCatching { MynaHistoryFeed.learnDictation(c, tokens) }
+            .onFailure { android.util.Log.w("MynaLearn", "could not teach a dictation to the suggestions", it) }
+        log { "dictation taught to suggestions: ${tokens.size} tokens" }
+    }
+
     /** What the last read that counted saw mid-word settles (the keys are gone, so it was the last look). */
     private fun settleLastSeen(w: Watch) {
         settle(w, w.pending)
@@ -241,6 +271,7 @@ object MynaLearn {
     fun onKeyboardShown(ime: LatinIME) {
         shown = true
         keys = WeakReference(ime)
+        MynaHistoryFeed.onKeyboardShown(ime) // dictations and chat lines waiting for the keyboard go to the suggestions
         if (privateField()) { if (late != null || watch != null) onPrivateSession(); return }
         log { "keys shown, late=${late?.words}" }
         if (late == null) return
@@ -279,17 +310,20 @@ object MynaLearn {
         val edits = w.edits
         w.reading = true
         worker.execute {
+            var tokens: List<String>? = null
             val r = runCatching {
                 val (before, after) = readAround(ic, n, n) ?: return@runCatching null
-                Corrections.check(w.dictated, edged(before, n, start = true) + edged(after, n, start = false), w.before, w.after)
+                val now = edged(before, n, start = true) + edged(after, n, start = false)
+                tokens = Corrections.finalTokens(w.dictated, now, w.before, w.after)
+                Corrections.check(w.dictated, now, w.before, w.after)
             }.getOrNull()
-            main.post { onRead(w, edits, r) }
+            main.post { onRead(w, edits, r, tokens) }
         }
         return true
     }
 
     /** A read of the box finished ([r] null: the app did not answer). Main thread. */
-    private fun onRead(w: Watch, edits: Int, r: Corrections.Result?) {
+    private fun onRead(w: Watch, edits: Int, r: Corrections.Result?, tokens: List<String>? = null) {
         w.reading = false
         val again = w.again
         w.again = false
@@ -301,9 +335,15 @@ object MynaLearn {
             return
         }
         if (r == null) return                                // no answer: the next change brings another read
+        val firstRead = w.verified == 0
         w.verified = edits
+        if (r.there && tokens != null) { w.seen = tokens; w.deletesAtRead = w.deletes }
         log { "read there=${r.there} typing=$typing fixes=${r.fixes.map { it.heard + ">" + it.typed }} pending=${w.pending.map { it.heard + ">" + it.typed }}" }
         if (!r.there) {                                      // sent, cleared or rewritten: what was last seen mid-word counts
+            // gone without a backspace of the keyboard since the last read: sent (the app cleared the box), so the text
+            // as last read was kept; deleted by hand, it teaches nothing
+            if (w.seen == null && firstRead) w.seen = MynaTextRuns.tokens(w.dictated) // sent before any read: as typed
+            if (w.deletes == w.deletesAtRead) learnHistory(w)
             settle(w, w.pending)
             forget()
             return
@@ -382,7 +422,8 @@ object MynaLearn {
             else Lesson(before.words + lesson.words, { lesson.undo(); before.undo() }, lesson.field, lesson.privacy, lesson.generation, at = before.at)
     }
 
-    private inline fun log(s: () -> String) { if (BuildConfig.DEBUG) android.util.Log.i("MynaLearn", s()) }
+    // words are logged only with Debug mode switched on by hand, never in a private box (DebugFlags), in any build
+    private inline fun log(s: () -> String) { if (helium314.keyboard.latin.define.DebugFlags.DEBUG_ENABLED) android.util.Log.i("MynaLearn", s()) }
 
     /** A name or a term: unknown to the keyboard's dictionary, or capitalised inside a sentence. Not one of yours yet. */
     private fun worthSaving(c: Context, f: Corrections.Fix): Boolean {
@@ -407,7 +448,8 @@ object MynaLearn {
     private fun edged(s: String, n: Int, start: Boolean) =
         if (s.length >= n) s else if (start) Corrections.EDGE + s else s + Corrections.EDGE
 
-    private fun field(ime: LatinIME): String? =
+    /** The box: one editor instance (not a restart of it) in one app, field and type. Also used by [MynaVoice]. */
+    fun field(ime: LatinIME): String? =
         ime.currentInputEditorInfo?.let { "$editorInstance/${it.packageName}/${it.fieldId}/${it.inputType}" }
 
     // ---- the chip ------------------------------------------------------------------------

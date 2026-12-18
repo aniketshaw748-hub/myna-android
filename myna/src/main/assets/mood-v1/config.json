@@ -1,0 +1,31 @@
+{
+ "model_file": "meme_mood_e5s_int8.onnx",
+ "tokenizer_file": "tokenizer.json",
+ "base_model": "intfloat/multilingual-e5-small (MIT), fine-tuned on the meme-intel training pool, vocabulary pruned to 15,986 pieces, int8 dynamic per-channel",
+ "inputs": [
+  "input_ids int64 [1, n]",
+  "attention_mask int64 [1, n] (all ones)"
+ ],
+ "output": "logits float32 [1, 11]: 0-9 mood classes, 10 meme-worthy",
+ "classes": [
+  "sarcastic",
+  "joking",
+  "annoyed",
+  "sad",
+  "affectionate",
+  "celebrating",
+  "grateful",
+  "shocked",
+  "awkward",
+  "neutral"
+ ],
+ "max_tokens": 64,
+ "temperature": 0.75,
+ "offer_threshold": 0.39,
+ "class_phrases_file": "class_phrases.json",
+ "phrase_bank_file": "phrase_bank.txt",
+ "sarcasm_min_prob": 0.6,
+ "sarcasm_rule": "if the top class is sarcastic with probability < sarcasm_min_prob, use the second class (tuned on DEV: lowest value with zero DEV false sarcasm)",
+ "weights_file_rust": "meme_mood_e5s_w8.npz",
+ "sensitive_guard_file": "sensitive_guard.txt"
+}

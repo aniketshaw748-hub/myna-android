@@ -53,6 +53,7 @@ class App : Application() {
         MynaLearnedWords.init(this) // Myna: where learned and protected words are kept (files/myna)
         MynaAim.init(this) // Myna: the user's learned aim offsets (files/myna/aim_offsets.txt), loaded in the background
         MynaKeyTargets.init(this) // Myna: "Bigger likely keys" builds its letter table from the dictionaries when turned on
+        MynaPhrases.init(this) // Myna: whole-phrase suggestions (files/myna/phrases.txt), loaded in the background
         com.aniket.voicebubble.Look.defaults(this) // Myna: a light app and a dark keyboard until the user picks otherwise
         com.aniket.voicebubble.Updater.schedule(this) // Myna: the hourly background update check, also for people who never open the app
         com.aniket.voicebubble.Analytics.start(this, prefs()) // Myna: anonymous usage counts + crash frames (off in Settings), keyboard switch changes

@@ -19,6 +19,7 @@ import android.view.ViewGroup.MarginLayoutParams
 import android.view.animation.AnimationUtils
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.Toast
 import androidx.core.view.isGone
@@ -27,7 +28,9 @@ import helium314.keyboard.event.Event
 import helium314.keyboard.keyboard.KeyboardLayoutSet.Companion.KeyboardLayoutSetException
 import helium314.keyboard.keyboard.KeyboardTheme.Companion.getKeyboardTheme
 import helium314.keyboard.keyboard.clipboard.ClipboardHistoryView
-import helium314.keyboard.keyboard.emoji.EmojiPalettesView
+import helium314.keyboard.keyboard.emoji.MynaEmojiPanel
+import helium314.keyboard.keyboard.emoji.MynaEmojiSearch
+import helium314.keyboard.keyboard.emoji.MynaEmojiSearchBar
 import helium314.keyboard.keyboard.internal.KeyboardState
 import helium314.keyboard.keyboard.internal.LayoutDirective
 import helium314.keyboard.keyboard.internal.ShiftMode
@@ -74,15 +77,16 @@ class KeyboardSwitcher private constructor() {
         return view
     }
     private var clipboardHistory: ClipboardHistoryView? = null
-    private val InputViewBinding.emojiPalettesView: EmojiPalettesView get() {
+    // Myna: the emoji panel is Myna's (MynaEmojiPanel, Gboard's layout), it replaced HeliBoard's EmojiPalettesView
+    private val InputViewBinding.emojiPalettesView: MynaEmojiPanel get() {
         emojiPalettes?.let { return it }
-        val view = mainKeyboardFrame.emojiPalettes.inflate() as EmojiPalettesView
+        val view = mainKeyboardFrame.emojiPalettes.inflate() as MynaEmojiPanel
         view.setHardwareAcceleratedDrawingEnabled(isHardwareAcceleratedDrawingEnabled)
         view.setKeyboardActionListener(latinIME.mKeyboardActionListener)
         emojiPalettes = view
         return view
     }
-    private var emojiPalettes: EmojiPalettesView? = null
+    private var emojiPalettes: MynaEmojiPanel? = null
 
     // created on init, i.e. only available when set as active input method
     private lateinit var latinIME: LatinIME
@@ -101,10 +105,14 @@ class KeyboardSwitcher private constructor() {
     val inputRoot get() = inputView?.root // Myna: the voice panel is added here, over mainFrame
     val mainFrame get() = inputView?.mainKeyboardFrame?.root
     val stripContainer get() = inputView?.stripContainer
-    val emojiTabStrip get() = inputView?.emojiTabStrip
     val clipboardStrip get() = inputView?.mainKeyboardFrame?.stripContainer?.clipboardStrip
     val suggestionStrip get() = inputView?.suggestionStripView // Myna: the clipboard's toggle sits on the top row
     val isShowingEmojiPalettes get() = emojiPalettes?.isShown == true
+    /** Myna: memory is low while the keyboard is up: the Meme Finder drops its off-screen previews. */
+    fun mynaTrimPreviews() { inputView?.emojiPalettesView?.mynaTrimPreviews() }
+    /** Myna: Back closes an open Myna overlay first (the strip's meme tray, the Meme Finder's card); true when it did. */
+    fun mynaBack(): Boolean = suggestionStrip?.mynaBack() == true ||
+        (isShowingEmojiPalettes && inputView?.emojiPalettesView?.mynaBack() == true)
     val isShowingClipboardHistory get() = clipboardHistory?.isShown == true
     val isShowingPopupKeysPanel get () = !isShowingEmojiPalettes && !isShowingClipboardHistory && mainKeyboardView?.isShowingPopupKeysPanel == true
     val visibleKeyboardView get() = when {
@@ -142,8 +150,12 @@ class KeyboardSwitcher private constructor() {
             Settings.getInstance().loadSettings(displayContext, Settings.getValues().mLocale, Settings.getValues().mInputAttributes)
 
         updateKeyboardThemeAndContextThemeWrapper(displayContext, getKeyboardTheme(displayContext))
+        MynaEmojiSearch.close(false) // Myna: an open emoji search belongs to the old input view
         val inputView = InputViewBinding.inflate(LayoutInflater.from(themeContext))
         this.inputView = inputView
+        mynaSearchBar = null
+        MynaEmojiSearch.attach(null)
+        MynaEmojiSearch.host = mynaSearchHost
         emojiPalettes = null
         clipboardHistory = null
         inputView.wrapperView.keyboardActionListener = latinIME.mKeyboardActionListener
@@ -195,7 +207,7 @@ class KeyboardSwitcher private constructor() {
             settings.loadSettings(displayContext, settings.current.mLocale, settings.current.mInputAttributes)
             if (inputView != null) latinIME.setInputView(onCreateInputView(displayContext, isHardwareAcceleratedDrawingEnabled))
         } else if (inputView != null
-            && (latinIME.hasSuggestionStripView() == (Settings.getValues().mToolbarMode == ToolbarMode.HIDDEN || latinIME.isEmojiSearch))) {
+            && (latinIME.hasSuggestionStripView() == (Settings.getValues().mToolbarMode == ToolbarMode.HIDDEN))) {
             latinIME.updateSuggestionStripView(inputView!!.root)
         }
     }
@@ -274,20 +286,18 @@ class KeyboardSwitcher private constructor() {
         }
 
 
-        // Has to be subtracted after calculating touchableRegion
-        visibleTopY -= latinIME.emojiSearchActivityHeight
-
         outInsets.contentTopInsets = visibleTopY
         outInsets.visibleTopInsets = visibleTopY
         insetsUpdater.setInsets(outInsets, inputView.root)
     }
 
-    private fun hasSuggestionStripView() = Settings.getValues().mToolbarMode != ToolbarMode.HIDDEN && !latinIME.isEmojiSearch
+    private fun hasSuggestionStripView() = Settings.getValues().mToolbarMode != ToolbarMode.HIDDEN
 
     fun loadKeyboard(
         editorInfo: EditorInfo?, settingsValues: SettingsValues, currentAutoCapsState: Int,
         currentRecapitalizeState: RecapitalizeMode?, internalAction: KeyboardLayoutSet.InternalAction?
     ) {
+        MynaEmojiSearch.close(false) // Myna: a new text box (or a reload) ends the emoji search
         val builder = KeyboardLayoutSet.Builder(themeContext, editorInfo, settingsValues)
         val keyboardWidth = ResourceUtils.getKeyboardWidth(themeContext, settingsValues)
         val keyboardHeight = ResourceUtils.getKeyboardHeight(themeContext.resources, settingsValues)
@@ -312,7 +322,14 @@ class KeyboardSwitcher private constructor() {
     }
 
     fun onHideWindow() {
+        MynaEmojiSearch.close(false) // Myna: hiding the keyboard ends the emoji search
+        stopPanelWork()
         inputView?.keyboardView?.onHideWindow()
+    }
+
+    /** Myna: the keyboard hid: the GIF page's downloads and animations stop, and a picked GIF is not inserted. */
+    fun stopPanelWork() {
+        emojiPalettes?.stop()
     }
 
     fun onWindowShown() {
@@ -331,12 +348,65 @@ class KeyboardSwitcher private constructor() {
         inputView.keyboardFrame.isGone = isGone
         inputView.wrapperView.isGone = Settings.getInstance().readShowToolbarOnly() && toggleState == KeyboardSwitchState.OTHER
         emojiPalettes?.isGone = true
-        emojiPalettes?.stopEmojiPalettes()
-        inputView.emojiTabStrip.isGone = true
+        emojiPalettes?.stop()
         inputView.clipboardStripScrollView.isGone = true
         inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
         clipboardHistory?.isGone = true
         clipboardHistory?.stopClipboardHistory()
+        mynaApplyEmojiSearch()
+    }
+
+    // Myna: the emoji search bar (MynaEmojiSearch) takes the strip container, twice its height, while the search is open
+    private var mynaSearchBar: MynaEmojiSearchBar? = null
+
+    private fun mynaApplyEmojiSearch() {
+        val inputView = inputView ?: return
+        val container = inputView.stripContainer
+        val stripHeight = themeContext.resources.getDimensionPixelSize(R.dimen.config_suggestions_strip_height)
+        if (MynaEmojiSearch.isActive) {
+            val bar = mynaSearchBar?.takeIf { it.parent === container }
+                ?: MynaEmojiSearchBar(themeContext, stripHeight).also {
+                    container.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT))
+                    mynaSearchBar = it
+                    MynaEmojiSearch.attach(it)
+                }
+            container.isVisible = true
+            if (container.layoutParams.height != 2 * stripHeight)
+                container.layoutParams = container.layoutParams.apply { height = 2 * stripHeight }
+            inputView.suggestionStripView.isGone = true
+            inputView.clipboardStripScrollView.isGone = true
+            bar.isVisible = true
+            bar.bringToFront()
+        } else {
+            mynaSearchBar?.isGone = true
+            if (container.layoutParams.height != stripHeight)
+                container.layoutParams = container.layoutParams.apply { height = stripHeight }
+        }
+    }
+
+    private val mynaSearchHost = object : MynaEmojiSearch.Host {
+        override fun showSearch() {
+            emojiPalettes?.stop()
+            state.onResetKeyboardStateToAlphabet(0, null) // the letters, not shifted by the app's text
+            if (inputView?.keyboardView?.isShown != true) setMainKeyboardFrame(Settings.getValues(), KeyboardSwitchState.OTHER)
+            mynaApplyEmojiSearch()
+        }
+
+        override fun hideSearch(toPanel: Boolean) {
+            mynaApplyEmojiSearch()
+            val inputView = inputView ?: return
+            if (toPanel) {
+                setEmojiKeyboard()
+            } else if (!isShowingEmojiPalettes && !isShowingClipboardHistory) {
+                inputView.stripContainer.isVisible = latinIME.hasSuggestionStripView()
+                inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
+            }
+        }
+
+        override fun typeIntoApp(text: String) = latinIME.onTextInput(text)
+
+        override fun switchLayout(event: Event) = state.onEvent(event, 0, null)
     }
 
     fun onToggleKeyboard(toggleState: KeyboardSwitchState) {
@@ -355,7 +425,7 @@ class KeyboardSwitcher private constructor() {
             } else if (toggleState == KeyboardSwitchState.CLIPBOARD) {
                 setClipboardKeyboard()
             } else {
-                emojiPalettes?.stopEmojiPalettes()
+                emojiPalettes?.stop()
                 emojiPalettes?.isGone = true
 
                 clipboardHistory?.stopClipboardHistory()
@@ -398,7 +468,7 @@ class KeyboardSwitcher private constructor() {
 
     fun reloadKeyboard() {
         if (inputView == null) return
-        emojiPalettes?.clearKeyboardCache()
+        emojiPalettes?.clearCache()
         reloadMainKeyboard()
     }
 
@@ -493,12 +563,17 @@ class KeyboardSwitcher private constructor() {
         val inputView = inputView ?: return
         inputView.keyboardView.cancelAllOngoingEvents()
         inputView.keyboardView.deallocateMemory()
-        emojiPalettes?.stopEmojiPalettes()
+        emojiPalettes?.stop()
         clipboardHistory?.stopClipboardHistory()
     }
 
     fun trimMemory() {
-        emojiPalettes?.clearKeyboardCache()
+        emojiPalettes?.clearCache()
+    }
+
+    /** Myna: memory is short (MynaMemory): the emoji grid's spare cells go while it is not shown. */
+    fun mynaTrimMemory() {
+        emojiPalettes?.trimMemory()
     }
 
     fun switchToSubtype(subtype: InputMethodSubtype?) {
@@ -578,21 +653,22 @@ class KeyboardSwitcher private constructor() {
 
         override fun setEmojiKeyboard() {
             val inputView = inputView ?: return
+            suggestionStrip?.mynaBack() // Myna: a tap-mode meme tray does not stay over the emoji panel (REVIEW-5 minor 2)
             if (KeyboardState.SwitchActions.DEBUG_ACTION) {
                 Log.d(TAG, "setEmojiKeyboard")
             }
+            MynaEmojiSearch.close(false)
+            mynaApplyEmojiSearch()
             inputView.wrapperView.isGone = false
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
             inputView.suggestionStripView.isGone = true
-            inputView.stripContainer.isVisible = Settings.getValues().isSecondaryStripVisible
+            // Myna: the panel has its own top row (search pill and categories) where the strip was: hide the strip
+            inputView.stripContainer.isGone = true
             inputView.clipboardStripScrollView.isGone = true
-            inputView.emojiTabStrip.isGone = false
             clipboardHistory?.isGone = true
-            inputView.emojiPalettesView.startEmojiPalettes(
-                inputView.keyboardView.keyVisualAttribute,
-                latinIME.currentInputEditorInfo, latinIME.mKeyboardActionListener
-            )
+            inputView.emojiPalettesView.setKeyboardActionListener(latinIME.mKeyboardActionListener)
+            inputView.emojiPalettesView.start()
             inputView.emojiPalettesView.isGone = false
         }
 
@@ -604,7 +680,8 @@ class KeyboardSwitcher private constructor() {
             inputView.wrapperView.isGone = false
             inputView.keyboardFrame.isGone = false
             inputView.keyboardView.isGone = true
-            inputView.emojiTabStrip.isGone = true
+            MynaEmojiSearch.close(false)
+            mynaApplyEmojiSearch()
             // Myna: the clipboard keeps the normal top row (menu button, bird) instead of the clipboard toolbar's
             // unlabelled icons; arrows, copy and paste live in the menu's Text editing page, and "Clear all" in the panel.
             inputView.suggestionStripView.isVisible = latinIME.hasSuggestionStripView()
@@ -685,7 +762,9 @@ class KeyboardSwitcher private constructor() {
             val oldKeyboard = inputView.keyboardView.keyboard
             val newKeyboard = keyboardLayoutSet!!.getKeyboard(keyboardElement)
             inputView.keyboardView.setKeyboard(newKeyboard)
-            inputView.root.setKeyboardTopPadding(newKeyboard.mTopPadding)
+            // Myna: the keyboard's top padding belongs to the top row's keys (MynaHitBox), as on Gboard; AOSP forwarded
+            // it to the suggestion strip, so a tap a little above "e" picked a suggestion instead of typing
+            inputView.root.setKeyboardTopPadding(0)
             inputView.keyboardView.setKeyPreviewPopupEnabled(currentSettingsValues.mKeyPreviewPopupOn)
             inputView.keyboardView.updateShortcutKey(richImm.isShortcutImeReady)
             val subtypeChanged = (oldKeyboard == null) || newKeyboard.mId.subtype != oldKeyboard.mId.subtype
@@ -731,7 +810,6 @@ class KeyboardSwitcher private constructor() {
         private val InputViewBinding.wrapperView get() = mainKeyboardFrame.keyboardViewWrapper
         private val InputViewBinding.keyboardFrame get() = mainKeyboardFrame.root
         private val InputViewBinding.keyboardView get() = mainKeyboardFrame.keyboardView
-        private val InputViewBinding.emojiTabStrip get() = mainKeyboardFrame.stripContainer.emojiTabStrip
         private val InputViewBinding.clipboardStripScrollView get() = mainKeyboardFrame.stripContainer.clipboardStripScrollView
         private val InputViewBinding.suggestionStripView get() = mainKeyboardFrame.stripContainer.suggestionStripView
         private val InputViewBinding.stripContainer get() = mainKeyboardFrame.stripContainer.root

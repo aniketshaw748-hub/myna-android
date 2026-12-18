@@ -199,4 +199,34 @@ class MynaWordLearningTest {
         assertTrue(w.add("nhi"))
         assertTrue(w.containsKey("NHI"))
     }
+
+    // frequencies as in Myna's English list
+    private val freq = mapOf("tomorrow" to 150, "separate" to 133, "because" to 170, "the" to 213, "with" to 191,
+        "brush" to 110, "pelican" to 60)
+    private fun f(w: String) = freq[w] ?: -1
+
+    @Test fun `a lower-case new word one slip from a common word looks like a typo`() {
+        assertTrue(MynaWordLearning.looksLikeTypoOfCommonWord("tommorow", ::f) { false }) // moved double
+        assertTrue(MynaWordLearning.looksLikeTypoOfCommonWord("seperate", ::f) { false }) // replaced letter
+        assertTrue(MynaWordLearning.looksLikeTypoOfCommonWord("becuase", ::f) { false }) // swap
+        assertTrue(MynaWordLearning.looksLikeTypoOfCommonWord("wiht", ::f) { false })
+    }
+
+    @Test fun `names, capitals, Hinglish and words with no common neighbour keep the 2-use rule`() {
+        assertFalse(MynaWordLearning.looksLikeTypoOfCommonWord("Tommorow", ::f) { false }) // capitalised by hand
+        assertFalse(MynaWordLearning.looksLikeTypoOfCommonWord("pelicona", ::f) { false }) // neighbour not common
+        assertFalse(MynaWordLearning.looksLikeTypoOfCommonWord("bruh", ::f) { false }) // brush is not common enough
+        assertFalse(MynaWordLearning.looksLikeTypoOfCommonWord("teh", ::f) { it == "teh" }) // a Hinglish word
+        assertFalse(MynaWordLearning.looksLikeTypoOfCommonWord("zorvath", ::f) { false })
+        assertFalse(MynaWordLearning.looksLikeTypoOfCommonWord("hm", ::f) { false }) // too short to judge
+    }
+
+    @Test fun `one-slip variants`() {
+        val v = MynaWordLearning.oneSlipVariants("tommorow")
+        assertTrue("tomorrow" in v)
+        assertTrue("tomorow" in v)
+        assertFalse("tommorow" in v)
+        val t = MynaWordLearning.oneSlipVariants("teh")
+        assertTrue(listOf("the", "tea", "ten", "eh", "tech").all { it in t })
+    }
 }

@@ -83,7 +83,7 @@ class ChipEditor(private val ui: Ui, private val hint: String, private val items
                 background = ui.rounded(Brand.card, 20f)
                 addView(ui.text(w, 650, 16f), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = ui.px(10) })
                 addView(View(a).apply {
-                    background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.text(26), 12f), Mark(Mark.Kind.CROSS, ui.dp)))
+                    background = android.graphics.drawable.LayerDrawable(arrayOf(ui.rounded(Brand.text(26), 12f), ui.icon(R.drawable.ic_myna_close)))
                         .apply { setLayerInset(1, ui.px(5), ui.px(5), ui.px(5), ui.px(5)) }
                     contentDescription = "Remove $w"
                     setOnClickListener { remove(w); refresh(); changed() }

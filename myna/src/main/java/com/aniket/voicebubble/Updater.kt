@@ -167,8 +167,11 @@ object Updater {
                     InstallReceiver.installQuietly(app)   // silent self-update; falls back to the notification
                 }
                 // The polish model (punctuation and paragraphs): 63 MB, so the same rule as the speech model.
-                val livePolish = m.optInt("polish_version", 0)
-                val files = m.optJSONObject("polish_files")
+                // polish_drop_* (polish-3, which also leaves out false starts, 12 outputs) is read from app 27 on;
+                // older apps read polish_version / polish_files, because the newer model does not load in their code.
+                val drop = m.optJSONObject("polish_drop_files")
+                val livePolish = if (drop != null) m.optInt("polish_drop_version", 0) else m.optInt("polish_version", 0)
+                val files = drop ?: m.optJSONObject("polish_files")
                 if (files != null && (livePolish > polishVersion(app) || polishDir(app) == null) && bigDownloadOk && wanted) {
                     kind = "polish"
                     val dir = File(app.filesDir, "polish-v$livePolish").apply { mkdirs() }
@@ -186,6 +189,16 @@ object Updater {
                     if (!stale.isNullOrEmpty()) { Polish.close(); stale.forEach { it.deleteRecursively() } }
                     Log.i(TAG, "polish v$livePolish installed")
                     Analytics.updateInstalled("polish", livePolish)
+                }
+                // The keyboard's mood model (29 MB, bundled in the app). DORMANT until the owner publishes one:
+                // MoodUpdate.ENABLED is false and the manifest has no mood_version / mood_files yet (see MoodUpdate).
+                if (MoodUpdate.ENABLED && bigDownloadOk) {
+                    MoodUpdate.plan(m, MoodUpdate.downloadedVersion(app))?.let { plan ->
+                        kind = "mood"
+                        MoodUpdate.install(app, plan) { path, target, sha ->
+                            download(path, target, sha, Phase.DOWNLOADING_MODEL, "Downloading mood model")
+                        }
+                    }
                 }
                 set(state.copy(phase = Phase.IDLE, progress = 0f, message = ""))
             } catch (e: Exception) {

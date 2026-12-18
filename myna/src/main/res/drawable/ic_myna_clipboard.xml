@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "clipboard" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M6.5,4L7,4L7,5Q7,7.5 9.5,7.5L14.5,7.5Q17,7.5 17,5L17,4L17.5,4C18.88,4 20,5.12 20,6.5L20,19.5C20,20.88 18.88,22 17.5,22L6.5,22C5.12,22 4,20.88 4,19.5L4,6.5C4,5.12 5.12,4 6.5,4ZM8,10.95Q6.95,10.95 6.95,12Q6.95,13.05 8,13.05L16,13.05Q17.05,13.05 17.05,12Q17.05,10.95 16,10.95ZM8,15.45Q6.95,15.45 6.95,16.5Q6.95,17.55 8,17.55L13.5,17.55Q14.55,17.55 14.55,16.5Q14.55,15.45 13.5,15.45Z" />
+    <path
+        android:name="accent"
+        android:fillColor="?attr/mynaIconAccent"
+        android:fillType="evenOdd"
+        android:pathData="M9.5,2L14.5,2C15.33,2 16,2.67 16,3.5L16,5C16,5.83 15.33,6.5 14.5,6.5L9.5,6.5C8.67,6.5 8,5.83 8,5L8,3.5C8,2.67 8.67,2 9.5,2Z" />
+</vector>

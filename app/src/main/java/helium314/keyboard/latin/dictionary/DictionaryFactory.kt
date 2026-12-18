@@ -12,6 +12,7 @@ import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.Log
 import java.io.File
 import java.util.LinkedList
+import java.util.concurrent.ConcurrentHashMap
 import java.util.Locale
 
 object DictionaryFactory {
@@ -40,7 +41,18 @@ object DictionaryFactory {
         else DictionaryCollection(Dictionary.TYPE_EMOJI, locale, dicts, FloatArray(dicts.size) { 1f })
     }
 
-    fun getMainDictsForLocale(context: Context, locale: Locale, useEmojiDict: Boolean): List<Dictionary> {
+    // Myna: one load per language at a time. At first start (or after a data clear) the keyboard's two quick
+    // resetDictionaries, the spell checker and Myna's own lookups (typo clean-up, the bundled Hinglish list) each loaded
+    // the same language at once; the second found the first one's dictionary half extracted (see
+    // DictionaryInfoUtils.extractAssetsDictionary). Now the second waits and finds it extracted.
+    private val mynaLoadLocks = ConcurrentHashMap<String, Any>()
+
+    fun getMainDictsForLocale(context: Context, locale: Locale, useEmojiDict: Boolean): List<Dictionary> =
+        synchronized(mynaLoadLocks.getOrPut(locale.toLanguageTag()) { Any() }) {
+            getMainDictsForLocaleLocked(context, locale, useEmojiDict)
+        }
+
+    private fun getMainDictsForLocaleLocked(context: Context, locale: Locale, useEmojiDict: Boolean): List<Dictionary> {
         val dictList = LinkedList<Dictionary>()
         val (extracted, nonExtracted) = getAvailableDictsForLocale(locale, context, useEmojiDict)
         extracted.sortedBy { !it.name.endsWith(DictionaryInfoUtils.USER_DICTIONARY_SUFFIX) }.forEach {

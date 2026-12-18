@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Myna: a paw, filled like the other _rounded emoji category icons as they show in the panel (Material Symbols Rounded, 960 grid,
+    80 units stroke), so the emoji panel's category strip is one icon set. Drawn for Myna, GPL-3.0-only.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- four toes -->
+    <path
+        android:strokeColor="#FFF"
+        android:strokeWidth="70"
+        android:fillColor="#FFF"
+        android:pathData="M110,430a75,85 0,1 0,150 0a75,85 0,1 0,-150 0z" />
+    <path
+        android:strokeColor="#FFF"
+        android:strokeWidth="70"
+        android:fillColor="#FFF"
+        android:pathData="M280,270a75,90 0,1 0,150 0a75,90 0,1 0,-150 0z" />
+    <path
+        android:strokeColor="#FFF"
+        android:strokeWidth="70"
+        android:fillColor="#FFF"
+        android:pathData="M530,270a75,90 0,1 0,150 0a75,90 0,1 0,-150 0z" />
+    <path
+        android:strokeColor="#FFF"
+        android:strokeWidth="70"
+        android:fillColor="#FFF"
+        android:pathData="M700,430a75,85 0,1 0,150 0a75,85 0,1 0,-150 0z" />
+    <!-- the pad -->
+    <path
+        android:strokeColor="#FFF"
+        android:strokeWidth="70"
+        android:strokeLineJoin="round"
+        android:fillColor="#FFF"
+        android:pathData="M480,520C410,520 360,580 320,640C280,700 240,730 240,790C240,840 280,870 330,860C390,848 430,830 480,830C530,830 570,848 630,860C680,870 720,840 720,790C720,730 680,700 640,640C600,580 550,520 480,520Z" />
+</vector>

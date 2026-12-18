@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Myna: same shape as the key at rest (the bevel is gone) -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/key_background_normal_lxx_base_border"/>
-    <corners android:radius="10dp"/>
+    <solid android:color="@color/key_background_normal_lxx_base_border" />
+    <corners android:radius="@dimen/myna_key_radius" />
 </shape>

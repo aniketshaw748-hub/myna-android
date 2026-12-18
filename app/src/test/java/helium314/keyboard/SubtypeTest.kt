@@ -5,8 +5,10 @@ import helium314.keyboard.keyboard.KeyboardLayoutSet
 import helium314.keyboard.keyboard.internal.KeyboardParams
 import helium314.keyboard.keyboard.internal.keyboard_parser.LocaleKeyboardInfos
 import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.latin.common.Constants.Subtype.ExtraValue
 import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.settings.SettingsSubtype
 import helium314.keyboard.latin.settings.SettingsSubtype.Companion.toSettingsSubtype
 import helium314.keyboard.latin.utils.LayoutType
 import helium314.keyboard.latin.utils.POPUP_KEYS_LAYOUT
@@ -59,13 +61,46 @@ class SubtypeTest {
         SubtypeSettings.addEnabledSubtype(prefs, from)
         val to = from.toSettingsSubtype().withLayout(LayoutType.SYMBOLS, "symbols_arabic")
         SubtypeUtilsAdditional.changeAdditionalSubtype(from.toSettingsSubtype(), to, latinIME)
-        assertEquals(to, SubtypeSettings.getEnabledSubtypes(false).single().toSettingsSubtype())
+        // Myna: turning on a language while still on the phone's default languages keeps those enabled too
+        val enabled = SubtypeSettings.getEnabledSubtypes(false).map { it.toSettingsSubtype() }
+        assertTrue(to in enabled && from.toSettingsSubtype() !in enabled)
 
         // change the new subtype to effectively be the same as original resource subtype
         val toNew = to.withoutLayout(LayoutType.SYMBOLS)
         assertEquals(from.toSettingsSubtype(), toNew)
         SubtypeUtilsAdditional.changeAdditionalSubtype(to, toNew, latinIME)
         assertEquals(emptyList(), SubtypeSettings.getAdditionalSubtypes().map { it.toSettingsSubtype() })
-        assertEquals(from.toSettingsSubtype(), SubtypeSettings.getEnabledSubtypes(false).single().toSettingsSubtype())
+        assertTrue(from.toSettingsSubtype() in SubtypeSettings.getEnabledSubtypes(false).map { it.toSettingsSubtype() })
+    }
+
+    // Myna: on a fresh install (the phone's default languages, nothing written down) turning on another language in the
+    // language list (e.g. Hinglish) kept only that one; English was gone
+    @Test fun turningOnALanguageKeepsTheImplicitOnes() {
+        val prefs = latinIME.prefs()
+        prefs.edit().remove(Settings.PREF_ENABLED_SUBTYPES).remove(Settings.PREF_SELECTED_SUBTYPE).apply()
+        SubtypeSettings.reloadEnabledSubtypes(latinIME)
+        val implicit = SubtypeSettings.getEnabledSubtypes(true).map { it.toSettingsSubtype() }
+            .filter { it != SettingsSubtype.fallbackSubtype }
+        val added = SubtypeSettings.getResourceSubtypesForLocale("es".constructLocale()).first()
+        SubtypeSettings.addEnabledSubtype(prefs, added)
+        val enabled = SubtypeSettings.getEnabledSubtypes(false).map { it.toSettingsSubtype() }
+        assertTrue(implicit.isNotEmpty() && implicit.all { it in enabled } && added.toSettingsSubtype() in enabled)
+    }
+
+    // Myna: turning on Hinglish in the keyboard's own layout settings while the keyboard still ran on the phone's default
+    // languages made a subtype that was neither enabled nor selected, so Hinglish never loaded
+    @Test fun changingAnImplicitlyEnabledSubtypeKeepsItEnabledAndSelected() {
+        val prefs = latinIME.prefs()
+        prefs.edit().remove(Settings.PREF_ENABLED_SUBTYPES).remove(Settings.PREF_SELECTED_SUBTYPE)
+            .putString(Settings.PREF_ADDITIONAL_SUBTYPES, "").apply()
+        SubtypeSettings.reloadEnabledSubtypes(latinIME)
+        assertTrue(SubtypeSettings.getEnabledSubtypes(false).isEmpty()) // nothing written down: the phone's defaults
+        val from = SubtypeSettings.getEnabledSubtypes(true)
+            .first { it.toSettingsSubtype() != SettingsSubtype.fallbackSubtype }.toSettingsSubtype()
+        val to = from.with(ExtraValue.SECONDARY_LOCALES, "hi-Latn")
+        SubtypeUtilsAdditional.changeAdditionalSubtype(from, to, latinIME)
+        assertTrue(SubtypeSettings.getEnabledSubtypes(false).any { it.toSettingsSubtype() == to })
+        assertTrue(SubtypeSettings.getEnabledSubtypes(false).none { it.toSettingsSubtype() == from })
+        assertEquals(to, SubtypeSettings.getSelectedSubtype(prefs).toSettingsSubtype())
     }
 }

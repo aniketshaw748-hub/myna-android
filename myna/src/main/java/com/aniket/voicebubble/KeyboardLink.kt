@@ -23,6 +23,18 @@ interface KeyboardLink {
     fun addShortcuts(shortcuts: Map<String, String>): Int = 0
 
     /**
+     * Teaches the keyboard's suggestions which word follows which from lines the user wrote (their own chat messages),
+     * as typing them would; kept in memory only until the keyboard runs. Nothing with personalized suggestions off.
+     * Returns how many words were taken.
+     */
+    fun learnSentences(lines: List<String>): Int = 0
+
+    /** Suggest names from the phone's contacts (needs the contacts permission; the app asks for it first). */
+    var contactNames: Boolean
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") value) {}
+
+    /**
      * Swipe (glide) typing works right now: Google's swipe library is loaded in this process and the keyboard's
      * gesture input is on. False after [installSwipeLibrary] until the process restarts and loads the new file.
      */

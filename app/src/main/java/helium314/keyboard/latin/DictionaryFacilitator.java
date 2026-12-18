@@ -146,6 +146,37 @@ public interface DictionaryFacilitator {
     /** Myna: whether the word is in the personal (user) dictionary or contacts of any active language. */
     default boolean isInPersonalDictionaryOrContacts(final String word) { return false; }
 
+    /**
+     * Myna: whether the word is in a dictionary (main, personal, contacts, apps; not the typing history) of any active
+     * language, in any capitalization ("monday" finds "Monday"). Careful autocorrect never treats such a word as a typo.
+     */
+    default boolean isWordInAnyLanguageAnyCase(final String word) { return false; }
+
+    /** Myna: one of the active languages is {@code language} (an ISO 639 code such as "en"). */
+    default boolean mynaHasLanguage(final String language) { return false; }
+
+    /**
+     * Myna: the word is a common word (frequency 150 or more) of the Hinglish dictionary Myna ships, while Hinglish is
+     * not an active language (with Hinglish on, {@link #isWordInAnyLanguageAnyCase} answers). False until that
+     * dictionary has loaded (lazily, once).
+     */
+    default boolean mynaIsBundledHinglishWord(final String word) { return false; }
+
+    /**
+     * Myna: the active language that the given words (the last few committed ones) belong to: the one whose main
+     * dictionary holds more of them that no other active language holds. Null when none or tied.
+     */
+    @Nullable default java.util.Locale mynaLanguageOfWords(final List<String> words) { return null; }
+
+    /** Myna: the word's highest unigram frequency (0..255) in the active languages' main dictionaries, -1 if in none. */
+    default int mynaMainFrequency(final String word) { return -1; }
+
+    /**
+     * Myna: the languages (of the active ones) whose main dictionary holds the word, in any case. A word can be in
+     * several: the Hinglish dictionary also has "the" (Hindi "were"), so a suggestion's own source says too little.
+     */
+    @NonNull default java.util.Set<String> mynaMainLanguagesOf(final String word) { return java.util.Collections.emptySet(); }
+
     void clearUserHistoryDictionary(final Context context);
 
     @NonNull List<DictionaryStats> getDictionaryStats(final Context context);

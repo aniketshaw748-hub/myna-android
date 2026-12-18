@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colours for the ic_myna_* icons. Set them in the theme of whatever draws the icons. -->
+<resources>
+    <attr name="mynaIconInk" format="color" />
+    <attr name="mynaIconAccent" format="color" />
+    <!-- Myna: the surface under the icon, for the few glyphs that knock a shape out of the ink (Meme Finder, Vault) -->
+    <attr name="mynaIconGround" format="color" />
+</resources>

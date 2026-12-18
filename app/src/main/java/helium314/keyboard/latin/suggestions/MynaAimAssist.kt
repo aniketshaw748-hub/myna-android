@@ -60,8 +60,12 @@ object MynaAimAssist {
      * [alternative], the best other suggestion. Only the scores are judged here; the caller checks the user's own words
      * (protected, personal dictionary, capitalised by hand) and HeliBoard's usual guards.
      */
-    fun shouldReplaceTypedWord(typedWord: String, typed: SuggestedWordInfo, alternative: SuggestedWordInfo): Boolean {
+    fun shouldReplaceTypedWord(typedWord: String, typed: SuggestedWordInfo, alternative: SuggestedWordInfo,
+                               careful: Boolean = false): Boolean {
         val length = StringUtils.codePointCount(typedWord)
+        // Myna careful autocorrect: a word of one language is never swapped for a word of another, and short words need
+        // a bigger margin (MynaCarefulAutocorrect)
+        if (careful && MynaCarefulAutocorrect.isOtherLanguage(typed, alternative)) return false
         if (length < MIN_LENGTH) return false
         if (!typed.isExactMatch) return false
         if (!alternative.isKindOf(SuggestedWordInfo.KIND_CORRECTION) || !alternative.isAppropriateForAutoCorrection) return false
@@ -70,6 +74,6 @@ object MynaAimAssist {
         if (alternative.codePointCount != length || alternative.word.equals(typedWord, ignoreCase = true)) return false
         if (alternative.word.any { it == ' ' }) return false
         if (!MynaNames.mayAutoCorrectTo(typedWord, alternative)) return false // never a different spelling of a name
-        return natsBetterThanTyped(typed, alternative, length) >= MARGIN_NATS
+        return natsBetterThanTyped(typed, alternative, length) >= MynaCarefulAutocorrect.aimMarginNats(length, careful)
     }
 }

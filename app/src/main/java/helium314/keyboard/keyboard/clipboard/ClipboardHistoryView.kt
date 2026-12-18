@@ -21,6 +21,10 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.aniket.voicebubble.Brand
 import com.aniket.voicebubble.History
+import com.aniket.voicebubble.Vault
+import com.aniket.voicebubble.VaultTab
+import com.aniket.voicebubble.VaultIndex
+import helium314.keyboard.latin.MynaVault
 import helium314.keyboard.event.HapticEvent
 import helium314.keyboard.keyboard.KeyboardActionListener
 import helium314.keyboard.keyboard.KeyboardElement
@@ -40,6 +44,7 @@ import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.common.Constants
 import helium314.keyboard.latin.database.ClipboardDao
 import helium314.keyboard.latin.settings.Settings
+import helium314.keyboard.latin.utils.InputTypeUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.ResourceUtils
 import helium314.keyboard.latin.utils.ToolbarKey
@@ -63,6 +68,9 @@ class ClipboardHistoryView @JvmOverloads constructor(
     enum class Page(val label: String, val empty: String) {
         TEXT("Text", "Nothing copied yet"),
         SCREENSHOTS("Shots", "No screenshots yet"),
+        // Myna (2.6.0 meme finder round): the Vault is its own panel now (its own top-row button, ABC | Vault | bird on
+        // the top row); this enum value is the page that panel shows. It is never a tab beside the clip pages.
+        VAULT("Vault", ""),
         DICTATIONS("Dictations", "Nothing dictated yet. Tap the bird and talk."),
     }
 
@@ -84,7 +92,26 @@ class ClipboardHistoryView @JvmOverloads constructor(
     private lateinit var dictationRecyclerView: ClipboardHistoryRecyclerView
     private lateinit var dictationPlaceholderView: TextView
     private lateinit var dictationAdapter: DictationAdapter
+    // Myna vault: the Vault page (MynaVault, MynaVaultPage, MynaVaultAdapter; design B2)
+    private lateinit var vaultPage: MynaVaultPage
+    private lateinit var vaultAdapter: MynaVaultAdapter
+    private var vaultItems: List<VaultIndex.Item> = emptyList()
+    private var vaultTexts: Map<String, String> = emptyMap() // the words of the text items (not secrets), for their rows
+    private var vaultAsking: String? = null                  // the password whose "type it visibly?" question is open
+    private var askedIn: EditorInfo? = null                  // the box it was asked in: "Type it" types only there
+    private var vaultLoads = 0
+    // Myna vault: the bottom row (ABC, space, delete) belongs to the Text, Shots and Dictations pages; the Vault page
+    // takes its place (placeBottomRow)
+    private lateinit var bottomRow: MainKeyboardView
+    private var pagesBaseHeight = 0
+    private var bottomRowSpace = -1
+    private var abcOnTopRow = true // the top row holds the tabs and the ABC key; else the Vault page keeps the bottom row
+    private val onVaultChange: () -> Unit = { loadVault() }
     private var pages = listOf(Page.TEXT, Page.SCREENSHOTS)
+    // Myna: true while this panel is the Vault panel (only the Vault page, its own header on the top row)
+    var vaultMode = false
+        private set
+    private lateinit var vaultHeader: MynaVaultHeader
     private var rememberedPage: Page? = null // the last page chosen (tap, swipe, bird long-press), while the keyboard stays up
     private var dictationLoads = 0 // a newer load wins over an older one still running
     private var cardColor = 0
@@ -124,15 +151,34 @@ class ClipboardHistoryView @JvmOverloads constructor(
         }
         dictationAdapter = DictationAdapter { view, text -> onDictationPicked(view, text) }
         dictationAdapter.layoutItem = { clipboardLayoutParams.setItemProperties(it) } // the same gaps as the clips
+        // Myna vault
+        vaultAdapter = MynaVaultAdapter(
+            onTap = { view, item -> feedback(view); if (insertVaultItem(item) && item.kind != VaultIndex.Kind.IMAGE) ClipboardLook.flash(view, vaultPage.palette.card) },
+            onUser = { view, item -> feedback(view); ime()?.let { MynaVault.insert(it, item, username = true) } },
+            onPassword = { view, item -> feedback(view); insertVaultItem(item) },
+            onLongPress = { view, item -> feedback(view); vaultMenu(item) },
+            onConfirm = { view, id, yes -> feedback(view); answerVaultQuestion(id, yes) },
+            onDetail = { view, item, index, masked -> feedback(view); ime()?.let { MynaVault.insertDetail(it, item, index, masked) } },
+        )
+        vaultPage = findViewById(R.id.clipboard_vault_page)
+        vaultPage.onAdd = { view -> feedback(view); ime()?.let { MynaVault.openApp(it, VaultTab.OPEN_ADD) } }
+        vaultPage.feedback = { view -> feedback(view) }
+        bottomRow = findViewById(R.id.bottom_row_keyboard)
+        bottomRow.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) post { placeBottomRow() }
+        }
+        clipboardAdapter.onLongPress = { id -> clipMenu(id); true } // Myna vault: pin here or pin to the vault
+        imageAdapter.onLongPress = { id -> clipMenu(id); true }
         pagesView = findViewById(R.id.clipboard_pages)
         clipboardLayoutParams.setListProperties(pagesView)
         tabs = ClipboardTabs(context)
+        vaultHeader = MynaVaultHeader(context)
         pager = findViewById(R.id.clipboard_pager)
         tabs.onTabClicked = { index ->
             feedback(tabs)
             pager.setCurrent(index, animate = true)
         }
-        pager.onScrolled = { position -> tabs.setPosition(position) }
+        pager.onScrolled = { position -> tabs.setPosition(position); slideBottomRow(position) }
         pager.onPageChanged = { index -> pages.getOrNull(index)?.let { onPageSelected(it) } }
         placeholderView = findViewById(R.id.clipboard_empty_view)
         imagePlaceholderView = findViewById(R.id.clipboard_images_empty_view)
@@ -221,9 +267,12 @@ class ClipboardHistoryView @JvmOverloads constructor(
         clipboardAdapter.itemCardColor = cardColor
         imageAdapter.itemCardColor = cardColor
         dictationAdapter.itemCardColor = cardColor
-        // password and other no-microphone fields have no bird key, and no Dictations page
-        pages = if (settings.mShowsVoiceInputKey) Page.entries.toList() else listOf(Page.TEXT, Page.SCREENSHOTS)
+        // Myna: the clipboard panel has Text | Shots | Dictations (no Dictations in password and other no-microphone
+        // fields); the Vault panel has the Vault page alone (pagesFor)
+        pages = pagesFor(vaultMode, settings.mShowsVoiceInputKey)
+        orderPagerChildren()
         pager.pageCount = pages.size
+        vaultHeader.setColors(rowFillColor(), colors.get(ColorType.KEY_TEXT))
         // the toggle sits on the top row: its track stands out from the row's own background
         val rowFill = colors.get(ColorType.STRIP_BACKGROUND).takeIf { Color.alpha(it) == 255 } ?: fill
         tabs.setTabs(pages.map { it.label },
@@ -244,6 +293,21 @@ class ClipboardHistoryView @JvmOverloads constructor(
             clear.background = ClipboardLook.card(context, ink).apply { cornerRadius = 18 * resources.displayMetrics.density }
         }
         showClearButtons()
+    }
+
+    /** Myna: the pager's children in the order of [pages] (the rest after them, unreachable: see ClipboardPager.pageCount). */
+    private fun orderPagerChildren() {
+        val viewOf = mapOf(Page.TEXT to clipboardRecyclerView.parent as View, Page.SCREENSHOTS to imageRecyclerView.parent as View,
+            Page.VAULT to vaultPage, Page.DICTATIONS to dictationRecyclerView.parent as View)
+        val order = (pages + Page.entries.filter { it !in pages }).map { viewOf.getValue(it) }
+        if ((0 until pager.childCount).map { pager.getChildAt(it) } == order) return
+        pager.removeAllViews()
+        order.forEach { pager.addView(it) }
+    }
+
+    private fun rowFillColor(): Int {
+        val colors = Settings.getValues().mColors
+        return colors.get(ColorType.STRIP_BACKGROUND).takeIf { Color.alpha(it) == 255 } ?: colors.get(ColorType.MAIN_BACKGROUND)
     }
 
     /** Myna: "Clear all" shows on a clip page only while that page has something that is not pinned. */
@@ -283,12 +347,23 @@ class ClipboardHistoryView @JvmOverloads constructor(
         KeyboardTypeface.customTypeface()?.let { params.mTypeface = it }
         setupClipKey(params)
         setupBottomRowKeyboard(editorInfo, keyboardActionListener)
+        // Myna: which panel this is: the Vault panel when asked for (its top-row button) or when the page chosen is the
+        // Vault page (a password box with passwords opens on it, as the Vault tab did); else the clipboard
+        val asked = requestedPage
+        requestedPage = null
+        val clipboardOnly = requestedClipboard
+        requestedClipboard = false
+        val chosen = chosenPage(asked, rememberedPage, clipboardOnly)
+        vaultMode = (chosen ?: defaultPage(allowVault = !clipboardOnly)) == Page.VAULT
         setupPages() // Myna: replaces the old "¯\_(ツ)_/¯" placeholder styling, each page says in words what is missing
         placeTabs() // Myna
 
         val keyboardWidth = ResourceUtils.getKeyboardWidth(context, settings.current)
         // new ClipboardLayoutParams means ClipboardAdapter has wrong gaps, but that's ok (only relevant when resizing floating keyboard)
         ClipboardLayoutParams(context).setListProperties(findViewById(R.id.clipboard_pages)) // Myna: the pages area, not the list
+        pagesBaseHeight = pagesView.layoutParams.height
+        bottomRowSpace = -1
+        placeBottomRow() // Myna vault
 
         // set side padding
         val keyboardAttr = context.obtainStyledAttributes(
@@ -303,21 +378,24 @@ class ClipboardHistoryView @JvmOverloads constructor(
         // Myna: the cards sit 12dp in from the sides, unless the keyboard's own side padding is wider
         val dp = resources.displayMetrics.density
         val clipSide = ((12 * dp).toInt() - clipboardLayoutParams.itemSideMargin).coerceAtLeast(0)
-        listOf(clipboardRecyclerView, imageRecyclerView, dictationRecyclerView).forEach {
+        listOf(clipboardRecyclerView, imageRecyclerView, dictationRecyclerView).forEach { // Myna: the vault page pads itself
             it.setPadding(maxOf(leftPadding, clipSide), (4 * dp).toInt(), maxOf(rightPadding, clipSide), it.paddingBottom)
         }
         dictationRecyclerView.clipToPadding = false
         clipboardRecyclerView.adapter = clipboardAdapter
         imageRecyclerView.adapter = imageAdapter
         dictationRecyclerView.adapter = dictationAdapter
+        vaultPage.setPalette(vaultPalette(editorInfo)) // Myna vault
+        vaultPage.attach(vaultAdapter)
+        vaultPage.reset()
+        closeVaultQuestion(show = false)
+        Vault.get(context).listen(onVaultChange)
+        loadVault()
         refreshClips()
 
         // Myna: open on the page asked for (the bird key's long-press asks for Dictations), else the one shown last
         // while the keyboard stayed up, else Text (Screenshots when one arrived in the last few minutes)
-        val asked = requestedPage
-        requestedPage = null
-        val chosen = asked ?: rememberedPage
-        showPage(chosen ?: defaultPage(), animate = false)
+        showPage(if (vaultMode) Page.VAULT else (chosen ?: defaultPage(allowVault = false)), animate = false)
         rememberedPage = chosen // a page picked by default is not remembered, so a fresh screenshot can still win next time
 
         // absurd workaround so Android sets the correct color from stateList (depending on "activated")
@@ -329,12 +407,19 @@ class ClipboardHistoryView @JvmOverloads constructor(
         clipboardRecyclerView.adapter = null
         imageRecyclerView.adapter = null // Myna: and the other two pages
         dictationRecyclerView.adapter = null
+        vaultPage.attach(null) // Myna vault: no list, no listener, no question, no secure flag left behind
+        vaultLoads++
+        closeVaultQuestion(show = false)
+        Vault.get(context).unlisten(onVaultChange)
+        ime()?.let { MynaVault.setSecure(it, false) }
+        listOf(clipboardRecyclerView.parent as FrameLayout, imageRecyclerView.parent as FrameLayout, vaultPage).forEach { MynaVaultSheet.hide(it) }
         dictationLoads++ // a load still running is not shown any more
         clipboardHistoryManager.setHistoryChangeListener(null)
         clipboardAdapter.clipboardHistoryManager = null
         imageAdapter.clipboardHistoryManager = null
         KeyboardSwitcher.getInstance().suggestionStrip?.hideClipboardTabs() // Myna: the top row gets its tools back
         (tabs.parent as? ViewGroup)?.removeView(tabs)
+        (vaultHeader.parent as? ViewGroup)?.removeView(vaultHeader)
     }
 
     /**
@@ -343,11 +428,16 @@ class ClipboardHistoryView @JvmOverloads constructor(
      * the pages area, as before.
      */
     private fun placeTabs() {
-        if (KeyboardSwitcher.getInstance().suggestionStrip?.showClipboardTabs(tabs) == true) return
-        if (tabs.parent === pagesView) return
-        (tabs.parent as? ViewGroup)?.removeView(tabs)
+        // Myna: the Vault panel shows its slim header (Vault icon and title) there instead of the toggle
+        val head: View = if (vaultMode) vaultHeader else tabs
+        val other: View = if (vaultMode) tabs else vaultHeader
+        (other.parent as? ViewGroup)?.removeView(other)
+        abcOnTopRow = KeyboardSwitcher.getInstance().suggestionStrip?.showClipboardTabs(head) == true
+        if (abcOnTopRow) return
+        if (head.parent === pagesView) return
+        (head.parent as? ViewGroup)?.removeView(head)
         val dp = resources.displayMetrics.density
-        pagesView.addView(tabs, 0, LayoutParams(LayoutParams.MATCH_PARENT, (44 * dp).toInt()).apply {
+        pagesView.addView(head, 0, LayoutParams(LayoutParams.MATCH_PARENT, (44 * dp).toInt()).apply {
             marginStart = (12 * dp).toInt()
             marginEnd = (12 * dp).toInt()
         })
@@ -356,19 +446,40 @@ class ClipboardHistoryView @JvmOverloads constructor(
     /** Myna: moves to [page] (sliding when [animate]); a page this field doesn't have (Dictations in a password) shows Text. */
     fun showPage(page: Page, animate: Boolean = true) {
         if (!this::pager.isInitialized) return
+        if ((page == Page.VAULT) != vaultMode) { switchPanel(page); return } // Myna: the other panel
         val index = pages.indexOf(page).coerceAtLeast(0)
         pager.setCurrent(index, animate)
-        if (!animate) tabs.setPosition(index.toFloat())
+        if (!animate) { tabs.setPosition(index.toFloat()); slideBottomRow(index.toFloat()) } // Myna vault: opening on the Vault page
+    }
+
+    /**
+     * Myna: the clipboard panel becomes the Vault panel or back (its top-row button while the other is open): the same
+     * view, the pages and the top row's head swapped, then [page] shown.
+     */
+    private fun switchPanel(page: Page) {
+        vaultMode = page == Page.VAULT
+        setupPages()
+        placeTabs()
+        bottomRowSpace = -1
+        placeBottomRow()
+        if (!vaultMode) refreshClips()
+        showPage(page, animate = false)
     }
 
     /** Myna: a page was chosen, by a tap, a swipe or on opening. */
     private fun onPageSelected(page: Page) {
         rememberedPage = page
         if (page == Page.DICTATIONS) loadDictations() // fresh each time: one may have been made since
+        // Myna vault: screenshots of the keys come out black while the Vault page shows
+        ime()?.let { MynaVault.setSecure(it, page == Page.VAULT) }
+        if (page != Page.VAULT && vaultAsking != null) closeVaultQuestion(show = true) // a question left open is not an answer
     }
 
     /** Myna: Screenshots when a picture arrived in the last few minutes (as the screenshot chip counts them), else Text. */
-    private fun defaultPage(): Page {
+    private fun defaultPage(allowVault: Boolean = true): Page {
+        // Myna vault: a password box opens on the Vault panel when there are passwords to paste (as the Vault tab did)
+        if (allowVault && Settings.getValues().mInputAttributes.mIsPasswordField
+            && Vault.get(context).items().any { it.kind == VaultIndex.Kind.SECRET }) return Page.VAULT
         val now = System.currentTimeMillis()
         val fresh = imageAdapter.entries.any { now - it.timeStamp in 0..ClipboardHistoryManager.RECENT_TIME_MILLIS }
         return if (fresh) Page.SCREENSHOTS else Page.TEXT
@@ -401,6 +512,144 @@ class ClipboardHistoryView @JvmOverloads constructor(
         feedback(view)
         clipboardHistoryManager.typeDictation(text)
         ClipboardLook.flash(view, cardColor)
+    }
+
+    // ---- Myna vault ----
+
+    private fun ime() = MynaVault.imeOf(context)
+
+    /** The vault's items and the words of its text items, read off the main thread (small files). */
+    private fun loadVault() {
+        if (!this::vaultAdapter.isInitialized) return
+        val vault = Vault.get(context)
+        val load = ++vaultLoads
+        ClipboardLook.worker.execute {
+            val items = vault.pinned()   // Myna: the app's Vault keeps unpinned documents too; the keyboard lists the pinned ones
+            // Myna: a gated text's words are never read for the list (REVIEW-4 M4/M6): only its name shows
+            val texts = items.filter { it.kind == VaultIndex.Kind.TEXT && !it.askPaste }
+                .mapNotNull { item -> vault.readText(item.id)?.let { item.id to MynaVaultSections.preview(it) } }.toMap()
+            post {
+                if (load != vaultLoads) return@post
+                vaultItems = items
+                vaultTexts = texts
+                if (vaultAsking != null && items.none { it.id == vaultAsking }) { vaultAsking = null; askedIn = null }
+                vaultPage.show(items, texts, vaultAsking)
+            }
+        }
+    }
+
+    /** Myna vault: the colours of the Vault page, from the keyboard theme (myna, myna_night, myna_melon and the rest). */
+    private fun vaultPalette(editorInfo: EditorInfo): MynaVaultPage.Palette {
+        val colors = Settings.getValues().mColors
+        val t = editorInfo.inputType
+        return MynaVaultPage.Palette.of(colors.get(ColorType.MAIN_BACKGROUND), colors.get(ColorType.KEY_BACKGROUND),
+            colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND), colors.get(ColorType.KEY_TEXT),
+            passwordBox = InputTypeUtils.isPasswordInputType(t) || InputTypeUtils.isVisiblePasswordInputType(t))
+    }
+
+    /**
+     * Myna vault: the bottom row (ABC, space, delete) is drawn over the foot of the pages; the Text, Shots and
+     * Dictations pages leave room for it, the Vault page uses that room (no bottom row in design B2: ABC is on the top
+     * row). The pages area grows by the row's height and the row overlaps it, so nothing else moves.
+     */
+    private fun placeBottomRow() {
+        if (!this::bottomRow.isInitialized || pagesBaseHeight <= 0) return
+        val h = bottomRow.height.takeIf { it > 0 } ?: clipboardLayoutParams.bottomRowKeyboardHeight
+        val space = if (abcOnTopRow) h else -h   // the sign remembers which way it was placed
+        if (space == bottomRowSpace) return
+        bottomRowSpace = space
+        pagesView.layoutParams = pagesView.layoutParams.apply { height = pagesBaseHeight + h }
+        bottomRow.layoutParams = (bottomRow.layoutParams as LayoutParams).apply { topMargin = -h }
+        for (i in 0 until pager.childCount) {
+            val page = pager.getChildAt(i)
+            if (page !== vaultPage || !abcOnTopRow) page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, h)
+            else page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, 0)
+        }
+        slideBottomRow(pager.current.toFloat())
+    }
+
+    /** Myna vault: the bottom row slides out with the page before the Vault page and back in with the one after it. */
+    private fun slideBottomRow(position: Float) {
+        if (!this::bottomRow.isInitialized) return
+        // no ABC on the top row (HeliBoard's toolbar modes): the bottom row stays on every page, the Vault page too
+        val shift = if (abcOnTopRow) MynaVaultSections.bottomRowShift(position, pages.indexOf(Page.VAULT)) else 0f
+        val w = if (width > 0) width else ResourceUtils.getKeyboardWidth(context, Settings.getValues()) // before the first layout
+        bottomRow.translationX = shift * w
+        bottomRow.importantForAccessibility = if (Math.abs(shift) > 0.99f) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    private fun sheetHost(list: View) = list.parent as FrameLayout
+
+    private fun inkColor() = Settings.getValues().mColors.get(ColorType.KEY_TEXT)
+
+    /**
+     * A vault item into the box; true when it went (or is on its way). A password into a box that is not a password
+     * field asks first, every time (MynaVault.CONFIRM_VISIBLE: Cancel / Type it, in the list right under its row), so
+     * a stray tap can never type it into a chat.
+     */
+    private fun insertVaultItem(item: VaultIndex.Item): Boolean {
+        val ime = ime() ?: return false
+        if (!MynaVault.needsVisibleConfirm(ime, item)) { MynaVault.insert(ime, item); return true }
+        vaultAsking = item.id
+        askedIn = ime.currentInputEditorInfo
+        vaultPage.show(vaultItems, vaultTexts, vaultAsking)
+        val at = vaultAdapter.entries.indexOfFirst { it is MynaVaultSections.Entry.Confirm }
+        if (at >= 0) vaultPage.reveal(at)
+        return false
+    }
+
+    /** The answer to the question under a password: typed only on "Type it", and only into the box it was asked in. */
+    private fun answerVaultQuestion(id: String, yes: Boolean) {
+        val ime = ime()
+        val item = vaultItems.firstOrNull { it.id == id }
+        val sameBox = askedIn != null && ime?.currentInputEditorInfo === askedIn
+        val asked = vaultAsking
+        closeVaultQuestion(show = true)
+        if (yes && id == asked && ime != null && item != null && sameBox) MynaVault.insert(ime, item, confirmedVisible = true)
+    }
+
+    private fun closeVaultQuestion(show: Boolean) {
+        val was = vaultAsking
+        vaultAsking = null
+        askedIn = null
+        if (show && was != null && this::vaultPage.isInitialized) vaultPage.show(vaultItems, vaultTexts, null)
+    }
+
+    /** Long-press on a vault tile: insert targets, rename, share, show, remove (with a confirm step). */
+    private fun vaultMenu(item: VaultIndex.Item) {
+        val ime = ime() ?: return
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (item.kind == VaultIndex.Kind.SECRET) {
+            actions += "Type password" to { insertVaultItem(item); Unit }
+            if (item.username.isNotEmpty()) actions += "Type username" to { MynaVault.insert(ime, item, username = true) }
+            actions += "Show" to { MynaVault.openApp(ime, VaultTab.OPEN_SHOW, item.id) }
+        } else actions += "Open in Myna" to { MynaVault.openApp(ime, VaultTab.OPEN_SHOW, item.id) }
+        if (item.kind == VaultIndex.Kind.IMAGE || item.kind == VaultIndex.Kind.FILE)
+            actions += "Share" to { MynaVault.share(ime, item) }
+        actions += "Rename" to { MynaVault.openApp(ime, VaultTab.OPEN_RENAME, item.id) }
+        if (item.kind != VaultIndex.Kind.SECRET) actions += "Unpin from keyboard" to { Vault.get(context).setPinned(item.id, false) }
+        actions += "Remove from vault" to {
+            MynaVaultSheet.show(vaultPage, "Remove ${item.label}?",
+                listOf("Remove" to { Vault.get(context).remove(item.id) }, "Keep" to {}), cardColor, inkColor())
+        }
+        MynaVaultSheet.show(vaultPage, item.label, actions, cardColor, inkColor())
+    }
+
+    /** Long-press on a clip (was: toggle its pin): pin it here as before, or pin it to the vault (never expires). */
+    private fun clipMenu(id: Long) {
+        val entry = clipboardHistoryManager.getHistoryEntryContent(id) ?: return
+        val ime = ime()
+        val images = entry.filename != null
+        val actions = mutableListOf<Pair<String, () -> Unit>>(
+            (if (entry.isPinned) "Unpin" else "Pin here") to { clipboardHistoryManager.toggleClipPinned(id) })
+        if (ime != null) actions += "Pin to vault" to {
+            val name = entry.filename
+            if (name != null) MynaVault.pinFile(ime, java.io.File(ClipboardDao.clipFilesDir, name), entry.text, entry.mimeTypes?.firstOrNull())
+            else entry.text?.takeIf { it.isNotEmpty() }?.let { MynaVault.pinText(ime, it) }
+        }
+        val title = if (images) "Picture" else entry.text?.lineSequence()?.firstOrNull()?.take(40) ?: "Clip"
+        MynaVaultSheet.show(sheetHost(if (images) imageRecyclerView else clipboardRecyclerView), title, actions, cardColor, inkColor())
     }
 
     private fun feedback(view: View) =
@@ -485,7 +734,24 @@ class ClipboardHistoryView @JvmOverloads constructor(
         private const val TAG = "ClipboardHistoryView"
         private const val DICTATIONS_SHOWN = 30
 
-        /** Myna: the page the panel opens on next (used once). Set by MynaClipboard for the bird key's long-press. */
+        /**
+         * Myna: the page the panel opens on next (used once). Set by MynaClipboard: the bird key's long-press asks for
+         * Dictations, the top row's Vault button for the Vault page (the Vault panel).
+         */
         var requestedPage: Page? = null
+
+        /** Myna: the top row's Clipboard button: open the clipboard panel, never the Vault panel (used once). */
+        var requestedClipboard = false
+
+        /** Myna: the pages of the panel: the Vault page alone, or the clip pages (Dictations only where the bird is). Pure. */
+        fun pagesFor(vault: Boolean, showsVoice: Boolean): List<Page> = when {
+            vault -> listOf(Page.VAULT)
+            showsVoice -> listOf(Page.TEXT, Page.SCREENSHOTS, Page.DICTATIONS)
+            else -> listOf(Page.TEXT, Page.SCREENSHOTS)
+        }
+
+        /** Myna: the page asked for, else the one shown last; the clipboard button never gets the Vault page. Pure. */
+        fun chosenPage(asked: Page?, remembered: Page?, clipboardOnly: Boolean): Page? =
+            (asked ?: remembered)?.takeUnless { clipboardOnly && it == Page.VAULT }
     }
 }

@@ -28,6 +28,7 @@ class Session(
     }
 
     private val app = context.applicationContext
+    private val delivery = if (Prefs(app).expressive) Delivery(app.filesDir) else null
     private val main = Handler(Looper.getMainLooper())
     private var dictation: Dictation? = null
     private var audio: FloatArray? = null
@@ -57,6 +58,7 @@ class Session(
             onError = { errorCode = errorType(it); onError(it); finish("") },
             onAudio = { audio = it },
             words = Words.forEngine(app),
+            delivery = delivery,
         ).also { it.start() }
         return !ended                              // the mic can fail right inside start()
     }
@@ -79,7 +81,8 @@ class Session(
         // Cleaning and polishing take a moment (the polish model reads the whole text), so off the main thread.
         Thread({
             val p0 = System.currentTimeMillis()
-            val text = Polish.finish(app, Words.clean(app, heard, Prefs(app)))
+            val polished = Polish.finish(app, Words.clean(app, heard, Prefs(app)))
+            val text = delivery?.format(polished) ?: polished
             report(if (cancelled) "cancelled" else "ok", System.currentTimeMillis() - p0)
             // Cancel can still arrive while this runs: then nothing is typed and nothing is kept.
             main.post { live.decrementAndGet(); onResult(if (cancelled) "" else text); afterwards() }
@@ -116,7 +119,7 @@ class Session(
         Thread({
             val words = Words.forEngine(app)
             val text = if (!Engine.ensureLoaded(model.path)) "" else
-                (pcm.indices step 16_000 * 14).joinToString(" ") { Engine.transcribe(pcm.copyOfRange(it, minOf(it + 16_000 * 14, pcm.size)), words) }
+                (pcm.indices step 16_000 * 14).joinToString(" ") { Engine.transcribe(pcm.copyOfRange(it, minOf(it + 16_000 * 14, pcm.size)), words, delivery) }
             main.post { audio = pcm; finish(text) }
         }, "myna-test-audio").start()
     }

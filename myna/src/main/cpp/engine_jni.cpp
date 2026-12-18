@@ -29,7 +29,7 @@ Java_com_aniket_voicebubble_Engine_nativeOpen(JNIEnv * env, jobject, jstring jpa
 // docs/prompting.md: once the model has begun one, the rest of it gets a bonus). A model that
 // cannot take them ignores them.
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_aniket_voicebubble_Engine_nativeRun(JNIEnv * env, jobject, jlong handle, jfloatArray jpcm, jobjectArray jwords) {
+Java_com_aniket_voicebubble_Engine_nativeRun(JNIEnv * env, jobject, jlong handle, jfloatArray jpcm, jobjectArray jwords, jboolean timed) {
     auto * session = reinterpret_cast<transcribe_session *>(handle);
     if (!session) return env->NewStringUTF("");
 
@@ -51,6 +51,7 @@ Java_com_aniket_voicebubble_Engine_nativeRun(JNIEnv * env, jobject, jlong handle
 
     transcribe_run_params params;
     transcribe_run_params_init(&params);
+    if (timed) params.timestamps = TRANSCRIBE_TIMESTAMPS_WORD;
     params.vocabulary = terms.empty() ? nullptr : terms.data();
     params.n_vocabulary = static_cast<int32_t>(terms.size());
 
@@ -64,6 +65,29 @@ Java_com_aniket_voicebubble_Engine_nativeRun(JNIEnv * env, jobject, jlong handle
     }
     const char * text = transcribe_full_text(session);
     return env->NewStringUTF(text ? text : "");
+}
+
+// Read only while Engine holds its session lock. No audio crosses JNI twice.
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_com_aniket_voicebubble_Engine_nativeAlignment(JNIEnv * env, jobject, jlong handle) {
+    auto * session = reinterpret_cast<transcribe_session *>(handle);
+    const int count = session ? transcribe_n_words(session) : 0;
+    auto cls = env->FindClass("java/lang/String");
+    if (!cls) return nullptr;
+    auto out = env->NewObjectArray(count > 0 ? count : 0, cls, nullptr);
+    if (!out) return nullptr;
+    for (int i = 0; i < count; ++i) {
+        transcribe_word w;
+        transcribe_word_init(&w);
+        if (transcribe_get_word(session, i, &w) != TRANSCRIBE_OK || !w.text) continue;
+        auto row = std::to_string(w.t0_ms) + "\t" + std::to_string(w.t1_ms) + "\t" + w.text;
+        auto value = env->NewStringUTF(row.c_str());
+        if (!value) return nullptr;
+        env->SetObjectArrayElement(out, i, value);
+        env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return out;
 }
 
 extern "C" JNIEXPORT void JNICALL

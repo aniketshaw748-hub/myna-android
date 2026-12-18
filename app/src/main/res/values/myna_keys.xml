@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna: the keyboard's shape tokens (Gboard parity, 2026-12). -->
+<resources>
+    <!-- One shape for every key (letters, space, shift, delete, ?123, comma, period, emoji, popup keys, number pads):
+         Gboard's letter keys measure ~6dp; 8dp keeps a little of Myna's softness. Was 10dp letters + pill function keys. -->
+    <dimen name="myna_key_radius">8dp</dimen>
+    <!-- The enter (action) key alone stays a pill: Myna's melon key, the one key that acts. -->
+    <dimen name="myna_action_key_radius">500dp</dimen>
+    <!-- the key preview bubble and the long-press panel: a softer corner than the keys under them -->
+    <dimen name="myna_key_preview_radius">12dp</dimen>
+</resources>

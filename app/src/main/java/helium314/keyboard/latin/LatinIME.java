@@ -34,9 +34,8 @@ import helium314.keyboard.compat.ImeCompat;
 import helium314.keyboard.event.HapticEvent;
 import helium314.keyboard.keyboard.KeyboardActionListener;
 import helium314.keyboard.keyboard.KeyboardActionListenerImpl;
-import helium314.keyboard.keyboard.emoji.EmojiPalettesView;
-import helium314.keyboard.keyboard.emoji.EmojiSearchActivity;
-import helium314.keyboard.keyboard.emoji.EmojiSearchActivityKt;
+import helium314.keyboard.keyboard.emoji.MynaEmojiSearch;
+import helium314.keyboard.keyboard.emoji.RecentEmojis;
 import helium314.keyboard.keyboard.internal.KeyboardIconsSet;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.event.Event;
@@ -55,6 +54,7 @@ import helium314.keyboard.latin.settings.Defaults;
 import helium314.keyboard.latin.settings.Settings;
 import helium314.keyboard.latin.settings.SettingsSubtype;
 import helium314.keyboard.latin.settings.SettingsValues;
+import helium314.keyboard.latin.suggestions.MynaEmojiSuggest;
 import helium314.keyboard.latin.suggestions.PunctuationSuggestions;
 import helium314.keyboard.latin.suggestions.SuggestedWords;
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo;
@@ -161,6 +161,12 @@ public class LatinIME extends InputMethodService implements
         private static final int ARG1_TRUE = 1;
 
         private int mDelayInMillisecondsToUpdateSuggestions;
+        /**
+         * Myna: the pause after the last key before the strip is updated (config_delay_in_milliseconds_to_update_suggestions
+         * is 100). 50 would make the strip follow typing sooner (Gboard feels near-instant) at twice the suggestion rounds
+         * while typing fast; left at 100 until both are timed on a phone.
+         */
+        static final int MYNA_SUGGESTION_DELAY_MS = 100;
         private int mDelayInMillisecondsToUpdateShiftState;
 
         public UIHandler(@NonNull final LatinIME ownerInstance) {
@@ -173,8 +179,8 @@ public class LatinIME extends InputMethodService implements
                 return;
             }
             final Resources res = latinIme.getResources();
-            mDelayInMillisecondsToUpdateSuggestions = res.getInteger(
-                    R.integer.config_delay_in_milliseconds_to_update_suggestions);
+            // Myna: one constant to try a shorter delay; HeliBoard's 100 ms until it is measured on a phone
+            mDelayInMillisecondsToUpdateSuggestions = MYNA_SUGGESTION_DELAY_MS;
             mDelayInMillisecondsToUpdateShiftState = res.getInteger(
                     R.integer.config_delay_in_milliseconds_to_update_shift_state);
         }
@@ -503,6 +509,7 @@ public class LatinIME extends InputMethodService implements
         mReceiver.register(this);
 
         StatsUtils.onCreate(mSettings.getCurrent(), mRichImm);
+        MynaDictationChip.onKeyboardCreated(this); // Myna: kept dictations past 24 h leave the disk even if never offered
     }
 
     private void loadSettings() {
@@ -604,8 +611,6 @@ public class LatinIME extends InputMethodService implements
                 settingsValues.mUseContactsDictionary, settingsValues.mUseAppsDictionary,
                 settingsValues.mUsePersonalizedDicts, true, "", this);
         mKeyboardSwitcher.setThemeNeedsReload(); // necessary for emoji search
-        EmojiPalettesView.closeDictionaryFacilitator();
-        EmojiSearchActivity.Companion.closeDictionaryFacilitator();
     }
 
     // used for debug
@@ -616,6 +621,10 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onDestroy() {
         MynaLearn.INSTANCE.onDestroy(); // Myna: nothing of this keyboard is kept by dictation learning
+        MynaEmojiSuggest.release(); // Myna: static references to this service are dropped (no leak after a switch)
+        MynaVoice.release();
+        MynaKeyTargets.saveNow(); // Myna: what was learned since the last save is written (off the main thread)
+        MynaPhrases.saveNow();
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -682,7 +691,7 @@ public class LatinIME extends InputMethodService implements
     }
 
     public void updateSuggestionStripView(View view) {
-        mSuggestionStripView = mSettings.getCurrent().mToolbarMode == ToolbarMode.HIDDEN || isEmojiSearch()
+        mSuggestionStripView = mSettings.getCurrent().mToolbarMode == ToolbarMode.HIDDEN
                                ? null
                                : view.findViewById(R.id.suggestion_strip_view);
         if (hasSuggestionStripView()) {
@@ -698,6 +707,9 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onStartInput(final EditorInfo editorInfo, final boolean restarting) {
+        // Myna: every start, also a restart (a WebView restarts input for another field in the page) and also one the
+        // handler defers while rotating: a dictation still being worked out no longer types straight into the box
+        MynaVoice.INSTANCE.onInputStarted();
         mHandler.onStartInput(editorInfo, restarting);
     }
 
@@ -718,6 +730,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onFinishInput() {
+        MynaVoice.INSTANCE.onInputFinished(); // Myna: when it really happens (the handler may defer it): a dictation finishing later is kept as a chip
         mHandler.onFinishInput();
         BackgroundGatheringCache.saveOrClear(this);
     }
@@ -756,14 +769,40 @@ public class LatinIME extends InputMethodService implements
         onCurrentInputMethodSubtypeChanged(subtype);
     }
 
+    // Myna: a vault password typed into a normal box turned learning off there; another box must read settings again
+    private boolean mMynaReloadSettings;
+
+    /** Myna: MynaVault typed a secret into a normal box: read the settings again (that box is no-learning now). */
+    public void mynaReloadSettingsForSecret() {
+        loadSettings();
+    }
+
     private void onStartInputInternal(EditorInfo editorInfo, boolean restarting) {
+        // Myna: a no-learning session after a typed vault password ends with its box (first: InputAttributes reads it)
+        if (MynaSecretSession.onStartInput(editorInfo == null ? null : editorInfo.packageName,
+                editorInfo == null ? 0 : editorInfo.fieldId, editorInfo == null ? 0 : editorInfo.inputType, restarting))
+            mMynaReloadSettings = true;
         MynaLearn.INSTANCE.onInputStarted(restarting); // Myna: a new editor is a new home for chips and watches
+        // Myna: words typed in the previous field are never counted for an emoji pick here; the emoji's mood (MynaTone)
+        // reads the sentence at the cursor from the input connection's cached text (in memory only, never stored)
+        // (committed text only, from the cache: never a blocking read of the app's text on the typing path)
+        MynaEmojiSuggest.onStartInput(n -> mInputLogic.mConnection.getCachedCommittedTextBeforeCursor(n));
+        // Myna: the cursor's position, for the strip's sentence ids (MynaStripMoment); the meme library and back-off
+        MynaEmojiSuggest.setCursorSource(() -> mInputLogic.mConnection.getExpectedSelectionStart());
+        // Myna: the mood model answers on its own thread; then the strip is updated once more (MynaMood)
+        MynaEmojiSuggest.setRefresher(() -> mHandler.postUpdateSuggestionStrip(InputStyle.TYPING));
+        helium314.keyboard.keyboard.emoji.MynaMemeFinder.init(this);
+        helium314.keyboard.latin.suggestions.MynaMemeStrip.init(this);
         // Myna: aim offsets bind the held word to this input session (shown or hidden) and drop it in a private field
         final InputAttributes mynaField = editorInfo == null ? null : new InputAttributes(editorInfo, false, getPackageName());
-        MynaAim.onStartInput(editorInfo == null || mynaField.mIsPasswordField || mynaField.mNoLearning
-                || KtxKt.prefs(this).getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, Defaults.PREF_ALWAYS_INCOGNITO_MODE)
+        final boolean mynaPrivateBox = editorInfo == null || mynaField.mIsPasswordField || mynaField.mNoLearning
+                || KtxKt.prefs(this).getBoolean(Settings.PREF_ALWAYS_INCOGNITO_MODE, Defaults.PREF_ALWAYS_INCOGNITO_MODE);
+        // Myna: no debug logging at all in a password, incognito or no-learning box, even with Debug mode on
+        DebugFlags.onInputField(mynaPrivateBox);
+        MynaAim.onStartInput(mynaPrivateBox
                 || !KtxKt.prefs(this).getBoolean(Settings.PREF_KEY_USE_PERSONALIZED_DICTS, Defaults.PREF_KEY_USE_PERSONALIZED_DICTS));
         super.onStartInput(editorInfo, restarting);
+        MynaVault.onStartInput(this); // Myna vault: the box is back after the unlock screen, a password may be waiting
 
         RichInputMethodSubtype subtypeForApp = editorInfo == null
             ? null
@@ -780,6 +819,9 @@ public class LatinIME extends InputMethodService implements
 
     void onStartInputViewInternal(EditorInfo editorInfo, boolean restarting) {
         super.onStartInputView(editorInfo, restarting);
+        // Myna: the emoji lists and the font's glyph check load in the background from the first keyboard show, so the
+        // panel is filled when first opened (no-op once loaded)
+        helium314.keyboard.keyboard.emoji.MynaEmojiData.INSTANCE.preload(this);
 
         setGestureDataGatheringMode(editorInfo, restarting);
 
@@ -797,7 +839,9 @@ public class LatinIME extends InputMethodService implements
         if (isDifferentTextField) MynaUndo.reset(); // Myna: Undo / Redo on the top row start hidden in a new field
 
         // we want to reload the settings before calling updateKeyboardTheme, because updateKeyboardTheme reads SettingsValues.mToolbarMode
-        if (isDifferentTextField || !currentSettingsValues.hasSameOrientation(getResources().getConfiguration())) {
+        if (isDifferentTextField || mMynaReloadSettings // Myna: learning comes back after a vault password's box
+                || !currentSettingsValues.hasSameOrientation(getResources().getConfiguration())) {
+            mMynaReloadSettings = false;
             loadSettings();
             if (hasSuggestionStripView())
                 mSuggestionStripView.updateVoiceKey();
@@ -876,7 +920,11 @@ public class LatinIME extends InputMethodService implements
                 // initialSelStart and initialSelEnd sometimes are lying. Make a best effort to
                 // work around this bug.
                 mInputLogic.mConnection.tryFixIncorrectCursorPosition();
-                if (mInputLogic.mConnection.isCursorTouchingWord(currentSettingsValues.mSpacingAndPunctuations, true)) {
+                MynaVoice.INSTANCE.onKeysShown(this); // Myna: right after a dictation typed with the keys hidden: its phantom space
+                // Myna: a kept dictation waiting for a box is offered at once (its chip needs the neutral strip), even
+                // with the cursor at the end of a word; the word's suggestions come back as soon as the user types
+                if (mInputLogic.mConnection.isCursorTouchingWord(currentSettingsValues.mSpacingAndPunctuations, true)
+                        && !MynaDictationChip.INSTANCE.isOffered(this, editorInfo)) {
                     mHandler.postResumeSuggestions(true /* shouldDelay */);
                 }
                 needToCallLoadKeyboardLater = false;
@@ -922,6 +970,7 @@ public class LatinIME extends InputMethodService implements
                 currentSettingsValues.mGestureTrailEnabled,
                 currentSettingsValues.mGestureFloatingPreviewTextEnabled);
         MynaLearn.INSTANCE.onKeyboardShown(this); // Myna: a "Learned" chip from a fix made just before the keys hid shows now
+        MynaVault.onStartInputView(this); // Myna vault: type a password unlocked for this same box
 
         if (TRACE) Debug.startMethodTracing("/data/trace/latinime");
     }
@@ -941,6 +990,9 @@ public class LatinIME extends InputMethodService implements
     public void onWindowHidden() {
         super.onWindowHidden();
         Log.i(TAG, "onWindowHidden");
+        mKeyboardSwitcher.stopPanelWork(); // Myna: GIF downloads stop when the keyboard hides
+        MynaKeyTargets.saveNow(); // Myna: what was learned is written now, in the background (not every few words)
+        MynaPhrases.saveNow();
         com.aniket.voicebubble.InstallReceiver.keyboardShown(this, false); // Myna: a waiting update may install now
         closeMainKeyboard();
         clearNavigationBarColor();
@@ -963,6 +1015,7 @@ public class LatinIME extends InputMethodService implements
         MynaLearn.INSTANCE.onKeyboardHidden(); // Myna: the "Learned" chip goes with the keyboard; a fix mid-word counts now
         MynaMenu.hide(); // Myna: the menu goes with the keyboard
         MynaResize.hide(); // Myna: and so does the Resize frame (the size stays as dragged)
+        MynaVault.onFinishInputView(this); // Myna vault: the keyboard window's secure flag goes with the keys
         cleanupInternalStateForFinishInput();
     }
 
@@ -1406,10 +1459,36 @@ public class LatinIME extends InputMethodService implements
     // interface
     @Override
     public void pickSuggestionManually(SuggestedWordInfo suggestionInfo) {
+        // Myna: an emoji from Myna's emoji suggestions goes after the word ("pizza 🍕 "), it never replaces it
+        if (MynaEmojiSuggest.isMynaEmoji(suggestionInfo)) {
+            mynaPickEmojiSuggestion(suggestionInfo);
+            return;
+        }
         MynaUndo.edited(); // Myna: a picked suggestion can be undone
         InputTransaction completeInputTransaction = mInputLogic.onPickSuggestionManually(
                 mSettings.getCurrent(), suggestionInfo, mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
         updateStateAfterInputTransaction(completeInputTransaction);
+    }
+
+    /**
+     * Myna: types an emoji picked from the strip after the word: a word still being typed is committed exactly as a
+     * space would commit it (a pending autocorrection applies; the typed word is never refused, kept or protected by
+     * this pick), then a space, the emoji and a space. The emoji is not learned as a word (the text "🍕 " is not
+     * a single emoji for addToHistoryIfEmoji); MynaEmojiSuggest counts the pick instead.
+     */
+    private void mynaPickEmojiSuggestion(final SuggestedWordInfo emojiInfo) {
+        MynaUndo.edited(); // Myna: the emoji can be undone
+        mInputLogic.mynaCommitWordBeforeStripEmoji(mSettings.getCurrent(), mHandler);
+        final CharSequence before = mInputLogic.mConnection.getTextBeforeCursor(1, 0);
+        final boolean afterText = before != null && before.length() > 0 && !Character.isWhitespace(before.charAt(0));
+        final String text = (afterText && !mInputLogic.hasPhantomSpace() ? " " : "") + emojiInfo.getWord() + " ";
+        final Event event = Event.createSoftwareTextEvent(text, KeyCode.MULTIPLE_CODE_POINTS, null);
+        final InputTransaction transaction = mInputLogic.onTextInput(mSettings.getCurrent(), event,
+                mKeyboardSwitcher.getKeyboardCapsMode(), mHandler);
+        updateStateAfterInputTransaction(transaction);
+        mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
+        if (!mSettings.getCurrent().mIncognitoModeEnabled) RecentEmojis.add(emojiInfo.getWord());
+        MynaEmojiSuggest.onStripEmojiPicked(emojiInfo);
     }
 
     /**
@@ -1454,8 +1533,16 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
+    /** Myna: the dictionaries, for text taught to user history other than by typing (MynaHistoryFeed). */
+    public DictionaryFacilitator mynaDictionaryFacilitator() {
+        return mDictionaryFacilitator;
+    }
+
     @Override
     public void removeSuggestion(final String word) {
+        // Myna: a whole-phrase suggestion removed from the strip is forgotten; one word is only that word (forgetting
+        // every phrase that ends with it would also keep them from being learned again)
+        if (word.trim().contains(" ")) MynaPhrases.forget(word);
         mDictionaryFacilitator.removeWord(word);
     }
 
@@ -1539,9 +1626,19 @@ public class LatinIME extends InputMethodService implements
         feedbackManager.performAudioFeedback(code, hapticEvent);
     }
 
+    /** Myna: the cursor is at the very start of the box with nothing selected (an empty message box, as far as known). */
+    public boolean mynaCursorAtBoxStart() {
+        final RichInputConnection c = mInputLogic.mConnection;
+        return c.getExpectedSelectionStart() == 0 && !c.hasSelection();
+    }
+
     // Hooks for hardware keyboard
     @Override
     public boolean onKeyDown(final int keyCode, final KeyEvent keyEvent) {
+        // Myna: Back closes the strip's meme tray or the Meme Finder's hold card first, not the keyboard under it
+        if (keyCode == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && isInputViewShown()
+                && KeyboardSwitcher.getInstance().mynaBack())
+            return true;
         if (mKeyboardActionListener.onKeyDown(keyCode, keyEvent))
             return true;
         return super.onKeyDown(keyCode, keyEvent);
@@ -1582,18 +1679,10 @@ public class LatinIME extends InputMethodService implements
         }
     }
 
+    /** Myna: the emoji search key opens the emoji panel's own search (MynaEmojiSearch), inside the keyboard. */
     public void launchEmojiSearch() {
-        Log.d(EmojiSearchActivityKt.TAG, "before activity launch");
-        startActivity(new Intent().setClass(this, EmojiSearchActivity.class)
-                          .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
-    }
-
-    public boolean isEmojiSearch() {
-        return getEmojiSearchActivityHeight() > 0;
-    }
-
-    public int getEmojiSearchActivityHeight() {
-        return EmojiSearchActivity.Companion.decodePrivateImeOptions(getCurrentInputEditorInfo()).height();
+        mKeyboardSwitcher.setEmojiKeyboard();
+        MynaEmojiSearch.INSTANCE.open();
     }
 
     // slightly modified from Simple Keyboard: https://github.com/rkkr/simple-keyboard/blob/master/app/src/main/java/rkr/simplekeyboard/inputmethod/latin/LatinIME.java
@@ -1660,6 +1749,20 @@ public class LatinIME extends InputMethodService implements
             KeyboardLayoutSet.Companion.onSystemLocaleChanged(); // clears caches, nothing else
             mKeyboardSwitcher.trimMemory();
         }
+        // Myna: the keyboard is hidden or memory is low: Myna's caches go (each is rebuilt or read back when needed),
+        // so the process is less likely to be killed (every kill costs a cold start)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) MynaMemory.trim(level >= TRIM_MEMORY_BACKGROUND);
+        // Myna: low memory with the keyboard up: the Meme Finder's off-screen previews go (REVIEW-5 minor 7)
+        else if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            mKeyboardSwitcher.mynaTrimPreviews();
+            helium314.keyboard.latin.suggestions.MynaMood.trim(); // Myna: the mood model (about 30 MB) goes; it reloads when needed
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        MynaMemory.trim(true); // Myna
     }
 
     public void setGestureDataGatheringMode(EditorInfo editorInfo, boolean restarting) {

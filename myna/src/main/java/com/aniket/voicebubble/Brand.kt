@@ -42,7 +42,7 @@ object Brand {
     /** [text] faded to [alpha] (0..255): quiet lines, hairlines, tints. */
     fun text(alpha: Int) = (text and 0xFFFFFF) or (alpha shl 24)
     /** Secondary text: the small line under a setting, hints, times. */
-    val muted get() = text(158)
+    val muted get() = text(184)     // 5.9:1 on oat (was 158: 4.3:1, under the 4.5:1 rule)
     /** The main button (Download, Got it, Copy, add): ink by day, melon by night. */
     val button get() = if (dark) MELON else INK
     val onButton get() = if (dark) INK else OAT

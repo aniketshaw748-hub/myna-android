@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One overlay per look: keyboard Oat / Night / Melon, app by day AppLight, app by night AppDark. Wrap the context: ContextThemeWrapper(ctx, R.style.ThemeOverlay_Myna_Icons_Night),
+     then AppCompatResources.getDrawable(themed, R.drawable.ic_myna_key). Do not setColorFilter/setTint on these icons:
+     a tint paints every layer one colour and the accent and tiles are lost. -->
+<resources>
+    <style name="ThemeOverlay.Myna.Icons.Oat" parent="">
+        <item name="mynaIconInk">#29231F</item>
+        <item name="mynaIconAccent">#C65535</item>
+        <item name="mynaIconGround">#EEE8DC</item>
+    </style>
+    <style name="ThemeOverlay.Myna.Icons.Night" parent="">
+        <item name="mynaIconInk">#F7F3EB</item>
+        <item name="mynaIconAccent">#FF987C</item>
+        <item name="mynaIconGround">#1E1A17</item>
+    </style>
+    <style name="ThemeOverlay.Myna.Icons.Melon" parent="">
+        <item name="mynaIconInk">#29231F</item>
+        <item name="mynaIconAccent">#9B4529</item>
+        <item name="mynaIconGround">#FF987C</item>
+    </style>
+    <style name="ThemeOverlay.Myna.Icons.AppLight" parent="">
+        <item name="mynaIconInk">#29231F</item>
+        <item name="mynaIconAccent">#9B4529</item>
+        <item name="mynaIconGround">#F7F3EB</item>
+    </style>
+    <style name="ThemeOverlay.Myna.Icons.AppDark" parent="">
+        <item name="mynaIconInk">#F7F3EB</item>
+        <item name="mynaIconAccent">#FF987C</item>
+        <item name="mynaIconGround">#1E1A17</item>
+    </style>
+</resources>

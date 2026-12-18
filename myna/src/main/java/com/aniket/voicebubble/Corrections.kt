@@ -85,6 +85,27 @@ object Corrections {
         return Result(there, if (edits > MAX_EDITS) emptyList() else fixes)
     }
 
+    /**
+     * The dictation as the box shows it now, after the user's fixes: its tokens (words and punctuation marks) in [now],
+     * from the first dictated token (or what replaced it) to the last one (or what replaced it), so text typed after it
+     * is left out. Null when it is not recognisably there any more ([Result.there]) or the texts are too long to compare.
+     * Same arguments as [check].
+     */
+    fun finalTokens(dictated: String, now: String, before: String = "", after: String = ""): List<String>? {
+        if (!check(dictated, now, before, after).there) return null
+        val b = tokens(before); val d = tokens(dictated)
+        val r = b + d + tokens(after)
+        val t = tokens(now)
+        val ds = b.size; val de = ds + d.size
+        val pairs = align(r, t) ?: return null
+        val jb = pairs.filter { it.first < ds }.maxOfOrNull { it.second } ?: -1
+        val ja = pairs.filter { it.first >= de }.minOfOrNull { it.second } ?: t.size
+        val lo = pairs.firstOrNull { it.first == ds }?.second ?: (jb + 1)
+        val hi = pairs.firstOrNull { it.first == de - 1 }?.second ?: (ja - 1)
+        if (lo > hi) return emptyList()
+        return t.subList(lo, hi + 1).map { it.text }.filter { it != EDGE }
+    }
+
     /** Up to [MAX_MERGED] words with nothing between them. */
     private fun inARow(words: List<Int>) = words.isNotEmpty() && words.size <= MAX_MERGED && words.last() - words.first() == words.size - 1
 

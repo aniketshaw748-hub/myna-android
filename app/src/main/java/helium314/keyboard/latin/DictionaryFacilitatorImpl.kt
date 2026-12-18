@@ -90,6 +90,14 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     private val scope = CoroutineScope(Dispatchers.Default)
 
+    // Myna: the bundled Hinglish dictionary for when Hinglish is not an active language (mynaBundledHinglish)
+    @Volatile private var mynaHinglish: Dictionary? = null
+    @Volatile private var mynaHinglishLoading = false
+    /** Myna: the bundled Hinglish dictionary did not load in this process (not retried until the dictionaries close). */
+    @Volatile private var mynaHinglishFailed = false
+    private val mynaHinglishLock = Any()
+    @Volatile private var mynaContext: Context? = null
+
     // judging by usage before adding multilingual typing, this should check primary group locale only
     override fun isForLocale(locale: Locale?): Boolean {
         return locale != null && locale == dictionaryGroups[0].locale
@@ -138,6 +146,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         listener: DictionaryInitializationListener?
     ) {
         Log.i(TAG, "resetDictionaries, force reloading main dictionary: $forceReloadMainDictionary")
+        mynaContext = context.applicationContext ?: context // Myna: for the bundled Hinglish dictionary
 
         val locales = getUsedLocales(newLocale, context)
 
@@ -258,6 +267,12 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
                 listener?.onUpdateMainDictionaryAvailability(hasAtLeastOneInitializedMainDictionary())
                 latchForWaitingLoadingMainDictionary.countDown()
+                // Myna: needs every language's main dictionary, so only now, and only the keyboard's own facilitator
+                // (the spell checker's may hold fewer languages)
+                if (listener is LatinIME) {
+                    mynaCleanUpLearnedTyposOnce(context)
+                    mynaPreloadAfterMainDictionaries(context)
+                }
             } catch (e: Throwable) {
                 Log.e(TAG, "could not initialize main dictionaries for $locales", e)
                 latchForWaitingLoadingMainDictionary.countDown() // Myna: don't leave every lookup waiting a second
@@ -276,6 +291,11 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             for (dictType in DictionaryFacilitator.ALL_DICTIONARY_TYPES) {
                 dictionaryGroup.closeDict(dictType)
             }
+        }
+        synchronized(mynaHinglishLock) { // Myna
+            mynaHinglish?.close()
+            mynaHinglish = null
+            mynaHinglishFailed = false
         }
     }
 
@@ -467,6 +487,8 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 if (!isActive || !MynaLearnedWords.stillValid(ticket, wordToUse)) return@synchronized
                 UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
                 if (!countAsNewWord) return@synchronized
+                // Myna: a missed typo of a common word ("tommorow") is not learned by being kept: only explicitly
+                if (mynaLooksLikeTypo(wordToUse)) return@synchronized
                 val spelling = MynaLearnedWords.countKeptUse(wordToUse, spellingKnown = !wasAutoCapitalized, t = ticket)
                 if (spelling != null) learnPersonalWord(spelling, ticket)
             }
@@ -474,6 +496,14 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
         synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
     }
+
+    /** Myna: [MynaWordLearning.looksLikeTypoOfCommonWord] with the active main dictionaries. Off the main thread. */
+    private fun mynaLooksLikeTypo(word: String): Boolean = MynaWordLearning.looksLikeTypoOfCommonWord(word,
+        frequency = { mynaMainFrequency(it) },
+        isHinglish = { w ->
+            dictionaryGroups.any { it.locale.language == "hi" } // then a Hinglish word is no new word at all
+                || mynaContext?.let { mynaBundledHinglish(it) }?.isValidWord(w) == true
+        })
 
     /**
      * Myna: [word] is the user's own: it goes to Myna's personal store for all languages (never Android's personal
@@ -654,6 +684,211 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         return dictionaryGroups.any { group -> forms.any { isValidWord(it, types, group) } }
     }
 
+    /**
+     * Myna: [MynaTypoCleanup], once per install, when every language's main dictionary has loaded (a missing one could
+     * make a real word look like a typo). Protected words that are classic typos are forgotten (protection, kept count,
+     * Myna's personal store) and leave user history. Backups first; only counts are logged.
+     */
+    private fun mynaCleanUpLearnedTyposOnce(context: Context) {
+        val prefs = context.prefs()
+        if (prefs.getBoolean(MynaTypoCleanup.PREF_DONE, false)) return
+        if (dictionaryGroups.any { it.getDict(Dictionary.TYPE_MAIN)?.isInitialized != true }) return
+        synchronized(mynaCleanupLock) {
+            if (prefs.getBoolean(MynaTypoCleanup.PREF_DONE, false)) return
+            val words = MynaLearnedWords.protectedWords()
+            if (words.isEmpty()) { prefs.edit().putBoolean(MynaTypoCleanup.PREF_DONE, true).apply(); return }
+            val mainTypes = arrayOf(Dictionary.TYPE_MAIN, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
+            val locale = getMainLocale()
+            val groups = dictionaryGroups
+            // Myna: Hinglish words are one slip from common English words ("woh"/"who", "kuch"/"much", "tere"/"here"):
+            // when Hinglish is not an enabled language, its built-in dictionary is still asked, so they are kept
+            // (the same copy careful autocorrect and learning use, loaded once)
+            val hinglishActive = groups.any { it.locale.language == "hi" }
+            val hinglish = if (hinglishActive) null else mynaBundledHinglish(context)
+            if (!hinglishActive && hinglish == null) {
+                // Myna: without it Hinglish words would look like typos: nothing is removed and the clean-up is not
+                // marked done; it is tried again at a later start, a few times at most (then given up, nothing removed)
+                if (mynaCleanupTriedThisProcess) return
+                mynaCleanupTriedThisProcess = true
+                val tries = prefs.getInt(MynaTypoCleanup.PREF_TRIES, 0) + 1
+                val giveUp = tries >= MynaTypoCleanup.MAX_TRIES
+                val editor = prefs.edit().putInt(MynaTypoCleanup.PREF_TRIES, tries)
+                if (giveUp) editor.putBoolean(MynaTypoCleanup.PREF_DONE, true)
+                editor.apply()
+                Log.w(TAG, "typo clean-up: the Hinglish dictionary did not load, " + if (giveUp) "given up" else "will retry")
+                return
+            }
+            if (!MynaLearnedWords.backUpBeforeCleanup()) { Log.w(TAG, "typo clean-up: backup failed, skipped"); return }
+            // Myna: words the user imported (vocabulary sync, Gboard / WhatsApp / word-list import) are his, not typos
+            val vocabulary = mynaVocabularyWords(context)
+            val typos = words.filter { word ->
+                !MynaLearnedWords.wasImported(word) && MynaWordLearning.key(word) !in vocabulary &&
+                MynaTypoCleanup.isClassicTypo(word,
+                    isDictionaryWord = { w ->
+                        val forms = MynaWordLearning.caseForms(w, locale)
+                        groups.any { g -> forms.any { isValidWord(it, mainTypes, g) } }
+                            || (hinglish != null && forms.any { hinglish.isValidWord(it) })
+                    },
+                    frequency = { w -> groups.maxOfOrNull { it.getDict(Dictionary.TYPE_MAIN)?.getFrequency(w) ?: -1 } ?: -1 })
+            }
+            // Myna: what leaves user history (and the rest) is written down first; without that record, nothing goes.
+            // The user-history entries are recorded too ("history<TAB>language<TAB>word"), so they can be restored
+            val historyRemovals = typos.flatMap { w ->
+                groups.filter { it.getSubDict(Dictionary.TYPE_USER_HISTORY)?.isInDictionary(w) == true }
+                    .map { MynaTypoCleanup.historyRecord(it.locale.toLanguageTag(), w) }
+            }
+            if (typos.isNotEmpty() && !MynaLearnedWords.recordCleanupRemovals(typos + historyRemovals)) {
+                Log.w(TAG, "typo clean-up: could not record the removals, skipped"); return
+            }
+            synchronized(learningLock) {
+                for (word in typos) {
+                    for (group in groups) group.getSubDict(Dictionary.TYPE_USER_HISTORY)?.removeUnigramEntryDynamically(word)
+                    MynaLearnedWords.forget(word)
+                }
+            }
+            Log.i(TAG, "typo clean-up: dropped ${typos.size} of ${words.size} protected words")
+            prefs.edit().putBoolean(MynaTypoCleanup.PREF_DONE, true).apply()
+        }
+    }
+
+    /** Myna: the words the app's vocabulary sync handed to the keyboard (com.aniket.voicebubble.Vocabulary), by key. */
+    private fun mynaVocabularyWords(context: Context): Set<String> = runCatching {
+        val a = org.json.JSONArray(context.getSharedPreferences("vocabulary", Context.MODE_PRIVATE).getString("synced", "[]"))
+        (0 until a.length()).mapTo(HashSet()) { MynaWordLearning.key(a.optString(it)) }
+    }.getOrDefault(emptySet())
+
+    // Myna: careful autocorrect's "a word in any language is not a typo"
+    override fun isWordInAnyLanguageAnyCase(word: String): Boolean {
+        if (word.isEmpty()) return false
+        val types = arrayOf(Dictionary.TYPE_MAIN, Dictionary.TYPE_USER, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
+        val forms = MynaWordLearning.caseForms(word, getMainLocale())
+        return dictionaryGroups.any { group -> forms.any { isValidWord(it, types, group) } }
+    }
+
+    /**
+     * Myna: right after the main dictionaries loaded, in the background: the bundled Hinglish dictionary (careful
+     * autocorrect checks it, so "yaar" is not "year" for the first word after a restart) and the emoji keyword index
+     * (an emoji for the first word too). Both are loaded once per process; this only starts them earlier.
+     */
+    private fun mynaPreloadAfterMainDictionaries(context: Context) {
+        val app = context.applicationContext ?: context
+        if (mynaHinglish == null && !mynaHinglishLoading && dictionaryGroups.none { it.locale.language == "hi" }) {
+            mynaHinglishLoading = true
+            scope.launch(Dispatchers.IO) {
+                try { mynaBundledHinglish(app) } finally { mynaHinglishLoading = false }
+            }
+        }
+        runCatching { helium314.keyboard.latin.suggestions.MynaEmojiSuggest.preload(app) }
+    }
+
+    /**
+     * Myna: [runs] of words the user wrote but did not type key by key (a kept dictation, own chat messages), each
+     * (words, starts a sentence), straight into user history ([MynaHistoryFeed], on its background thread). Unlike
+     * typing ([addToUserHistory]) there is no 25 s delay and no coroutine per word: nothing here is ever "unlearned" by
+     * a backspace. As for any run of several typed words, nothing is learned as a new personal word. [stillAllowed] is
+     * asked between runs (personalisation may go off meanwhile).
+     */
+    fun mynaAddRunsToUserHistory(runs: List<Pair<List<String>, Boolean>>, timeStampInSeconds: Long,
+                                 blockPotentiallyOffensive: Boolean, stillAllowed: () -> Boolean) {
+        val ticket = MynaLearnedWords.ticket()
+        for ((words, startsSentence) in runs) {
+            if (!stillAllowed()) return
+            var ngramContext = if (startsSentence) NgramContext.BEGINNING_OF_SENTENCE else NgramContext.EMPTY_PREV_WORDS_INFO
+            for (word in words) {
+                if (word.isEmpty()) continue
+                val group = findDictGroupForAddingWord(word, false, ngramContext.isBeginningOfSentenceContext)
+                val history = group?.getSubDict(Dictionary.TYPE_USER_HISTORY)
+                if (group != null && history != null) {
+                    val mainFreq = group.getDict(Dictionary.TYPE_MAIN)?.getFrequency(word) ?: Dictionary.NOT_A_PROBABILITY
+                    val wordToUse = if (mainFreq == 0 && blockPotentiallyOffensive) null
+                        else determineWordToUse(word, ngramContext.isBeginningOfSentenceContext, group, false)
+                    if (wordToUse != null) {
+                        dictionaryGroups.filter { it.confidence == group.confidence }.forEach { it.removeFromBlacklist(word) }
+                        synchronized(learningLock) {
+                            if (MynaLearnedWords.stillValid(ticket, wordToUse))
+                                UserHistoryDictionary.addToDictionary(history, ngramContext, wordToUse, mainFreq > 0, timeStampInSeconds.toInt())
+                        }
+                    }
+                }
+                ngramContext = ngramContext.getNextNgramContext(NgramContext.WordInfo(word))
+            }
+        }
+    }
+
+    // Myna: e.g. the contraction table (MynaContractions) applies only with English on
+    override fun mynaHasLanguage(language: String): Boolean = dictionaryGroups.any { it.locale.language == language }
+
+    // Myna: careful autocorrect leaves Hinglish words alone even with Hinglish off ("yaar" is not "year", "kuch" not
+    // "much"): Myna's users type Hinglish. Only common ones (MYNA_HINGLISH_MIN_FREQUENCY: yaar 173, kuch 183): with every
+    // Hinglish word the benchmark lost 1.7% of English fixes (an English slip often spells a rare Hinglish word), from
+    // 150 on none (design/gboard-parity/bench/RESULTS-typing.md). The bundled dictionary is loaded once, in the
+    // background, on first use.
+    override fun mynaIsBundledHinglishWord(word: String): Boolean {
+        if (word.isEmpty() || dictionaryGroups.any { it.locale.language == "hi" }) return false
+        val dict = mynaHinglish
+        if (dict == null) {
+            val context = mynaContext ?: return false
+            if (!mynaHinglishLoading) {
+                mynaHinglishLoading = true
+                scope.launch(Dispatchers.IO) {
+                    try { mynaBundledHinglish(context) } finally { mynaHinglishLoading = false }
+                }
+            }
+            return false
+        }
+        return MynaWordLearning.caseForms(word, getMainLocale()).any { dict.getFrequency(it) >= MYNA_HINGLISH_MIN_FREQUENCY }
+    }
+
+    /**
+     * Myna: the bundled Hinglish dictionary (Hinglish need not be an active language), loaded once and kept: shared by
+     * careful autocorrect, word learning and the typo clean-up. Blocks while it loads: call off the main thread. Loads
+     * of one language take turns (DictionaryFactory), so this never races the keyboard's own loads.
+     */
+    private fun mynaBundledHinglish(context: Context): Dictionary? = synchronized(mynaHinglishLock) {
+        mynaHinglish?.let { return@synchronized it }
+        if (mynaHinglishFailed) return@synchronized null
+        val dict = runCatching {
+            DictionaryFactory.createMainDictionaryCollection(context, MYNA_HINGLISH, false)
+        }.onFailure { Log.w(TAG, "could not load the bundled Hinglish dictionary") }.getOrNull()
+        // Myna: a missing or half-extracted asset gives an empty collection that knows no word: that is a failure too
+        // (the typo clean-up would take every Hinglish word for a typo)
+        if (dict == null || !MynaTypoCleanup.hinglishLoaded { dict.getFrequency(it) }) {
+            if (dict != null) Log.w(TAG, "the bundled Hinglish dictionary is empty")
+            runCatching { dict?.close() }
+            mynaHinglishFailed = true
+            return@synchronized null
+        }
+        mynaHinglish = dict
+        dict
+    }
+
+    // Myna: which language the last words were written in ("teh" after Hinglish words is "yeh", else "the")
+    override fun mynaLanguageOfWords(words: List<String>): Locale? {
+        val groups = dictionaryGroups
+        if (groups.size < 2 || words.isEmpty()) return null
+        val counts = IntArray(groups.size)
+        val types = arrayOf(Dictionary.TYPE_MAIN)
+        for (w in words) {
+            if (w.isEmpty()) continue
+            val forms = MynaWordLearning.caseForms(w, getMainLocale())
+            val holders = groups.indices.filter { i -> forms.any { isValidWord(it, types, groups[i]) } }
+            if (holders.size == 1) counts[holders[0]]++
+        }
+        val best = counts.max()
+        if (best == 0 || counts.count { it == best } > 1) return null
+        return groups[counts.indexOf(best)].locale
+    }
+
+    override fun mynaMainLanguagesOf(word: String): Set<String> {
+        if (word.isEmpty()) return emptySet()
+        val types = arrayOf(Dictionary.TYPE_MAIN)
+        val forms = MynaWordLearning.caseForms(word, getMainLocale())
+        return dictionaryGroups.filter { g -> forms.any { isValidWord(it, types, g) } }.mapTo(HashSet()) { it.locale.language }
+    }
+
+    override fun mynaMainFrequency(word: String): Int =
+        dictionaryGroups.maxOfOrNull { it.getDict(Dictionary.TYPE_MAIN)?.getFrequency(word) ?: -1 } ?: -1
+
     // todo: move into dictionaryGroup?
     private fun isValidWord(word: String, dictionariesToCheck: Array<String>, dictionaryGroup: DictionaryGroup): Boolean {
         if (word.isEmpty() || dictionaryGroup.isBlacklisted(word)) return false
@@ -714,6 +949,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
     companion object {
         private val TAG = DictionaryFacilitatorImpl::class.java.simpleName
+        private val mynaCleanupLock = Any() // Myna: one typo clean-up at a time
+        @Volatile private var mynaCleanupTriedThisProcess = false // Myna: a failed try counts once per start
+        private val MYNA_HINGLISH: Locale = Locale.forLanguageTag("hi-Latn") // Myna: the bundled Hinglish dictionary
+        private const val MYNA_HINGLISH_MIN_FREQUENCY = 150 // Myna: see mynaIsBundledHinglishWord
 
         // HACK: This threshold is being used when adding a capitalized entry in the User History dictionary.
         private const val CAPITALIZED_FORM_MAX_PROBABILITY_FOR_INSERT = 140
@@ -912,7 +1151,7 @@ private class DictionaryGroup(
                     if (blacklistFile.isDirectory) blacklistFile.delete()
                     blacklistFile.appendText("$word\n")
                 } catch (e: IOException) {
-                    Log.e(TAG, "Exception while trying to add word \"$word\" to blacklist ${blacklistFile.name}", e)
+                    Log.e(TAG, "Exception while trying to add a word to blacklist ${blacklistFile.name}" /* Myna: never the word */, e)
                 }
             }
         }
@@ -926,7 +1165,7 @@ private class DictionaryGroup(
                     val newLines = blacklistFile.readLines().filterNot { it == word }
                     blacklistFile.writeText(newLines.joinToString("\n"))
                 } catch (e: IOException) {
-                    Log.e(TAG, "Exception while trying to remove word \"$word\" to blacklist ${blacklistFile.name}", e)
+                    Log.e(TAG, "Exception while trying to remove a word from blacklist ${blacklistFile.name}" /* Myna: never the word */, e)
                 }
             }
         }

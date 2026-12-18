@@ -49,7 +49,8 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
     private static final boolean DEBUG_EVENT = false;
     private static final boolean DEBUG_MOVE_EVENT = false;
     private static final boolean DEBUG_LISTENER = false;
-    private static final boolean DEBUG_MODE = DebugFlags.DEBUG_ENABLED || DEBUG_EVENT;
+    // Myna: read at each use, so Debug mode stays off in private boxes (was a constant read once at class load)
+    private static boolean debugMode() { return DebugFlags.DEBUG_ENABLED || DEBUG_EVENT; }
 
     static final class PointerTrackerParams {
         public final boolean mKeySelectionByDraggingFinger;
@@ -656,7 +657,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         if (deltaT < sParams.mTouchNoiseThresholdTime) {
             final int distance = getDistance(x, y, mLastX, mLastY);
             if (distance < sParams.mTouchNoiseThresholdDistance) {
-                if (DEBUG_MODE)
+                if (debugMode())
                     Log.w(TAG, String.format(Locale.US, "[%d] onDownEvent:"
                             + " ignore potential noise: time=%d distance=%d",
                             mPointerId, deltaT, distance));
@@ -856,7 +857,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
 
     private void processProximateBogusDownMoveUpEventHack(final Key key, final int x, final int y,
             final long eventTime, final Key oldKey, final int lastX, final int lastY) {
-        if (DEBUG_MODE) {
+        if (debugMode()) {
             final float keyDiagonal = (float)Math.hypot(
                     mKeyboard.mMostCommonKeyWidth, mKeyboard.mMostCommonKeyHeight);
             final float radiusRatio =
@@ -903,7 +904,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         // Caveat: When in chording input mode with a modifier key, we don't use this hack.
         else if (getActivePointerTrackerCount() > 1
                 && !sPointerTrackerQueue.hasModifierKeyOlderThan(this)) {
-            if (DEBUG_MODE) {
+            if (debugMode()) {
                 Log.w(TAG, String.format(Locale.US, "[%d] onMoveEvent:"
                         + " detected sliding finger while multi touching", mPointerId));
             }
@@ -986,7 +987,9 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
                     sTimerProxy.cancelKeyTimersOf(this);
                     mInHorizontalSwipe = true;
                 }
-                mStartX += steps * sPointerStep;
+                // Myna: advance by the distance the steps were counted in (was sPointerStep alone: in word mode, the
+                // default now, the first word took 20dp and every next one only 10dp, so the selection ran ahead)
+                mStartX += steps * sPointerStep * sv.mDeleteSwipe;
                 sListener.onMoveDeletePointer(steps);
             }
         }
@@ -1241,7 +1244,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         final int distanceFromKeyEdgeSquared = curKey.squaredDistanceToEdge(
                 mKeyDetector.getAimedTouchX(x, y), mKeyDetector.getAimedTouchY(x, y));
         if (distanceFromKeyEdgeSquared >= keyHysteresisDistanceSquared) {
-            if (DEBUG_MODE) {
+            if (debugMode()) {
                 final float distanceToEdgeRatio = (float)Math.sqrt(distanceFromKeyEdgeSquared) / mKeyboard.mMostCommonKeyWidth;
                 Log.d(TAG, String.format(Locale.US, "[%d] isMajorEnoughMoveToBeOnNewKey:"
                         +" %.2f key width from key edge", mPointerId, distanceToEdgeRatio));
@@ -1250,7 +1253,7 @@ public final class PointerTracker implements PointerTrackerQueue.Element,
         }
         if (!mIsAllowedDraggingFinger && sTypingTimeRecorder.isInFastTyping(eventTime)
                 && mBogusMoveEventDetector.hasTraveledLongDistance(x, y)) {
-            if (DEBUG_MODE) {
+            if (debugMode()) {
                 final float keyDiagonal = (float)Math.hypot(mKeyboard.mMostCommonKeyWidth, mKeyboard.mMostCommonKeyHeight);
                 final float lengthFromDownRatio = mBogusMoveEventDetector.getAccumulatedDistanceFromDownKey() / keyDiagonal;
                 Log.d(TAG, String.format(Locale.US, "[%d] isMajorEnoughMoveToBeOnNewKey:"

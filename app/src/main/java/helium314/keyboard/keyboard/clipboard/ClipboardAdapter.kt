@@ -31,6 +31,8 @@ class ClipboardAdapter(
 ) : RecyclerView.Adapter<ClipboardAdapter.ViewHolder>() {
 
     var clipboardHistoryManager: ClipboardHistoryManager? = null
+    /** Myna vault: a long-press shows the panel's menu (pin here / pin to the vault) instead of toggling the pin. */
+    var onLongPress: ((id: Long) -> Boolean)? = null
 
     var pinnedIconResId = 0
     var itemCardColor = 0 // Myna: cards are rounded tiles in the key colour (was the key background drawable)
@@ -171,6 +173,7 @@ class ClipboardAdapter(
         }
 
         override fun onLongClick(view: View): Boolean {
+            if (onLongPress?.invoke(view.tag as Long) == true) return true // Myna vault
             clipboardHistoryManager?.toggleClipPinned(view.tag as Long)
             return true
         }

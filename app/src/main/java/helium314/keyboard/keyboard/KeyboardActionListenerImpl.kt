@@ -19,6 +19,7 @@ import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
 import helium314.keyboard.latin.AudioAndHapticFeedbackManager
 import helium314.keyboard.latin.EmojiAltPhysicalKeyDetector
 import helium314.keyboard.latin.LatinIME
+import helium314.keyboard.keyboard.emoji.MynaEmojiSearch
 import helium314.keyboard.latin.MynaAim
 import helium314.keyboard.latin.RichInputMethodManager
 import helium314.keyboard.latin.common.Constants
@@ -93,6 +94,19 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
             event = getHardwareKeyEventDecoder(keyEvent.deviceId).decodeHardwareKey(keyEvent)
         }
 
+        // Myna: while the emoji search is open a hardware key edits the search too, never the app (MynaEmojiSearchRouter).
+        // Only a typed character or one of the keyboard's own codes (negative) is routed: an Android key code such as a
+        // diagonal D-pad key (268-271) is no character and must not type "Č" (REVIEW-2 minor 7)
+        if (event.isHandled && MynaEmojiSearch.isActive) {
+            when {
+                event.codePoint > 0 -> MynaEmojiSearch.onCodeInput(event.codePoint, keyEvent.repeatCount != 0)
+                event.keyCode < 0 -> MynaEmojiSearch.onCodeInput(event.keyCode, keyEvent.repeatCount != 0)
+                else -> {} // D-pad and other Android key codes: nothing is typed or moved while searching
+            }
+            return true
+        }
+        // ... and a shortcut (Ctrl+V and the like) never reaches the box behind the search
+        if (MynaEmojiSearch.isActive && (keyEvent.isCtrlPressed || keyEvent.isAltPressed || keyEvent.isMetaPressed)) return true
         if (event.isHandled) {
             inputLogic.onCodeInput(
                 settings.current, event,
@@ -105,6 +119,8 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onCodeInput(primaryCode: Int, x: Int, y: Int, isKeyRepeat: Boolean) {
+        // Myna: while the emoji search is open the keys type into its field, never into the app (MynaEmojiSearch)
+        if (MynaEmojiSearch.isActive && MynaEmojiSearch.onCodeInput(primaryCode, isKeyRepeat)) return
         when (primaryCode) {
             KeyCode.TOGGLE_AUTOCORRECT -> return settings.toggleAutoCorrect()
             KeyCode.TOGGLE_INCOGNITO_MODE -> {
@@ -162,7 +178,10 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         metaAfterCodeInput(primaryCode)
     }
 
-    override fun onTextInput(text: String?) = latinIME.onTextInput(text)
+    override fun onTextInput(text: String?) {
+        if (MynaEmojiSearch.isActive) return MynaEmojiSearch.onTextInput(text) // Myna: into the emoji search field
+        latinIME.onTextInput(text)
+    }
 
     override fun onContent(content: InputContentInfoCompat) {
         val editorInfo = latinIME.currentInputEditorInfo
@@ -174,13 +193,14 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         }
     }
 
-    override fun onStartBatchInput() = latinIME.onStartBatchInput()
+    // Myna: no gesture typing into the app while the emoji search is open (MynaEmojiSearch)
+    override fun onStartBatchInput() { if (!MynaEmojiSearch.isActive) latinIME.onStartBatchInput() }
 
-    override fun onUpdateBatchInput(batchPointers: InputPointers?) = latinIME.onUpdateBatchInput(batchPointers)
+    override fun onUpdateBatchInput(batchPointers: InputPointers?) { if (!MynaEmojiSearch.isActive) latinIME.onUpdateBatchInput(batchPointers) }
 
-    override fun onEndBatchInput(batchPointers: InputPointers?) = latinIME.onEndBatchInput(batchPointers)
+    override fun onEndBatchInput(batchPointers: InputPointers?) { if (!MynaEmojiSearch.isActive) latinIME.onEndBatchInput(batchPointers) }
 
-    override fun onCancelBatchInput() = latinIME.onCancelBatchInput()
+    override fun onCancelBatchInput() { if (!MynaEmojiSearch.isActive) latinIME.onCancelBatchInput() }
 
     // User released a finger outside any key
     override fun onCancelInput() { }
@@ -204,7 +224,8 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         }
     }
 
-    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeHorizontal) {
+    override fun onHorizontalSpaceSwipe(steps: Int): Boolean = if (MynaEmojiSearch.isActive) false // Myna: not in the app while searching emoji
+        else when (Settings.getValues().mSpaceSwipeHorizontal) {
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorHorizontally(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)
         KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {
@@ -218,7 +239,8 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
         else -> false
     }
 
-    override fun onVerticalSpaceSwipe(steps: Int): Boolean = when (Settings.getValues().mSpaceSwipeVertical) {
+    override fun onVerticalSpaceSwipe(steps: Int): Boolean = if (MynaEmojiSearch.isActive) false // Myna: not in the app while searching emoji
+        else when (Settings.getValues().mSpaceSwipeVertical) {
         KeyboardActionListener.SwipeAction.MOVE_CURSOR -> onMoveCursorVertically(steps)
         KeyboardActionListener.SwipeAction.SWITCH_LANGUAGE -> onLanguageSlide(steps)
         KeyboardActionListener.SwipeAction.TOGGLE_NUMPAD -> {
@@ -263,6 +285,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onMoveDeletePointer(steps: Int) {
+        if (MynaEmojiSearch.isActive) return // Myna: a delete swipe never selects text in the app while searching emoji
         MynaAim.forgetPendingWord() // Myna: a swipe-delete edits the text: the last word is not learned
         inputLogic.finishInput()
         val end = connection.expectedSelectionEnd
@@ -286,6 +309,7 @@ class KeyboardActionListenerImpl(private val latinIME: LatinIME, private val inp
     }
 
     override fun onUpWithDeletePointerActive() {
+        if (MynaEmojiSearch.isActive) return // Myna: see onMoveDeletePointer
         if (!connection.hasSelection()) return
         MynaAim.forgetPendingWord() // Myna: a swipe-delete edits the text: the last word is not learned
         inputLogic.finishInput()

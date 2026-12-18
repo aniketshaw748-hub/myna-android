@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "add" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M7,0.5L17,0.5C20.59,0.5 23.5,3.41 23.5,7L23.5,17C23.5,20.59 20.59,23.5 17,23.5L7,23.5C3.41,23.5 0.5,20.59 0.5,17L0.5,7C0.5,3.41 3.41,0.5 7,0.5ZM7.2,2.6C4.66,2.6 2.6,4.66 2.6,7.2L2.6,16.8C2.6,19.34 4.66,21.4 7.2,21.4L16.8,21.4C19.34,21.4 21.4,19.34 21.4,16.8L21.4,7.2C21.4,4.66 19.34,2.6 16.8,2.6ZM13.3,7.5L13.3,10.7L16.5,10.7Q17.8,10.7 17.8,12Q17.8,13.3 16.5,13.3L13.3,13.3L13.3,16.5Q13.3,17.8 12,17.8Q10.7,17.8 10.7,16.5L10.7,13.3L7.5,13.3Q6.2,13.3 6.2,12Q6.2,10.7 7.5,10.7L10.7,10.7L10.7,7.5Q10.7,6.2 12,6.2Q13.3,6.2 13.3,7.5Z" />
+</vector>

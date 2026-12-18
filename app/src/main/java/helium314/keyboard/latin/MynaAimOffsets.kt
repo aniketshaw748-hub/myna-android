@@ -25,7 +25,16 @@ import java.util.Locale
  */
 class MynaAimOffsets {
     companion object {
-        /** Static thumb correction, key heights: taps are moved up by this much before anything is learned. */
+        /**
+         * Static thumb correction, key heights: taps are moved up by this much before anything is learned.
+         *
+         * Re-derived for the shared-gap hit boxes (MynaHitBox, 2026-12): offsets are measured from the key's drawn
+         * centre and hit boxes are now centred on it too, so this is the whole allowance for thumbs landing low:
+         * 0.1 of the 59dp row = 6dp, half the gap, about 1 mm. Before, HeliBoard's hit boxes already sat half a gap
+         * (4.3dp) low and this came on top: a tap 10dp below a key's centre still counted for it, so the upper part of
+         * every key below typed the row above. Learned offsets need no reset: they were always measured from the drawn
+         * centre, never from the hit box.
+         */
         const val STATIC_Y = 0.1f
         /** Column bands across the keyboard for the finest level. */
         const val COLS = 2

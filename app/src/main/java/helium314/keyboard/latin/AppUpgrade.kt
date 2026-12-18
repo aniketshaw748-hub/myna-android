@@ -64,7 +64,35 @@ fun checkVersionUpgrade(context: Context) {
     if (oldVersion != KEYBOARD_VERSION)
         AppUpgrade.onUpgrade(context)
     mynaRefreshBuiltInDicts(context)
+    mynaCarefulTypingDefaults(context)
+    MynaGboardDefaults.upgrade(context) // Myna: Gboard-parity defaults, keeping what the user chose by hand
 }
+
+/**
+ * Myna (once, keyed on its own flag, not on a version): the typing defaults changed (Gboard parity, 2026-12):
+ * "Backspace reverts autocorrect" is off and the autocorrect confidence is lower ([Defaults]). A pref keeps its stored
+ * value over a new default, so an install that stored the old default (the settings screen writes a value when it is
+ * changed, also when changed back) would keep the aggressive behaviour. Stored values equal to the old defaults
+ * (reverts = true, confidence = exactly 0.45, Myna's old default) are removed so the new defaults apply; anything else
+ * the user chose stays: a stored false for the backspace setting is never touched. A stored 0.45 is removed and so
+ * becomes the new default, 0.30 ([Defaults.PREF_AUTO_CORRECT_CONFIDENCE]; why 0.30 is noted there).
+ */
+private fun mynaCarefulTypingDefaults(context: Context) {
+    val prefs = context.prefs()
+    val key = "myna_careful_typing_defaults_v1"
+    if (prefs.getBoolean(key, false)) return
+    prefs.edit {
+        if (prefs.contains(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT)
+            && prefs.getBoolean(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT, false))
+            remove(Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT)
+        if (prefs.contains(Settings.PREF_AUTO_CORRECT_CONFIDENCE)
+            && prefs.getFloat(Settings.PREF_AUTO_CORRECT_CONFIDENCE, -1f) == MYNA_OLD_AUTO_CORRECT_CONFIDENCE)
+            remove(Settings.PREF_AUTO_CORRECT_CONFIDENCE)
+        putBoolean(key, true)
+    }
+}
+
+private const val MYNA_OLD_AUTO_CORRECT_CONFIDENCE = 0.45f
 
 /**
  * Myna: HeliBoard clears its extracted built-in dictionaries only when HeliBoard's own version changes, which never

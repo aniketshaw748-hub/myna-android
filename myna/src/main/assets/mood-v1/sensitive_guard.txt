@@ -1,0 +1,74 @@
+# Sensitive-topic guard (product safeguard): if the message contains any of these words/phrases (lower case, whole
+# words; Hinglish in Latin letters), NO meme is offered whatever the model says. Written from general knowledge of
+# English/Hinglish chat (death, illness, injury, money trouble, family conflict, mental health, safety).
+# CAVEAT: the author of this list also wrote the gold set, so its measured effect on TEST is optimistic.
+passed away
+died
+death
+dead body
+funeral
+condolence
+rip
+nahi rahe
+guzar gaye
+expired
+hospital
+hospitalised
+hospitalized
+admitted
+icu
+ventilator
+surgery
+operation
+cancer
+tumour
+tumor
+dengue
+covid
+fever
+bed rest
+doctor
+tabiyat
+bimaar
+beemar
+sick
+ill
+accident
+injured
+fracture
+attack
+heart attack
+stroke
+lost his job
+lost her job
+lost my job
+job chali gayi
+laid off
+fired
+loan
+debt
+karza
+rent
+udhaar
+bills
+broke up
+divorce
+fighting
+ladai
+jhagda
+anxious
+anxiety
+depressed
+depression
+panic attack
+suicide
+lonely
+akela
+harass
+harassment
+police
+chori
+stolen
+theft
+pray
+dua

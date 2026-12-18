@@ -19,6 +19,8 @@ import helium314.keyboard.latin.dictionary.MynaNames
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
 import helium314.keyboard.latin.suggestions.MynaAimAssist
+import helium314.keyboard.latin.suggestions.MynaCarefulAutocorrect
+import helium314.keyboard.latin.suggestions.MynaContractions
 import helium314.keyboard.latin.suggestions.SuggestedWords
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo
 import helium314.keyboard.latin.suggestions.SuggestedWordInfo.Companion.KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION
@@ -65,6 +67,11 @@ class SuggestTest {
         tapTypingSuggestions = suggestionResults(emptyList())
         glideTypingSuggestions = suggestionResults(emptyList())
         nextWordSuggestions = suggestionResults(emptyList())
+        wordsInAnyCase = setOf()
+        enabledLanguages = setOf("en")
+        contextLanguage = null
+        bundledHinglish = setOf()
+        frequencies = mapOf()
     }
 
     @Test fun `'on' to 'in' if 'in' was used before in this context`() {
@@ -134,6 +141,49 @@ class SuggestTest {
             assert(!after.last())
         } finally {
             MynaLearnedWords.forget("pelicona")
+        }
+    }
+
+    // Myna: "dont" is in Myna's word lists, the contraction table corrects it anyway (MynaContractions)
+    @Test fun `contraction typed without apostrophe is the autocorrection`() {
+        enableAutocorrect(confidenceModest)
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("dont", 1500000), suggestion("done", 300000)))
+        val results = getSuggestedWords(false, "dont", CapsMode.OFF)
+        assert(results.willAutoCorrect)
+        assertEquals(listOf("dont", "don't", "dont", "done"), results.suggestedWordInfoList.map { it.word })
+
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("Dont", 1500000)))
+        val capital = getSuggestedWords(false, "Dont", CapsMode.AUTO, capsAtStart = true)
+        assert(capital.willAutoCorrect)
+        assertEquals("Don't", capital.suggestedWordInfoList[1].word)
+
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("youre", 1500000)))
+        assertEquals("you're", getSuggestedWords(false, "youre", CapsMode.OFF).suggestedWordInfoList[1].word)
+    }
+
+    @Test fun `no contraction in capitals, for real words, without English or once protected`() {
+        enableAutocorrect(confidenceModest)
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("DONT", 1500000)))
+        assert(getSuggestedWords(false, "DONT", CapsMode.MANUAL_LOCKED).suggestedWordInfoList.none { it.word == "DON'T" })
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("lets", 1500000)))
+        assert(!getSuggestedWords(false, "lets", CapsMode.OFF).willAutoCorrect)
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("id", 1500000)))
+        assert(!getSuggestedWords(false, "id", CapsMode.OFF).willAutoCorrect)
+
+        enabledLanguages = setOf("hi")
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("dont", 1500000)))
+        assert(!getSuggestedWords(false, "dont", CapsMode.OFF).willAutoCorrect)
+        enabledLanguages = setOf("en", "hi") // Hinglish beside English: still corrected
+        assert(getSuggestedWords(false, "dont", CapsMode.OFF).willAutoCorrect)
+
+        MynaLearnedWords.init(latinIME)
+        try {
+            MynaLearnedWords.protect("dont") // the user restored it once
+            val kept = getSuggestedWords(false, "dont", CapsMode.OFF)
+            assert(!kept.willAutoCorrect)
+            assert(kept.suggestedWordInfoList.none { it.word == "don't" && MynaContractions.isContraction(it) })
+        } finally {
+            MynaLearnedWords.forget("dont")
         }
     }
 
@@ -484,6 +534,8 @@ class SuggestTest {
     }
 
     @Test fun `no autocorrect if more than one uppercase character in typed word, but not all uppercase`() {
+        // HeliBoard's rule; Myna's careful autocorrect also leaves "Bur" alone (see `hand-capitalised word ...`)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
         enableAutocorrect(confidenceVeryAggressive)
         tapTypingSuggestions = suggestionResults(listOf(
             suggestion("but", 650000),
@@ -599,6 +651,8 @@ class SuggestTest {
     }
 
     @Test fun `normal autocorrect works with manual caps modes`() {
+        // HeliBoard's rule; with Myna's careful autocorrect a word started with shift is the user's ("Bur" stays)
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
         enableAutocorrect(confidenceAggressive)
         tapTypingSuggestions = suggestionResults(listOf(
             suggestion("but", 650000),
@@ -638,19 +692,182 @@ class SuggestTest {
     // Myna: aim assist. Native score of a 2-letter word: 1 - cost / 1.3214, the typed word gets +1.1 (exact match),
     // and one nat of evidence costs 0.05076. "if" (raw 0.30) against "of" a bit above or below the margin.
     private val typedIf get() = exactMatch("if", 1_400_000) // raw 0.30
+    // careful autocorrect (default on) asks more of 2-3 letter words
+    private val shortMargin get() = MynaCarefulAutocorrect.aimMarginNats(2, true)
+
+    // ------- Myna: careful autocorrect (MynaCarefulAutocorrect) -------
+
+    @Test fun `hand-capitalised word mid-sentence is not corrected, an automatic capital still is`() {
+        enableAutocorrect(confidenceAggressive)
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("pelican", 900000)))
+        // typed with shift (the capital is in the typed letters), not at a sentence start
+        assert(!getSuggestedWords(false, "Pelicona", CapsMode.OFF).willAutoCorrect)
+        // the keyboard's own capital at a sentence start
+        assert(getSuggestedWords(false, "Pelicona", CapsMode.AUTO, capsAtStart = true).willAutoCorrect)
+        // careful off: HeliBoard corrects it
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        enableAutocorrect(confidenceAggressive)
+        assert(getSuggestedWords(false, "Pelicona", CapsMode.OFF).willAutoCorrect)
+    }
+
+    @Test fun `hand-capitalised word may still get its capitals fixed`() {
+        assert(!MynaCarefulAutocorrect.blocksHandCapitalised("Iphone", false, "iPhone"))
+        assert(MynaCarefulAutocorrect.blocksHandCapitalised("Pelicona", false, "Pelican"))
+        assert(!MynaCarefulAutocorrect.blocksHandCapitalised("Pelicona", true, "Pelican"))
+        assert(!MynaCarefulAutocorrect.blocksHandCapitalised("NASA", false, "NASAL")) // all caps: HeliBoard's rules
+    }
+
+    @Test fun `two-letter non-words are never corrected, three letters need more`() {
+        val two = shouldBeAutoCorrected("hn", listOf(suggestion("in", 1_400_000)), null, null, Locale.ENGLISH, confidenceVeryAggressive)
+        assert(!two.last())
+        // a dictionary shortcut still applies ("gd" -> "good" is in `shortcuts might be autocorrected by default`)
+        // 3 letters: "tge" -> "the", one letter off of three (normalized 2/3 of the score)
+        val threshold = { conf: Float -> 0.5f - 0.5f * Math.pow(conf.toDouble(), 0.33).toFloat() }
+        val justAbove = ((threshold(confidenceModest) + 0.01f) * 1.5f * 1_000_000).toInt() // passes the plain threshold
+        assert(!shouldBeAutoCorrected("tge", listOf(suggestion("the", justAbove)), null, null, Locale.ENGLISH, confidenceModest).last())
+        val clearlyAbove = ((threshold(confidenceModest) + MynaCarefulAutocorrect.SHORT_EXTRA_THRESHOLD + 0.01f) * 1.5f * 1_000_000).toInt()
+        assert(shouldBeAutoCorrected("tge", listOf(suggestion("the", clearlyAbove)), null, null, Locale.ENGLISH, confidenceModest).last())
+        // careful off: the plain threshold
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        assert(shouldBeAutoCorrected("tge", listOf(suggestion("the", justAbove)), null, null, Locale.ENGLISH, confidenceModest).last())
+        assert(shouldBeAutoCorrected("hn", listOf(suggestion("in", 1_400_000)), null, null, Locale.ENGLISH, confidenceVeryAggressive).last())
+    }
+
+    @Test fun `no autocorrect when the top two suggestions are close`() {
+        // "cst": "cat" and "cut" are equally likely
+        val close = shouldBeAutoCorrected("cst", listOf(suggestion("cat", 1_400_000), suggestion("cut", 1_390_000)),
+            null, null, Locale.ENGLISH, confidenceAggressive)
+        assert(!close.last())
+        val clear = shouldBeAutoCorrected("cst", listOf(suggestion("cat", 1_400_000), suggestion("cut", 600_000)),
+            null, null, Locale.ENGLISH, confidenceAggressive)
+        assert(clear.last())
+    }
+
+    @Test fun `aim assist never swaps a word for one of another language`() {
+        val hindi = Locale.forLanguageTag("hi-Latn")
+        val typedKi = SuggestedWordInfo("ki", "", 1_400_000,
+            SuggestedWordInfo.KIND_CORRECTION or SuggestedWordInfo.KIND_FLAG_EXACT_MATCH or KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION,
+            TestDict(hindi), 0, 0)
+        val strong = scoreBeatingRawBy(0.30f, shortMargin + 1)
+        assert(!MynaAimAssist.shouldReplaceTypedWord("ki", typedKi, correction("ko", strong), careful = true)) // ko: English dict here
+        assert(MynaAimAssist.shouldReplaceTypedWord("ki", typedKi, correction("ko", strong), careful = false))
+    }
+
+    @Test fun `aim assist asks more of short words in careful mode`() {
+        assertEquals(MynaCarefulAutocorrect.SHORT_MARGIN_NATS, MynaCarefulAutocorrect.aimMarginNats(3, true))
+        assertEquals(MynaAimAssist.MARGIN_NATS, MynaCarefulAutocorrect.aimMarginNats(4, true))
+        assertEquals(MynaAimAssist.MARGIN_NATS, MynaCarefulAutocorrect.aimMarginNats(2, false))
+        val between = scoreBeatingRawBy(0.30f, (MynaAimAssist.MARGIN_NATS + MynaCarefulAutocorrect.SHORT_MARGIN_NATS) / 2)
+        assert(!shouldBeAutoCorrected("if", listOf(typedIf, correction("of", between)), null, null, Locale.ENGLISH, 0.45f).last())
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        assert(shouldBeAutoCorrected("if", listOf(typedIf, correction("of", between)), null, null, Locale.ENGLISH, 0.45f).last())
+    }
+
+    @Test fun `a word known in other capitals is no typo, but whitelisted and capital-only fixes still apply`() {
+        // "pata" is a word somewhere (in other capitals): not replaced by another word
+        wordsInAnyCase = setOf("pata")
+        assert(!shouldBeAutoCorrected("pata", listOf(suggestion("patan", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+        // the dictionary knows "I" and "IM": "i" -> "I" and "im" -> "I'm" (whitelisted) must still fire
+        wordsInAnyCase = setOf("i", "im", "monday")
+        assert(shouldBeAutoCorrected("i", listOf(suggestion("I", Int.MAX_VALUE)), null, null, Locale.ENGLISH, confidenceModest).last())
+        assert(shouldBeAutoCorrected("im", listOf(suggestion("I'm", Int.MAX_VALUE)), null, null, Locale.ENGLISH, confidenceModest).last())
+        // a capital-only fix of a word in other capitals is still made
+        assert(shouldBeAutoCorrected("monday", listOf(suggestion("Monday", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+    }
+
+    private val hinglish = Locale.forLanguageTag("hi-Latn")
+
+    @Test fun `teh - English swap beats a Hinglish different-key slip without context`() {
+        enableAutocorrect(0.45f)
+        // Hinglish weighs more here (as on the phone): "yeh" would be first
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("yeh", 900000, hinglish), suggestion("the", 800000)))
+        val results = getSuggestedWords(false, "teh", CapsMode.OFF)
+        assertEquals("the", results.suggestedWordInfoList[1].word)
+        assert(results.willAutoCorrect) // "yeh" is no rival once ruled out
+    }
+
+    @Test fun `teh - the language of the words before decides`() {
+        enableAutocorrect(0.45f)
+        contextLanguage = hinglish // "kya kar raha" before it
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("yeh", 900000, hinglish), suggestion("the", 800000)))
+        val hi = getSuggestedWords(false, "teh", CapsMode.OFF)
+        assertEquals("yeh", hi.suggestedWordInfoList[1].word)
+        assert(hi.willAutoCorrect)
+        contextLanguage = Locale.ENGLISH
+        val en = getSuggestedWords(false, "teh", CapsMode.OFF)
+        assertEquals("the", en.suggestedWordInfoList[1].word)
+    }
+
+    @Test fun `careful - a Hinglish word is no typo even with Hinglish off`() {
+        bundledHinglish = setOf("yaar", "kuch")
+        assert(!shouldBeAutoCorrected("yaar", listOf(suggestion("year", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+        assert(!shouldBeAutoCorrected("kuch", listOf(suggestion("much", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+        bundledHinglish = setOf()
+        assert(shouldBeAutoCorrected("yaar", listOf(suggestion("year", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+    }
+
+    @Test fun `careful - a long word one slip from a common word is corrected under the threshold`() {
+        frequencies = mapOf("separate" to 133, "tomorrow" to 150, "however" to 160, "quietly" to 100, "thing" to 180)
+        val conf = 0.30f // threshold 0.164; the test shadow's normalized score is score / 1e6 * (1 - distance / length)
+        assert(shouldBeAutoCorrected("seperate", listOf(suggestion("separate", 100_000)), null, null, Locale.ENGLISH, conf).last())
+        assert(shouldBeAutoCorrected("tommorow", listOf(suggestion("tomorrow", 150_000)), null, null, Locale.ENGLISH, conf).last())
+        // not: the target is not common, the word is short, or it is not one slip away
+        assert(!shouldBeAutoCorrected("quietyl", listOf(suggestion("quietly", 100_000)), null, null, Locale.ENGLISH, conf).last())
+        assert(!shouldBeAutoCorrected("thign", listOf(suggestion("thing", 100_000)), null, null, Locale.ENGLISH, conf).last())
+        assert(shouldBeAutoCorrected("howevre", listOf(suggestion("however", 30_000)), null, null, Locale.ENGLISH, conf).last()) // a swap
+        assert(!shouldBeAutoCorrected("hwoevre", listOf(suggestion("however", 100_000)), null, null, Locale.ENGLISH, conf).last())
+        // a runner-up that is no single slip is no rival...
+        assert(shouldBeAutoCorrected("seperate", listOf(suggestion("separate", 100_000), suggestion("desperate", 95_000)),
+            null, null, Locale.ENGLISH, conf).last())
+        // ...another one-slip word about as good is: the user chooses
+        frequencies = frequencies + ("carefully" to 140) + ("careful" to 150)
+        assert(!shouldBeAutoCorrected("carefuly", listOf(suggestion("carefully", 100_000), suggestion("careful", 99_000)),
+            null, null, Locale.ENGLISH, conf).last())
+        // careful off: HeliBoard's threshold alone
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        assert(!shouldBeAutoCorrected("seperate", listOf(suggestion("separate", 100_000)), null, null, Locale.ENGLISH, conf).last())
+    }
+
+    @Test fun `careful - a lower-case word is never changed into an acronym, but i still becomes I`() {
+        wordsInAnyCase = setOf("hm", "fy", "i")
+        assert(!shouldBeAutoCorrected("hm", listOf(suggestion("HM", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+        assert(!shouldBeAutoCorrected("fy", listOf(suggestion("FY", Int.MAX_VALUE)), null, null, Locale.ENGLISH, 0.45f).last())
+        assert(shouldBeAutoCorrected("i", listOf(suggestion("I", Int.MAX_VALUE)), null, null, Locale.ENGLISH, confidenceModest).last())
+        // a real word in other capitals is still fine
+        wordsInAnyCase = setOf("monday")
+        assert(shouldBeAutoCorrected("monday", listOf(suggestion("Monday", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+        // careful off: HeliBoard's rule (only the capitals change) as before
+        latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
+        wordsInAnyCase = setOf("hm")
+        assert(shouldBeAutoCorrected("hm", listOf(suggestion("HM", Int.MAX_VALUE)), null, null, Locale.ENGLISH, 0.45f).last())
+    }
+
+    @Test fun `aim assist leaves whitelisted and capital-only fixes of a real word to HeliBoard's rules`() {
+        // "i" is an exact match in some dictionary; "I" is whitelisted: aim assist (same-length slips only) must not block it
+        // (as on the phone: "I" is far more likely than "i" with no context)
+        assert(shouldBeAutoCorrected("i", listOf(exactMatch("i", 1_400_000), suggestion("I", Int.MAX_VALUE)),
+            suggestion("I", 200), suggestion("i", 10), Locale.ENGLISH, confidenceModest).last())
+    }
+
+    @Test fun `a hand-capitalised word still gets its whitelisted fix`() {
+        // "Im" typed with shift mid-sentence (the test composer is not auto-capitalised)
+        assert(shouldBeAutoCorrected("Im", listOf(suggestion("I'm", Int.MAX_VALUE)), null, null, Locale.ENGLISH, confidenceModest).last())
+        // but not a different word
+        assert(!shouldBeAutoCorrected("Patta", listOf(suggestion("Patan", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
+    }
     private fun scoreBeatingRawBy(raw: Float, nats: Float) =
         ((raw + nats * MynaAimAssist.COST_PER_NAT / 1.3214f) * 1_000_000).toInt()
 
     @Test fun `aim assist replaces a real word when another is clearly more likely`() {
         val result = shouldBeAutoCorrected("if",
-            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1))),
+            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, shortMargin + 1))),
             null, null, Locale.ENGLISH, 0.45f)
         assert(result.last())
     }
 
     @Test fun `aim assist keeps a real word when the other is only a bit more likely`() {
         val result = shouldBeAutoCorrected("if",
-            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS - 1))),
+            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, shortMargin - 1))),
             null, null, Locale.ENGLISH, 0.45f)
         assert(!result.last())
     }
@@ -658,7 +875,7 @@ class SuggestTest {
     @Test fun `aim assist off keeps HeliBoard's rule, which keeps the real word`() {
         latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_AIM_ASSIST, false) }
         val result = shouldBeAutoCorrected("if",
-            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1))),
+            listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, shortMargin + 1))),
             null, null, Locale.ENGLISH, 0.45f)
         assert(!result.last())
     }
@@ -668,7 +885,7 @@ class SuggestTest {
         try {
             MynaLearnedWords.protect("if")
             val result = shouldBeAutoCorrected("if",
-                listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1))),
+                listOf(typedIf, correction("of", scoreBeatingRawBy(0.30f, shortMargin + 1))),
                 null, null, Locale.ENGLISH, 0.45f)
             assert(!result.last())
         } finally {
@@ -677,7 +894,7 @@ class SuggestTest {
     }
 
     @Test fun `aim assist only fixes slips, not other lengths, single letters or case`() {
-        val strong = scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1)
+        val strong = scoreBeatingRawBy(0.30f, shortMargin + 1)
         // a completion or insertion is not a slip of the finger
         val longer = shouldBeAutoCorrected("if", listOf(typedIf, correction("its", strong)),
             null, null, Locale.ENGLISH, 0.45f)
@@ -722,7 +939,7 @@ class SuggestTest {
         val same = getSuggestedWords(false, "Ki", CapsMode.AUTO, capsAtStart = true)
         assert(!same.willAutoCorrect)
         // control: real evidence for "ko" (margin + 1 nat over the typed word's native 0.7) is still corrected
-        val strong = ((0.7f + (MynaAimAssist.MARGIN_NATS + 1) * MynaAimAssist.COST_PER_NAT / 1.3214f) * 1_000_000).toInt()
+        val strong = ((0.7f + (shortMargin + 1) * MynaAimAssist.COST_PER_NAT / 1.3214f) * 1_000_000).toInt()
         tapTypingSuggestions = suggestionResults(listOf(typed, correction("ko", strong).apply { originalScore = strong }))
         val better = getSuggestedWords(false, "Ki", CapsMode.AUTO, capsAtStart = true)
         assert(better.willAutoCorrect)
@@ -761,7 +978,7 @@ class SuggestTest {
     }
 
     @Test fun `aim assist never replaces a word with a different name`() {
-        val strong = scoreBeatingRawBy(0.30f, MynaAimAssist.MARGIN_NATS + 1)
+        val strong = scoreBeatingRawBy(0.30f, shortMargin + 1)
         assert(!shouldBeAutoCorrected("if", listOf(typedIf, name("Of", strong)), null, null, Locale.ENGLISH, 0.45f).last())
         assert(!MynaAimAssist.shouldReplaceTypedWord("if", typedIf, name("Of", strong)))
     }
@@ -854,6 +1071,11 @@ private var currentTypingLocale = Locale.ENGLISH
 private var tapTypingSuggestions = suggestionResults(emptyList())
 private var glideTypingSuggestions = suggestionResults(emptyList())
 private var nextWordSuggestions = suggestionResults(emptyList())
+private var wordsInAnyCase = setOf<String>()
+private var enabledLanguages = setOf("en")
+private var contextLanguage: Locale? = null
+private var bundledHinglish = setOf<String>()
+private var frequencies = mapOf<String, Int>()
 
 fun suggestion(word: String, score: Int, locale: Locale = currentTypingLocale, shortcut: Boolean = false) =
     SuggestedWordInfo(
@@ -882,6 +1104,17 @@ class ShadowFacilitator {
     fun getMainLocale(): Locale = currentTypingLocale
     @Implementation
     fun hasAtLeastOneInitializedMainDictionary() = true // otherwise no autocorrect
+    // Myna careful autocorrect: words a dictionary knows in some capitalisation ("i" for "I", "im" for "IM")
+    @Implementation
+    fun isWordInAnyLanguageAnyCase(word: String): Boolean = word in wordsInAnyCase
+    @Implementation
+    fun mynaHasLanguage(language: String): Boolean = language in enabledLanguages
+    @Implementation
+    fun mynaLanguageOfWords(words: List<String>): Locale? = contextLanguage
+    @Implementation
+    fun mynaIsBundledHinglishWord(word: String): Boolean = word in bundledHinglish
+    @Implementation
+    fun mynaMainFrequency(word: String): Int = frequencies[word] ?: -1
     @Implementation
     // what is relevant for facilitator?
     // only detecting whether we want next word suggestions (typed word empty and not batch mode)

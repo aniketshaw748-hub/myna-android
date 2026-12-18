@@ -74,6 +74,96 @@ class Ui(val a: Activity) {
 
     fun smallText(s: String) = text(s, 500, 13.5f, Brand.text(210)).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.3f) }
 
+    /** One of Myna's icons (Icons: two-tone, tiles for the vault kinds) in the app's look. Never tinted. */
+    fun icon(res: Int): Drawable = Icons.get(a, res)
+
+    fun iconView(res: Int, size: Int = 24) = View(a).apply {
+        background = icon(res); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LinearLayout.LayoutParams(px(size), px(size))
+    }
+
+    /** An underlined text action, at least 44dp tall. */
+    fun link(s: String, onClick: () -> Unit) = text(s, 700, 15f).apply {
+        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+        gravity = Gravity.CENTER; minHeight = px(44); setPadding(px(8), 0, px(8), 0)
+        setOnClickListener { onClick() }
+    }
+
+    /** A small label over a field or a group ("Passphrase", "Category"). */
+    fun label(s: String) = text(s, 650, 13f, Brand.muted).apply { setPadding(px(4), 0, 0, 0) }
+
+    /** A filter or choice chip, 44dp tall: picked ones in text colour on the card colour's opposite. */
+    fun chip(label: String, count: Int? = null, on: Boolean, onClick: () -> Unit) = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(px(16), 0, px(16), 0); minimumHeight = px(44)
+        background = rounded(if (on) Brand.text else Brand.card, 22f)
+        val fg = if (on) Brand.ground else Brand.text
+        addView(text(label, 650, 15f, fg))
+        count?.let { addView(text(it.toString(), 500, 15f, if (on) fg else Brand.muted).apply { fontFeatureSettings = "tnum" },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = px(6) }) }
+        isSelected = on
+        contentDescription = if (count != null) "$label, $count" else label
+        Brand.pressable(this); setOnClickListener { onClick() }
+    }
+
+    /** A text field in the app's look (no autofill: the vault's forms keep their contents to themselves). */
+    fun field(hint: String) = android.widget.EditText(a).apply {
+        this.hint = hint
+        setHintTextColor(Brand.muted); setTextColor(Brand.text)
+        Brand.type(this, 550, 16.5f)
+        background = rounded(Brand.card, 18f)
+        setPadding(px(16), px(14), px(16), px(14)); minHeight = px(56)
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        maxLines = 1; isSingleLine = true
+        layoutParams = lp(bottom = 12)
+    }
+
+    /**
+     * For what the vault holds (names, notes, details): no suggestions, and nothing learned by any keyboard
+     * (IME_FLAG_NO_PERSONALIZED_LEARNING), Myna's own included (REVIEW-4 minor 16). Call after the input type is set.
+     */
+    fun <T : android.widget.EditText> quiet(f: T): T = f.apply {
+        inputType = inputType or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+    }
+
+    /**
+     * A Vault name or label field (a document's name, a password's name, a detail's label): one line that starts with a
+     * capital like a sentence ("Driving licence", "DL number"), [quiet] like every Vault field. Every such field asks
+     * the same, so the keyboard behaves the same in all of them. Details' values and passwords stay plain.
+     */
+    fun <T : android.widget.EditText> quietName(f: T): T = quiet(f.apply {
+        inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    })
+
+    /**
+     * A bottom sheet (rounded top, the handle, [build] fills it). [secure]: FLAG_SECURE on its window (a dialog is a
+     * window of its own: the Vault's sheets need it too).
+     */
+    fun sheet(secure: Boolean = false, build: (LinearLayout, Dialog) -> Unit): Dialog {
+        val d = Dialog(a)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val body = column(20).apply {
+            setPadding(px(20), px(14), px(20), px(24))
+            background = GradientDrawable().apply {
+                setColor(Brand.ground.let { if (Brand.dark) Brand.card else Brand.OAT })
+                cornerRadii = floatArrayOf(28 * dp, 28 * dp, 28 * dp, 28 * dp, 0f, 0f, 0f, 0f)
+            }
+            addView(View(a).apply { background = rounded(Brand.text(64), 3f) },
+                LinearLayout.LayoutParams(px(40), px(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(16) })
+        }
+        build(body, d)
+        d.setContentView(android.widget.ScrollView(a).apply { addView(body); isVerticalScrollBarEnabled = false })
+        d.window?.apply {
+            if (secure) addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(MATCH_PARENT, WRAP_CONTENT); setGravity(Gravity.BOTTOM)
+            setDimAmount(0.45f)
+        }
+        d.show()
+        return d
+    }
+
     /** A card of settings rows with hairlines between them. */
     fun group(vararg rows: View) = column().apply {
         background = rounded(Brand.card, 18f)
@@ -103,15 +193,18 @@ class Ui(val a: Activity) {
         init {
             isClickable = true; contentDescription = "switch"
             setOnClickListener { value = !value; invalidate(); onChange(value) }
-            layoutParams = LinearLayout.LayoutParams(px(48), px(28))
+            // 28dp drawn, 44dp to touch (the 40dp target rule; the track sits in the middle)
+            layoutParams = LinearLayout.LayoutParams(px(48), px(44))
         }
         override fun onDraw(c: Canvas) {
-            val r = height / 2f
+            val h = 28 * dp
+            val top = (height - h) / 2f
+            val r = h / 2f
             paint.color = if (value) Brand.solid else Brand.text(52)
-            c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, paint)
+            c.drawRoundRect(0f, top, width.toFloat(), top + h, r, r, paint)
             // on: a melon knob; off: a card-coloured knob by day, a quiet oat one by night (a dark knob would vanish)
             paint.color = if (value) Brand.MELON else if (Brand.dark) Brand.text(150) else Brand.card
-            c.drawCircle(if (value) width - r else r, r, r - 3 * dp, paint)
+            c.drawCircle(if (value) width - r else r, top + r, r - 3 * dp, paint)
         }
     }
 
@@ -187,6 +280,11 @@ class Ui(val a: Activity) {
             addView(line(false, "Anything you dictate while sharing is off"))
             addView(text("Shared only on Wi-Fi, to a private store used just to train Myna. Turn it off any time in Settings, " +
                 "and delete everything you shared from there.", 500, 15.5f), lp(top = 8, bottom = 8))
+            // GIF search (keyboard: MynaGif, off by default) is the one thing that goes online for typing
+            addView(text("GIFs and memes in the keyboard are off unless you turn them on. Then only short search words go " +
+                "to the GIF service (KLIPY): what you type in the Meme Finder's own search box, or mood and topic words Myna " +
+                "picks from its own fixed list. What you type in your messages never does. The Vault, its backup file and " +
+                "the mood reading stay on your phone; Myna never sends them anywhere.", 500, 15.5f), lp(bottom = 8))
             addView(text("Read the privacy page", 700, 15.5f).apply {
                 paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG; setPadding(0, px(4), 0, px(14))
                 setOnClickListener { a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
@@ -206,7 +304,7 @@ class Ui(val a: Activity) {
 
 /** Small marks drawn in code: tick in a disc, chevron, check, cross, play, pause, gear, plus, tab icons. */
 class Mark(private val kind: Kind, private val dp: Float, private val color: Int = Brand.text) : Drawable() {
-    enum class Kind { TICK, CHEVRON, CHECK, CHECK_INK, CROSS, PLAY, PAUSE, GEAR, PLUS, HOME, CLOCK, WORDS, BACK }
+    enum class Kind { TICK, CHEVRON, CHECK, CHECK_INK, CROSS, PLAY, PAUSE, GEAR, PLUS, HOME, CLOCK, WORDS, BACK, VAULT }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
 
@@ -243,6 +341,8 @@ class Mark(private val kind: Kind, private val dp: Float, private val color: Int
             }
             Kind.HOME -> { p(4f, 11f, true); p(12f, 4f); p(20f, 11f); p(20f, 20f); p(15f, 20f); p(15f, 14f); p(9f, 14f); p(9f, 20f); p(4f, 20f); path.close() }
             Kind.CLOCK -> { c.drawCircle(cx, cy, 8.5f * u, paint); p(12f, 7.5f, true); p(12f, 12f); p(15f, 14f) }
+            Kind.VAULT -> { p(6f, 3.5f, true); p(14f, 3.5f); p(19f, 8.5f); p(19f, 20.5f); p(6f, 20.5f); path.close()
+                p(14f, 3.5f, true); p(14f, 8.5f); p(19f, 8.5f); p(9.5f, 13f, true); p(15.5f, 13f); p(9.5f, 16.5f, true); p(13.5f, 16.5f) }
             Kind.WORDS -> { p(5f, 18f, true); p(10f, 6f); p(15f, 18f); p(7f, 14f, true); p(13f, 14f); p(16.5f, 18f, true); p(20f, 18f) }
         }
         c.drawPath(path, paint)

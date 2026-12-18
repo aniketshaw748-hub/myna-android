@@ -3,4 +3,8 @@
     <files-path
         name="clipboard_data"
         path="clipboard/"/>
+    <!-- Myna: a GIF picked in the GIF page, downloaded to the cache for commitContent (MynaGifInsert) -->
+    <cache-path
+        name="gif_send"
+        path="gif/send/"/>
 </paths>

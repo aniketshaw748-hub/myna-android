@@ -92,4 +92,37 @@ class MynaKeyTargetsMathTest {
         // with equal language, the nearer key wins
         assertTrue(MynaKeyTargetsMath.score(0.55f, 0f, w) < MynaKeyTargetsMath.score(0.45f, 0f, w))
     }
+
+    @Test fun `no word-start guess where the keyboard does not compose words`() {
+        // a box with suggestions off (usernames, UPI ids, codes): never, wherever the cursor is
+        assertFalse(MynaKeyTargetsMath.mayGuessWordStart(false, true, -1))
+        assertFalse(MynaKeyTargetsMath.mayGuessWordStart(false, true, ' '.code))
+        // the middle of an uncomposed word ("roh|it", "upi12|3"): the key under the finger
+        assertFalse(MynaKeyTargetsMath.mayGuessWordStart(true, true, 'h'.code))
+        assertFalse(MynaKeyTargetsMath.mayGuessWordStart(true, true, '2'.code))
+        assertFalse(MynaKeyTargetsMath.mayGuessWordStart(true, true, 'é'.code))
+        // cursor position unknown: no guess
+        assertFalse(MynaKeyTargetsMath.mayGuessWordStart(true, false, ' '.code))
+        // a real word start: after a space, punctuation, a new line, or at the start of the box
+        assertTrue(MynaKeyTargetsMath.mayGuessWordStart(true, true, ' '.code))
+        assertTrue(MynaKeyTargetsMath.mayGuessWordStart(true, true, '.'.code))
+        assertTrue(MynaKeyTargetsMath.mayGuessWordStart(true, true, '\n'.code))
+        assertTrue(MynaKeyTargetsMath.mayGuessWordStart(true, true, -1))
+    }
+
+    @Test fun `the table's cache file reads back the same table, and anything else is rebuilt`() {
+        val bytes = table.toBytes("en-US=a:main_en_US.dict|29")
+        val back = MynaPrefixTable.fromBytes(bytes, "en-US=a:main_en_US.dict|29")!!
+        assertEquals(table.size, back.size)
+        for (p in listOf("", "t", "th", "the", "a", "an", "cat"))
+            for (l in 0..25) assertEquals(table.logP(MynaPrefixTable.prefixKey(p), l), back.logP(MynaPrefixTable.prefixKey(p), l))
+        // another key (a language added, a dictionary updated, the app upgraded): no table, so it is rebuilt
+        assertEquals(null, MynaPrefixTable.fromBytes(bytes, "en-US=a:main_en_US.dict|30"))
+        // a cut file, one flipped byte, garbage: never trusted, never a crash
+        assertEquals(null, MynaPrefixTable.fromBytes(bytes.copyOf(bytes.size - 9), "en-US=a:main_en_US.dict|29"))
+        val flipped = bytes.copyOf().also { it[it.size / 2] = (it[it.size / 2].toInt() xor 0x55).toByte() }
+        assertEquals(null, MynaPrefixTable.fromBytes(flipped, "en-US=a:main_en_US.dict|29"))
+        assertEquals(null, MynaPrefixTable.fromBytes(ByteArray(0), "x"))
+        assertEquals(null, MynaPrefixTable.fromBytes("not a table at all".toByteArray(), "x"))
+    }
 }

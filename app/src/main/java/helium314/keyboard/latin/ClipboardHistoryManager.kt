@@ -80,9 +80,17 @@ class ClipboardHistoryManager(
         val description = clipData.description ?: return
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
 
+        // Myna vault: a pinned file the vault copied for pasting stays out of the clipboard history. Checked first:
+        // a pinned text/* file (csv, txt) would otherwise be read through its URI and stored as a text clip.
+        if (MynaVault.isVaultUri(clipItem.uri)) return
+        if (helium314.keyboard.keyboard.emoji.MynaGifInsert.isGifUri(latinIME, clipItem.uri)) return // Myna: a GIF copied for an app that takes none
+        // Myna (REVIEW-4 M5): a clip marked sensitive (a password manager, a bank app) or copied from the Vault (an
+        // Aadhaar number, a note) never goes into the clipboard history's database
+        if (com.aniket.voicebubble.VaultClip.keepOutOfHistory(description, null)) return
         if (description.hasMimeType("text/*")) {
             val content = clipItem.coerceToText(latinIME)
             if (TextUtils.isEmpty(content)) return
+            if (com.aniket.voicebubble.VaultClip.keepOutOfHistory(description, content)) return // the extras were dropped
             clipboardDao?.addClip(timeStamp, false, content.toString())
         } else if (maySaveFromUri(clipItem.uri, latinIME)) {
             clipboardDao?.addClipUri(timeStamp, false, clipItem.uri, description, latinIME)
@@ -188,6 +196,19 @@ class ClipboardHistoryManager(
         // but a cache has to consider a few possible changes, so better don't implement without need
         clipboardSuggestionView = null
 
+        // Myna vault: "Paste <name>" for a password unlocked while another box had the focus. First: it lives 60 s and
+        // the user asked for it a moment ago (a waiting dictation must not hide it)
+        if (parent != null) MynaVault.suggestionView(latinIME, parent)?.let {
+            clipboardSuggestionView = it
+            return it
+        }
+        // Myna: a dictation that finished after its box was gone (MynaDictationChip)
+        if (parent != null)
+            MynaDictationChip.suggestionView(latinIME, editorInfo, parent)?.let {
+                clipboardSuggestionView = it
+                return it
+            }
+
         // Myna: a screenshot just taken comes first, before an older copied clip (and notices a changed switch or permission)
         MynaScreenshots.refresh()
         if (parent != null)
@@ -208,6 +229,8 @@ class ClipboardHistoryManager(
         if (!hasText && !hasImage) return null
         // Myna: the screenshot chip copied this picture because the box takes no pictures; don't offer it again here
         if (hasImage && MynaScreenshots.isOwnCopy(clipItem.uri)) return null
+        if (MynaVault.isVaultUri(clipItem.uri)) return null // Myna vault: the user was just told it is on the clipboard
+        if (helium314.keyboard.keyboard.emoji.MynaGifInsert.isGifUri(latinIME, clipItem.uri)) return null // Myna: likewise for a GIF
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
         if (System.currentTimeMillis() - timeStamp > RECENT_TIME_MILLIS) return null
         val content = clipItem.coerceToText(latinIME)

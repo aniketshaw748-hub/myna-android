@@ -51,6 +51,9 @@ interface Colors {
      *  e.g. night mode or potentially changing system colors */
     fun haveColorsChanged(context: Context): Boolean = false
 
+    /** Myna: the long-press popup marks the key under the finger in the accent colour, its label in [ColorType.ACTION_KEY_ICON] */
+    val accentPopupSelection: Boolean get() = false
+
     /** get the colorInt */
     @ColorInt fun get(color: ColorType): Int
 
@@ -383,7 +386,30 @@ class DefaultColors (
     private var keyboardBackground: Drawable? = null,
     /** Myna: colour of the icon on the action (enter) key; null keeps the automatic white / dark gray */
     private val actionKeyIcon: Int? = null,
+    /**
+     * Myna: Gboard-style feedback for Myna's colour sets: the key preview bubble and the long-press panel in the key's
+     * colour (not the background's), the popup key under the finger in the accent, and a pressed key [pressedStep]
+     * lighter (dark keys) or darker (light keys), mixed toward white / black, instead of HeliBoard's 0.06.
+     */
+    private val mynaFeedback: Boolean = false,
+    private val pressedStep: Float = 0.06f,
 ) : Colors {
+    override val accentPopupSelection: Boolean get() = mynaFeedback
+
+    /** Myna: the pressed shade of a key colour */
+    private fun pressed(@ColorInt color: Int): Int =
+        if (!mynaFeedback) brightenOrDarken(color, true)
+        // mixed toward black / white, not an HSL lightness step: near-white warm keys (#FFFEFB, HSL saturation 100%)
+        // turned pale yellow instead of darker under the HSL step
+        else ColorUtils.setAlphaComponent(ColorUtils.blendARGB(color,
+            if (isLightKey(color)) Color.BLACK else Color.WHITE, pressedStep), Color.alpha(color))
+
+    private fun isLightKey(@ColorInt color: Int): Boolean {
+        val hsl = FloatArray(3)
+        androidx.core.graphics.ColorUtils.colorToHSL(color, hsl)
+        return hsl[2] >= 0.5f
+    }
+
     private val navBar: Int
     /** brightened or darkened variant of [background], to be used if exact background color would be
      *  bad contrast, e.g. popup keys popup or no border space bar */
@@ -414,6 +440,9 @@ class DefaultColors (
         else brighten(brighten(suggestionText))
     )
     private var backgroundSetupDone = false
+    // Myna: see mynaFeedback
+    private val keyPreviewFilter: ColorFilter
+    private val popupKeyStateList: ColorStateList
 
     init {
         if (isDarkColor(background)) {
@@ -450,15 +479,18 @@ class DefaultColors (
         }
 
         adjustedBackgroundFilter = colorFilter(adjustedBackground)
+        // Myna: preview bubble and long-press panel in the key's colour, the popup key under the finger in the accent
+        keyPreviewFilter = if (mynaFeedback) colorFilter(keyBackground) else adjustedBackgroundFilter
+        popupKeyStateList = if (mynaFeedback) pressedStateList(accent, keyBackground) else adjustedBackgroundStateList
         if (hasKeyBorders) {
             backgroundStateList = pressedStateList(brightenOrDarken(background, true), background)
             keyStateList = if (themeStyle == STYLE_HOLO) pressedStateList(keyBackground, keyBackground)
-                else pressedStateList(brightenOrDarken(keyBackground, true), keyBackground)
-            functionalKeyStateList = pressedStateList(brightenOrDarken(functionalKey, true), functionalKey)
+                else pressedStateList(pressed(keyBackground), keyBackground) // Myna: was brightenOrDarken (pressed())
+            functionalKeyStateList = pressedStateList(pressed(functionalKey), functionalKey)
             actionKeyStateList = if (themeStyle == STYLE_HOLO) functionalKeyStateList
-                else pressedStateList(brightenOrDarken(accent, true), accent)
+                else pressedStateList(pressed(accent), accent)
             spaceBarStateList = if (themeStyle == STYLE_HOLO) pressedStateList(spaceBar, spaceBar)
-                else pressedStateList(brightenOrDarken(spaceBar, true), spaceBar)
+                else pressedStateList(pressed(spaceBar), spaceBar)
         } else {
             // need to set color to background if key borders are disabled, or there will be ugly keys
             backgroundStateList = pressedStateList(brightenOrDarken(background, true), background)
@@ -482,7 +514,9 @@ class DefaultColors (
         TOOL_BAR_KEY_ENABLED_BACKGROUND, EMOJI_CATEGORY_SELECTED, ACTION_KEY_BACKGROUND, CLIPBOARD_PIN -> accent
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accent else keyText
         AUTOFILL_BACKGROUND_CHIP -> if (themeStyle == STYLE_MATERIAL && !hasKeyBorders) background else adjustedBackground
-        GESTURE_PREVIEW, POPUP_KEYS_BACKGROUND, MORE_SUGGESTIONS_BACKGROUND, KEY_PREVIEW_BACKGROUND -> adjustedBackground
+        GESTURE_PREVIEW, MORE_SUGGESTIONS_BACKGROUND -> adjustedBackground
+        // Myna: the preview bubble and the long-press panel are key-coloured with mynaFeedback
+        POPUP_KEYS_BACKGROUND, KEY_PREVIEW_BACKGROUND -> if (mynaFeedback) keyBackground else adjustedBackground
         TOOL_BAR_EXPAND_KEY_BACKGROUND, CLIPBOARD_SUGGESTION_BACKGROUND -> doubleAdjustedBackground
         GESTURE_TRAIL -> gesture
         KEY_TEXT, REMOVE_SUGGESTION_ICON, FUNCTIONAL_KEY_TEXT, KEY_ICON, EMOJI_KEY_TEXT,
@@ -508,7 +542,7 @@ class DefaultColors (
             FUNCTIONAL_KEY_BACKGROUND -> functionalKeyStateList
             ACTION_KEY_BACKGROUND -> actionKeyStateList
             SPACE_BAR_BACKGROUND -> spaceBarStateList
-            POPUP_KEYS_BACKGROUND -> adjustedBackgroundStateList
+            POPUP_KEYS_BACKGROUND -> popupKeyStateList // Myna: was adjustedBackgroundStateList (same unless mynaFeedback)
             STRIP_BACKGROUND -> stripBackgroundList
             ACTION_KEY_POPUP_KEYS_BACKGROUND -> if (themeStyle == STYLE_HOLO) adjustedBackgroundStateList
                 else actionKeyStateList
@@ -535,7 +569,8 @@ class DefaultColors (
         if (view.background == null)
             view.setBackgroundColor(Color.WHITE) // set white to make the color filters work
         when (color) {
-            KEY_PREVIEW_BACKGROUND, POPUP_KEYS_BACKGROUND -> view.background.colorFilter = adjustedBackgroundFilter
+            // Myna: keyPreviewFilter is adjustedBackgroundFilter unless mynaFeedback (then the key's colour)
+            KEY_PREVIEW_BACKGROUND, POPUP_KEYS_BACKGROUND -> view.background.colorFilter = keyPreviewFilter
             FUNCTIONAL_KEY_BACKGROUND, KEY_BACKGROUND, MORE_SUGGESTIONS_WORD_BACKGROUND, SPACE_BAR_BACKGROUND, STRIP_BACKGROUND, CLIPBOARD_SUGGESTION_BACKGROUND -> setColor(view.background, color)
             ONE_HANDED_MODE_BUTTON -> setColor(view.background, if (keyboardBackground == null) MAIN_BACKGROUND else STRIP_BACKGROUND)
             MORE_SUGGESTIONS_BACKGROUND -> view.background.colorFilter = backgroundFilter
@@ -559,7 +594,7 @@ class DefaultColors (
         SHIFT_KEY_ICON -> if (accentShiftedIcon) accentColorFilter else keyTextFilter
         KEY_TEXT, KEY_ICON -> keyTextFilter
         REMOVE_SUGGESTION_ICON, EMOJI_CATEGORY, ONE_HANDED_MODE_BUTTON, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY -> suggestionTextFilter
-        KEY_PREVIEW_BACKGROUND -> adjustedBackgroundFilter
+        KEY_PREVIEW_BACKGROUND -> keyPreviewFilter // Myna: was adjustedBackgroundFilter
         ACTION_KEY_ICON -> actionKeyIconColorFilter
         else -> colorFilter(get(color)) // create color filter (not great for performance, so the frequently used filters should be stored)
     }

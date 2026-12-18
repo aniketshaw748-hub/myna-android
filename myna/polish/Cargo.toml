@@ -5,6 +5,7 @@
 # src/polish/ is the same code that runs in Myna for desktop and Handy
 # (OwnVoice/handy-fork/src-tauri/src/polish): keep the four files identical, copy them, never edit them here.
 # src/lib.rs is the phone's doorway to it (JNI, called from Polish.kt).
+# src/mood/ is the keyboard's mood model (JNI, called from Mood.kt): its own files, it does not touch src/polish/.
 #
 #   powershell -ExecutionPolicy Bypass -File build.ps1      -> ../src/main/jniLibs/<abi>/libmynapolish.so
 [package]
@@ -28,6 +29,8 @@ regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 unicode-normalization = "0.1"
+# The mood model's tokenizer splits text into graphemes exactly as Hugging Face tokenizers does (MIT/Apache-2.0).
+unicode-segmentation = "1"
 unicode_categories = "0.1"
 
 [profile.release]

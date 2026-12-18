@@ -24,4 +24,36 @@ object MynaClipboard {
             switcher.setClipboardKeyboard()
         }
     }
+
+    /** Myna: the top row's Vault button: the Vault panel (its own panel, not a clipboard tab), or moves there. */
+    @JvmStatic
+    fun showVault() = open(ClipboardHistoryView.Page.VAULT)
+
+    /** Myna: the top row's Clipboard button: the clipboard panel (never the Vault panel, also in a password box). */
+    @JvmStatic
+    fun showClipboard() {
+        MynaVoice.hide()
+        MynaMenu.hide()
+        val switcher = KeyboardSwitcher.getInstance()
+        val open = if (switcher.isShowingClipboardHistory) switcher.visibleKeyboardView as? ClipboardHistoryView else null
+        if (open != null) {
+            if (open.vaultMode) open.showPage(ClipboardHistoryView.Page.TEXT)
+        } else {
+            ClipboardHistoryView.requestedClipboard = true
+            switcher.setClipboardKeyboard()
+        }
+    }
+
+    private fun open(page: ClipboardHistoryView.Page) {
+        MynaVoice.hide()
+        MynaMenu.hide()
+        val switcher = KeyboardSwitcher.getInstance()
+        val open = if (switcher.isShowingClipboardHistory) switcher.visibleKeyboardView as? ClipboardHistoryView else null
+        if (open != null) {
+            open.showPage(page)
+        } else {
+            ClipboardHistoryView.requestedPage = page
+            switcher.setClipboardKeyboard()
+        }
+    }
 }

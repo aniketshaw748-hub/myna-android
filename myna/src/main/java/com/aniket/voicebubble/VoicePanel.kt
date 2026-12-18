@@ -27,7 +27,7 @@ class VoicePanel(
     private val fill: Int,                         // the keyboard's background colour
     private val ink: Int,                          // the keyboard's text colour
     private val keep: Boolean,                     // false in incognito: the dictation is typed but not saved or shared
-    private val type: (String) -> Unit,            // types the text at the cursor
+    private val type: (String) -> Unit,            // the words are ready: the keyboard types them (or keeps them), also after the panel left
     private val close: () -> Unit,                 // the panel is done: show the keys again
 ) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
@@ -38,7 +38,8 @@ class VoicePanel(
 
     private var session: Session? = null
     private var failed = false                     // an error is on show; the panel stays until Close
-    private var gone = false                       // taken off the keyboard: nothing may be typed any more
+    private var gone = false                       // off the keyboard right now (it may come back while the words are worked out)
+    private var started = false                    // a panel talks once; put back on the keyboard it only shows its work
     private var startedAt = 0L
     private val stage = VoiceStage(context)
     private val title = label("", 700, 18f, ink)
@@ -73,17 +74,22 @@ class VoicePanel(
         buildTalk()
     }
 
+    /** True while this panel's dictation is listening or still being worked out. */
+    val busy get() = session != null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!gone) startTalking()
+        gone = false
+        if (!started) { started = true; startTalking() }
+        else if (session != null && stage.state == VoiceStage.State.WORKING) main.postDelayed(nextWord, WORD_MS)  // back while the words are worked out
     }
 
     override fun onDetachedFromWindow() {
         gone = true
         main.removeCallbacks(tick); main.removeCallbacks(nextWord)
-        // The keyboard went away. Mid-sentence: drop it. Already being worked out: let it finish, so it is in History.
-        val s = session; session = null
-        if (stage.state != VoiceStage.State.WORKING) s?.cancel()
+        // The keyboard went away (Back, the app, another box, rotation, a reload). Only Cancel drops a dictation:
+        // mid-sentence the talking stops here, and the words are worked out and handed to [type] as usual.
+        if (stage.state == VoiceStage.State.LISTENING) stopTalking()
         super.onDetachedFromWindow()
     }
 
@@ -121,24 +127,29 @@ class VoicePanel(
     }
 
     private fun onBirdTap() {
-        val s = session ?: return
         if (stage.state != VoiceStage.State.LISTENING) return
+        stopTalking()
+    }
+
+    /** Stops listening; the words are worked out and arrive in [done]. */
+    private fun stopTalking() {
+        val s = session ?: return
         stage.state = VoiceStage.State.WORKING
         working = WorkingWords.shuffled(context); workingAt = 0
         title.text = working[0]
         hint.text = ""
         main.removeCallbacks(tick)
-        main.postDelayed(nextWord, WORD_MS)
+        if (!gone) main.postDelayed(nextWord, WORD_MS)
         s.stop()
     }
 
-    /** The session ended: type what was heard (unless the panel left the keyboard or is showing an error). */
+    /** The session ended: hand over what was heard, on the keyboard or not (the keyboard decides where it goes). */
     private fun done(text: String) {
         session = null
         main.removeCallbacks(tick); main.removeCallbacks(nextWord)
-        if (gone || failed) return
-        if (text.isNotBlank()) type(text)
-        close()
+        if (failed) return
+        type(text)
+        if (!gone) close()
     }
 
     /** Cancel or Close: the keys come back at once; a recording still being wound up is thrown away. */

@@ -61,6 +61,13 @@ pub struct Rules {
     pub colon_at: f32,
     /// How sure it must be to take a capital away (a wrong one ruins a name).
     pub lower_at: f32,
+    /// How sure a 12-output model must be that a word was abandoned before `drop` may leave it out.
+    /// Absent: nothing is ever left out.
+    #[serde(default)]
+    pub drop_at: Option<f32>,
+    /// The lower chance enough for one or two words said again at once ("I I want"). Absent: `drop_at`.
+    #[serde(default)]
+    pub short_drop_at: Option<f32>,
 }
 
 /// "video." is the bare word "video" followed by a full stop. The model reads
@@ -378,6 +385,8 @@ mod tests {
         question_at: 0.7,
         colon_at: 0.9,
         lower_at: 0.8,
+        drop_at: None,
+        short_drop_at: None,
     };
 
     #[test]

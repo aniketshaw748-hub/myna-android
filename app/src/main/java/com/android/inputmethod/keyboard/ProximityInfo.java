@@ -6,7 +6,6 @@
 
 package com.android.inputmethod.keyboard;
 
-import android.graphics.Rect;
 import helium314.keyboard.latin.utils.Log;
 
 import androidx.annotation.NonNull;
@@ -181,14 +180,17 @@ public class ProximityInfo {
                 if (!needsProximityInfo(key)) {
                     continue;
                 }
-                final Rect hitBox = key.getHitBox();
-                sweetSpotCenterXs[infoIndex] = hitBox.exactCenterX();
-                sweetSpotCenterYs[infoIndex] = hitBox.exactCenterY();
+                // Myna: the decoder's sweet spots are taken from the key as drawn plus the gap below it (the hit box
+                // HeliBoard used to have), not from the hit box: hit boxes now share the vertical gap and the outer
+                // keys reach the keyboard's edges (MynaHitBox), which would move these centres (the old edge boxes
+                // already put "a" and "l" 10dp off). Same calibration as before for every key in the middle.
+                final int hitBoxWidth = key.getWidth() + key.getHorizontalGap();
+                final int hitBoxHeight = key.getHeight() + key.getVerticalGap();
+                sweetSpotCenterXs[infoIndex] = key.getX() + key.getWidth() / 2f;
+                sweetSpotCenterYs[infoIndex] = key.getY() + hitBoxHeight / 2f;
                 sweetSpotRadii[infoIndex] = defaultRadius;
-                final int row = hitBox.top / mMostCommonKeyHeight;
+                final int row = key.getY() / mMostCommonKeyHeight;
                 if (row < rows) {
-                    final int hitBoxWidth = hitBox.width();
-                    final int hitBoxHeight = hitBox.height();
                     final float hitBoxDiagonal = (float)Math.hypot(hitBoxWidth, hitBoxHeight);
                     sweetSpotCenterXs[infoIndex] +=
                             touchPositionCorrection.getX(row) * hitBoxWidth;

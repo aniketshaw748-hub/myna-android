@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Myna: the pressed enter key -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/key_background_normal_lxx_base_border" />
-    <!-- Workaround to always round the functional key -->
-    <corners android:radius="500dp" />
+    <corners android:radius="@dimen/myna_action_key_radius" />
 </shape>

@@ -189,6 +189,8 @@ object MynaAim {
     @JvmStatic
     fun onTap(code: Int, x: Int, y: Int, tapLayout: Int, isPrivate: Boolean) {
         if (code <= 0) return // shift, symbols, delete...: no text
+        MynaKeyTargets.onTyped(code) // "Bigger likely keys" notices a reassigned letter that is backspaced and retyped
+        MynaKept.onText(code) // punctuation ends the chain of kept words
         if (MynaAimOffsets.isLetterCode(code)) taps.add(code, x, y, tapLayout, isPrivate)
         else taps.clear()
     }
@@ -197,6 +199,7 @@ object MynaAim {
     @JvmStatic
     fun onDeleteInWord(wholeWord: Boolean) {
         if (wholeWord) taps.clear() else taps.deleteLast()
+        MynaKeyTargets.onDeleteInWord(wholeWord)
     }
 
     /**
@@ -207,6 +210,8 @@ object MynaAim {
     @JvmStatic
     fun onWordCommitted(committed: CharSequence, typed: CharSequence, isBatchMode: Boolean, mayLearn: Boolean) {
         adoptLoaded()
+        // the same held-back rule teaches the letter model of "Bigger likely keys" and whole-phrase suggestions
+        MynaKept.onWordCommitted(committed, typed, isBatchMode, mayLearn && personal)
         val samples = learner.capture()
         if (aimAssist && personal && mayLearn && adopted && !isBatchMode && taps.spells(typed, layout, Constants.NOT_A_COORDINATE))
             capture(committed, samples)
@@ -233,6 +238,7 @@ object MynaAim {
     fun onStartInput(isPrivate: Boolean) {
         session++
         sessionPrivate = isPrivate
+        MynaKept.onStartInput(isPrivate)
         if (isPrivate) onPrivacyChanged()
     }
 
@@ -241,6 +247,7 @@ object MynaAim {
     fun forgetPendingWord() {
         learner.forget()
         taps.clear()
+        MynaKept.forget()
     }
 
     /** Incognito or personalization was turned on / off: nothing typed so far may teach. */
@@ -248,6 +255,7 @@ object MynaAim {
     fun onPrivacyChanged() {
         learner.forget()
         taps.clear()
+        MynaKept.forget()
     }
 
     /**
@@ -259,6 +267,7 @@ object MynaAim {
     fun onEditorExit() {
         learner.forget()
         taps.clear()
+        MynaKept.forget()
     }
 
     /** Forget what was learned (back to the static correction), also on disk. */

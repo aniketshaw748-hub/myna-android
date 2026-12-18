@@ -33,6 +33,10 @@ android {
             if (forEmulator) abiFilters += "x86_64"
         }
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        // Myna: the GIF services' keys (MynaGif), from secrets.properties like POSTHOG_KEY, never in the public source.
+        // Without them the build works and the GIF page says that GIF search needs a key.
+        buildConfigField("String", "KLIPY_KEY", "\"${secrets.getProperty("KLIPY_KEY", "").replace("\"", "")}\"")
+        buildConfigField("String", "GIPHY_KEY", "\"${secrets.getProperty("GIPHY_KEY", "").replace("\"", "")}\"")
     }
 
     signingConfigs {

@@ -1,16 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/key_bottom_bevel_lxx_base" />
-            <!-- Workaround to always round the functional key -->
-            <corners android:radius="500dp" />
-        </shape>
-    </item>
-    <item android:bottom="1dp">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/key_background_normal_lxx_base_border" />
-            <corners android:radius="500dp" />
-        </shape>
-    </item>
-</layer-list>
+<!-- Myna: the pill, kept for the enter (action) key only: Myna's melon key. Functional keys now use the
+     8dp key shape (btn_keyboard_key_functional_rounded_base_border.xml). No bevel. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/key_background_normal_lxx_base_border" />
+    <corners android:radius="@dimen/myna_action_key_radius" />
+</shape>

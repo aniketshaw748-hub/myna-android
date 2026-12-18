@@ -70,6 +70,7 @@ object Analytics {
     private val keyboardSaveQueued = AtomicBoolean()
     private var queued = 0                          // lines in the queue file (worker thread only)
     private var nextSendAt = 0L                     // after a failed send: wait before trying again (worker only)
+    private var runningGen = -1                     // the switch generation of the task now running (worker only)
     private var failures = 0
     private var keyboardPrefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null   // held: Android keeps only a weak one
 
@@ -189,7 +190,7 @@ object Analytics {
         if (app == null) return
         if (pending.incrementAndGet() > PENDING_MAX) { pending.decrementAndGet(); return }
         val gen = generation.get()                  // work from before a switch change is dropped, even after a quick off/on
-        runCatching { io.execute { try { if (generation.get() == gen) guarded(work) } finally { pending.decrementAndGet() } } }
+        runCatching { io.execute { try { if (generation.get() == gen) { runningGen = gen; guarded(work) } } finally { runningGen = -1; pending.decrementAndGet() } } }
             .onFailure { pending.decrementAndGet() }
     }
 
@@ -269,8 +270,10 @@ object Analytics {
      * Stops before each batch if the switch was turned off; turning it off also cuts a send in progress.
      */
     private fun flushNow(c: Context) {
-        val gen = generation.get()
-        if (!optedIn) return
+        // The generation this task was submitted under, not the current one: after a quick off/on, a task that
+        // started before the off must not pick up the new generation and send the old queue before the purge.
+        val gen = runningGen
+        if (!optedIn || generation.get() != gen) return
         if (System.currentTimeMillis() < nextSendAt) return
         val f = queueFile(c)
         var all = lines(f)

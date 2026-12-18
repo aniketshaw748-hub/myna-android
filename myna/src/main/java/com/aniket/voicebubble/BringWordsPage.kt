@@ -80,7 +80,7 @@ class BringWordsPage(private val ui: Ui, private val host: Host) {
         view.removeAllViews()
         val s = state
         val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
-        column.addView(ui.pageTitle("Bring your words", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { host.back() }))
+        column.addView(ui.pageTitle("Bring your words", ui.roundButton(ui.icon(R.drawable.ic_myna_back)) { host.back() }))
 
         // the picture: hollow sample chips while waiting, the words themselves once they moved in
         val chips = if (s !is State.Moved) WordsImport.SAMPLE

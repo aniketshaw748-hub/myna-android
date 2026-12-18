@@ -26,6 +26,8 @@ public final class ResourceUtils {
 
     public static final float UNDEFINED_RATIO = -1.0f;
     public static final int UNDEFINED_DIMENSION = -1;
+    /** Myna: how much taller the keys get with the number row on (Gboard: about +20%) */
+    public static final float NUMBER_ROW_HEIGHT_FACTOR = 1.2f;
 
     private ResourceUtils() {
         // This utility class is not publicly instantiable.
@@ -78,7 +80,10 @@ public final class ResourceUtils {
 
     public static int getDefaultKeyboardHeight(final Resources res, final boolean showsNumberRow) {
         final DisplayMetrics dm = res.getDisplayMetrics();
-        final float keyboardHeight = res.getDimension(R.dimen.config_default_keyboard_height) * (showsNumberRow ? 1.33f : 1f);
+        // Myna: the number row used to multiply the 205.6dp default by 1.33 before the minimum (a share of the screen width)
+        // was applied, so on phones (where the minimum wins) it added only ~19dp. Gboard adds a whole row: 5 rows at 0.956 of the 4-row step,
+        // about +20%. Now the clamped 4-row height x 1.2, still no taller than the maximum (unless already taller).
+        final float keyboardHeight = res.getDimension(R.dimen.config_default_keyboard_height);
         final float maxKeyboardHeight = res.getFraction(
                 R.fraction.config_max_keyboard_height, dm.heightPixels, dm.heightPixels);
         float minKeyboardHeight = res.getFraction(
@@ -91,7 +96,9 @@ public final class ResourceUtils {
         }
         // Keyboard height will not exceed maxKeyboardHeight and will not be less than
         // minKeyboardHeight.
-        return (int)Math.max(Math.min(keyboardHeight, maxKeyboardHeight), minKeyboardHeight);
+        final float fourRows = Math.max(Math.min(keyboardHeight, maxKeyboardHeight), minKeyboardHeight);
+        if (!showsNumberRow) return (int) fourRows;
+        return (int) Math.max(Math.min(fourRows * NUMBER_ROW_HEIGHT_FACTOR, maxKeyboardHeight), fourRows);
     }
 
     public static boolean isValidFraction(final float fraction) {

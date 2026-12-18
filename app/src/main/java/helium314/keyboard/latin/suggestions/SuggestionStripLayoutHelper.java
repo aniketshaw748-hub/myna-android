@@ -219,6 +219,15 @@ final class SuggestionStripLayoutHelper {
      *         Negative integer if the word of the index shouldn't be shown on the suggestion strip.
      */
     private int getPositionInSuggestionStrip(int indexInSuggestedWords, SuggestedWords suggestedWords) {
+        // Myna: Myna's emoji suggestion always sits in the right-most slot (MynaEmojiSuggest puts it at the index
+        // that maps there, or last when fewer words came, so no word is moved by this)
+        if (MynaEmojiSuggest.isMynaEmoji(suggestedWords.getInfo(indexInSuggestedWords))) {
+            return mSuggestionsCountInStrip - 1;
+        }
+        // Myna: the strip's meme always sits in the left-most slot (MynaMemeStrip puts it at the index that maps there)
+        if (MynaMemeStrip.isMeme(suggestedWords.getInfo(indexInSuggestedWords))) {
+            return 0;
+        }
         SettingsValues settingsValues = Settings.getValues();
         boolean shouldOmitTypedWord = shouldOmitTypedWord(suggestedWords.getInputStyle(),
                 settingsValues.mGestureFloatingPreviewTextEnabled, true);
@@ -327,9 +336,20 @@ final class SuggestionStripLayoutHelper {
                 suggestedWords, mSuggestionsCountInStrip);
         final TextView centerWordView = mWordViews.get(mCenterPositionInStrip);
         final int stripWidth = stripView.getWidth();
+        // Myna: a meme (left) or an emoji (right) in the strip: the four layouts of MynaStripTiming / MynaStripSlots
+        final boolean mynaMeme = isMynaSpecial(0, suggestedWords, true);
+        final boolean mynaEmoji = isMynaSpecial(mSuggestionsCountInStrip - 1, suggestedWords, false);
+        if (mSuggestionsCountInStrip == 3 && (mynaMeme || mynaEmoji) && stripWidth > 0) {
+            mMoreSuggestionsAvailable = (wordCountToShow > mSuggestionsCountInStrip);
+            mynaLayoutSpecial(context, stripView, stripWidth, mynaMeme, mynaEmoji);
+            return startIndexOfMoreSuggestions;
+        }
         final int centerWidth = getSuggestionWidth(mCenterPositionInStrip, stripWidth);
-        if (wordCountToShow == 1 || getTextScaleX(centerWordView.getText(), centerWidth,
-                centerWordView.getPaint()) < MIN_TEXT_XSCALE) {
+        // Myna: an emoji alone (no word to show) keeps its right-most slot instead of taking the whole strip
+        final boolean mynaEmojiOnly = wordCountToShow == 1 && suggestedWords.size() > 0
+                && MynaEmojiSuggest.isMynaEmoji(suggestedWords.getInfo(suggestedWords.size() - 1));
+        if (!mynaEmojiOnly && (wordCountToShow == 1 || getTextScaleX(centerWordView.getText(), centerWidth,
+                centerWordView.getPaint()) < MIN_TEXT_XSCALE)) {
             // Layout only the most relevant suggested word at the center of the suggestion strip
             // by consolidating all slots in the strip.
             final int countInStrip = 1;
@@ -413,6 +433,61 @@ final class SuggestionStripLayoutHelper {
         wordView.setEnabled(!TextUtils.isEmpty(word)
                 || AccessibilityUtils.Companion.getInstance().isTouchExplorationEnabled());
         return wordView;
+    }
+
+    /** Myna: the word view at [position] holds the strip's meme ([meme]) or Myna's emoji. */
+    private boolean isMynaSpecial(final int position, final SuggestedWords words, final boolean meme) {
+        final Object tag = mWordViews.get(position).getTag();
+        if (!(tag instanceof Integer index) || index >= words.size()) return false;
+        final SuggestedWordInfo info = words.getInfo(index);
+        return meme ? MynaMemeStrip.isMeme(info) : MynaEmojiSuggest.isMynaEmoji(info);
+    }
+
+    /** Myna: the meme position's placeholder (SuggestionStripView draws the meme cell over it). */
+    public TextView mynaMemePlaceholder() { return mWordViews.get(0); }
+
+    /**
+     * Myna: lays out the strip with Myna's meme (left, fixed width), one or two words (never shrunk: a word that does
+     * not fit its half at full size leaves the strip and the best word takes the room), and Myna's emoji (right, fixed).
+     */
+    private void mynaLayoutSpecial(final Context context, final ViewGroup stripView, final int stripWidth,
+                                   final boolean meme, final boolean emoji) {
+        final float density = context.getResources().getDisplayMetrics().density;
+        final int[] wordPx = new int[3];
+        for (int p = 0; p < 3; p++) {
+            if ((p == 0 && meme) || (p == 2 && emoji)) continue;
+            final TextView v = mWordViews.get(p);
+            if (TextUtils.isEmpty(v.getText())) continue;
+            v.getPaint().setTextScaleX(1.0f);
+            wordPx[p] = getTextWidth(v.getText(), v.getPaint()) + mPadding;
+        }
+        final MynaStripTiming.Layout layout = MynaStripTiming.INSTANCE.layoutOf(emoji, meme);
+        final int memePx = (int) (MynaMemeStrip.INSTANCE.cellWidthDp() * density);
+        final MynaStripSlots.Plan plan = MynaStripSlots.INSTANCE.plan(layout, stripWidth, density, wordPx, memePx);
+        boolean lastWasWord = false;
+        for (int p = 0; p < 3; p++) {
+            final int w = plan.getWidthPx()[p];
+            if (w <= 0) continue;
+            final boolean special = (p == 0 && meme) || (p == 2 && emoji);
+            final TextView view;
+            if (p == 0 && meme) {
+                view = mWordViews.get(0);
+                view.setText(null);
+                view.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+                view.setEnabled(false); // the meme cell over it takes the touches
+            } else {
+                if (!special && lastWasWord) addDivider(stripView, mDividerViews.get(p));
+                view = layoutWord(context, p, Math.max(0, w - mPadding));
+            }
+            stripView.addView(view);
+            final ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp instanceof LinearLayout.LayoutParams llp) {
+                llp.weight = 0f;
+                llp.width = w;
+                llp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            }
+            lastWasWord = !special;
+        }
     }
 
     private void layoutDebugInfo(final int positionInStrip, final ViewGroup placerView,

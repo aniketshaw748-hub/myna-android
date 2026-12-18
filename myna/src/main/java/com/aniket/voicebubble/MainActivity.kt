@@ -34,7 +34,7 @@ import java.net.URL
 
 /**
  * The app. The first time it is the first-run [Onboarding] (download, microphone, keyboard, words, swipe,
- * screenshots, sharing). After that: Home, History, Words and Settings tabs.
+ * screenshots, sharing). After that: Home, History, Words, Vault and Settings tabs (the Vault: VaultTab).
  *
  * Myna types through its own keyboard (the bird key). The floating bird over other keyboards was removed in
  * 2.7: it needed an accessibility service, and Play Protect blocks such apps installed from a link.
@@ -44,7 +44,7 @@ class MainActivity : Activity() {
     private lateinit var content: FrameLayout
     private lateinit var tabBar: LinearLayout
 
-    private enum class Tab { HOME, HISTORY, WORDS, SETTINGS }
+    private enum class Tab { HOME, HISTORY, WORDS, VAULT, SETTINGS }
     private var tab = Tab.HOME
     private enum class Sub { WORKING_WORDS, BRING_WORDS }
     private var sub: Sub? = null                // a page opened from Settings, or none
@@ -57,10 +57,15 @@ class MainActivity : Activity() {
     private val onUpdate: (Updater.State) -> Unit = { runOnUiThread { render() } }
     private var onboarding: Onboarding? = null  // the first run, while it is on screen
     private var restoreScroll = 0               // where the page was scrolled before the screen was re-created
+    private var vaultTab: VaultTab? = null      // the Vault tab while it is the one shown
+    private var vaultState: Bundle? = null      // the Vault tab's saved state, until the tab is built again
+    private var awayForResult = false           // a picker or the camera is open for the Vault: leaving is not "leaving"
+    // the Vault's screen-off lock and idle timer live in the process (VaultSession, REVIEW-4 M7), not in this screen
 
     private companion object {
         const val ASK_PHOTOS = 2                // permission request: photos, for pasting screenshots
         const val PICK_WORDS = 7                // file picker: a word list to import
+        const val ASK_CONTACTS = 9              // permission request: contacts, for suggesting contact names
         // 1 (microphone) and 8 (the words zip) belong to Onboarding
 
         /**
@@ -124,6 +129,24 @@ class MainActivity : Activity() {
             addView(tabBar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         })
         receiveShared(intent)
+        receiveVault(intent)
+        VaultSession.screenShown()
+        vaultState = savedInstanceState?.getBundle("vault")   // a camera round trip or a photo on the save sheet
+    }
+
+    /** The keyboard's Vault page opened the app (Add, Show, Rename): the Vault tab, then that, once it is unlocked. */
+    private fun receiveVault(intent: Intent?) {
+        val action = intent?.getStringExtra(VaultTab.EXTRA_VAULT) ?: return
+        val id = intent.getStringExtra(VaultTab.EXTRA_ID)
+        intent.removeExtra(VaultTab.EXTRA_VAULT)
+        tab = Tab.VAULT; sub = null; shown = ""
+        render()
+        vaultTab?.openFromKeyboard(action, id)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        if (VaultSession.isOpen) VaultSession.touch()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -131,12 +154,14 @@ class MainActivity : Activity() {
         outState.putString("tab", tab.name)
         sub?.let { outState.putString("sub", it.name) }
         (content.getChildAt(0) as? ScrollView)?.let { outState.putInt("scroll", it.scrollY) }
+        vaultTab?.let { t -> outState.putBundle("vault", Bundle().also { t.saveState(it) }) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         receiveShared(intent)
+        receiveVault(intent)
     }
 
     /** A word list shared to Myna (Gboard: Export, then Myna). During setup it lands on the words page; later it imports quietly. */
@@ -163,6 +188,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        awayForResult = false
+        VaultSession.back()
         Updater.listen(onUpdate)
         onboarding?.resumed()
         bringWords?.resumed()
@@ -184,13 +211,22 @@ class MainActivity : Activity() {
     /** Leaving Myna with a freshly installed swipe library: restart once it's safe, so the keyboard loads it. */
     override fun onStop() {
         super.onStop()
+        // the Vault locks when Myna leaves the screen, except for its own picker, camera or unlock prompt
+        if (!isChangingConfigurations && !awayForResult && !VaultAuth.asking()) VaultSession.lock()
+        vaultTab?.onStop()
         if (swipeRestartPending && !isChangingConfigurations) {
             main.removeCallbacks(restartWhenIdle)
             main.postDelayed(restartWhenIdle, 1_000)
         }
     }
 
-    override fun onDestroy() { content.removeCallbacks(watchKeyboard); content.removeCallbacks(watchSpellCheck); super.onDestroy() }
+    override fun onDestroy() {
+        content.removeCallbacks(watchKeyboard); content.removeCallbacks(watchSpellCheck)
+        vaultTab?.stop(recreating = isChangingConfigurations)
+        // the last Vault screen gone (not a rotation): locked, unless a picker or the camera is out (bounded grace)
+        VaultSession.screenGone(isChangingConfigurations)
+        super.onDestroy()
+    }
 
     /** The keyboard chooser is a system dialog over this screen: when it closes, look again. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -200,6 +236,11 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         onboarding?.let { it.onPermissions(requestCode); render(); return }
+        if (requestCode == ASK_CONTACTS) {
+            // granted: the switch goes on now; refused: it stays off (the keyboard never reads contacts without it)
+            if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+                Keyboard.link?.contactNames = true
+        }
         if (requestCode == ASK_PHOTOS && !ScreenshotAccess.granted(this)) {
             // Refused, or only "selected photos": Android will not ask again by itself, so open the app's permissions.
             if (!shouldShowRequestPermissionRationale(ScreenshotAccess.permission)) {
@@ -213,6 +254,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (vaultTab?.onResult(requestCode, resultCode == RESULT_OK, data) == true) return
         if (requestCode == Onboarding.PICK_ZIP) { onboarding?.onWordsFile(if (resultCode == RESULT_OK) data?.data else null); return }
         val uri = data?.data
         if (requestCode != PICK_WORDS || resultCode != RESULT_OK || uri == null) return
@@ -222,6 +264,7 @@ class MainActivity : Activity() {
     /** Back inside the app: a page opened from Settings goes back to Settings, the other tabs go to Home. True if there was somewhere to go back to. */
     private fun goBack(): Boolean {
         onboarding?.let { return it.back() }
+        if (sub == null && tab == Tab.VAULT && vaultTab?.back() == true) return true
         when {
             sub != null -> sub = null
             tab != Tab.HOME -> tab = Tab.HOME
@@ -279,9 +322,11 @@ class MainActivity : Activity() {
             tab == Tab.SETTINGS -> "settings|$update|${st.phase == Updater.Phase.IDLE}|${canSelfUpdate()}|${ScreenshotAccess.granted(this)}|${swipeState()}|${keyboardChosen()}|${SpellCheck.isMynas(this)}"
             else -> "$tab|$update|$keyboard|${canSelfUpdate()}"
         }
+        secureVault(sub == null && tab == Tab.VAULT)
         if (key != shown) {
             shown = key
             historyPage?.stop(); historyPage = null
+            if (tab != Tab.VAULT || sub != null) { vaultTab?.stop(); vaultTab = null }
             if (sub != Sub.BRING_WORDS) bringWords = null
             content.removeAllViews()
             when {
@@ -291,6 +336,7 @@ class MainActivity : Activity() {
                 tab == Tab.HOME -> content.addView(scroll(buildHome()))
                 tab == Tab.HISTORY -> content.addView(HistoryPage(ui).also { historyPage = it }.view())
                 tab == Tab.WORDS -> content.addView(scroll(WordsPage(ui).view()))
+                tab == Tab.VAULT -> content.addView(vaultPage().view())
             }
             if (restoreScroll > 0) {
                 val y = restoreScroll; restoreScroll = 0
@@ -298,8 +344,28 @@ class MainActivity : Activity() {
             }
             buildTabs(visible = sub == null)
         }
+        if (tab == Tab.VAULT && sub == null) vaultTab?.refresh()
         if (tab == Tab.SETTINGS && sub == null) showFooter(st)
         claimBack(sub != null || tab != Tab.HOME)
+    }
+
+    private fun vaultPage(): VaultTab = vaultTab ?: VaultTab(ui, object : VaultTab.Host {
+        override fun startForResult(i: Intent, code: Int): Boolean = try {
+            awayForResult = true
+            VaultSession.away()
+            @Suppress("DEPRECATION") startActivityForResult(i, code); true
+        } catch (e: Exception) { awayForResult = false; VaultSession.back(); false }
+        override fun showTabs(visible: Boolean) { tabBar.visibility = if (visible) View.VISIBLE else View.GONE }
+    }).also { vaultTab = it; it.start(); vaultState?.let { s -> it.restoreState(s) }; vaultState = null }
+
+    /**
+     * While the Vault tab shows: no screenshots or screen recording of the window (FLAG_SECURE), and a blank card in
+     * Recents (Android 13+; FLAG_SECURE does it before that). Off again on the other tabs.
+     */
+    private fun secureVault(on: Boolean) {
+        if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!on)
     }
 
     private fun scroll(v: View) = ScrollView(this).apply {
@@ -312,7 +378,8 @@ class MainActivity : Activity() {
         tabBar.visibility = if (visible) View.VISIBLE else View.GONE
         if (!visible) return
         for ((t, label, icon) in listOf(Triple(Tab.HOME, "Home", Mark.Kind.HOME), Triple(Tab.HISTORY, "History", Mark.Kind.CLOCK),
-            Triple(Tab.WORDS, "Words", Mark.Kind.WORDS), Triple(Tab.SETTINGS, "Settings", Mark.Kind.GEAR))) {
+            Triple(Tab.WORDS, "Words", Mark.Kind.WORDS), Triple(Tab.VAULT, "Vault", Mark.Kind.VAULT),
+            Triple(Tab.SETTINGS, "Settings", Mark.Kind.GEAR))) {
             val on = t == tab
             tabBar.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -392,7 +459,7 @@ class MainActivity : Activity() {
             if (Analytics.enabled(this)) "On. Counts like how fast dictation is. Never your words or voice" else "Off. Nothing is sent",
             ui.switch(Analytics.enabled(this)) { Analytics.setEnabled(this, it); shown = ""; render() })
         if (forgetting) shareRows += ui.setting("Deleting what you shared", "Takes about half a minute")
-        else if (count > 0) shareRows += ui.setting("Delete everything I shared", right = View(this).apply { background = Mark(Mark.Kind.CROSS, ui.dp) }
+        else if (count > 0) shareRows += ui.setting("Delete everything I shared", right = View(this).apply { background = ui.icon(R.drawable.ic_myna_delete) }
             .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(24), ui.px(24)) }) { confirmForget() }
         column.addView(ui.group(*shareRows.toTypedArray()))
 
@@ -422,6 +489,13 @@ class MainActivity : Activity() {
             }),
             ui.setting("Hinglish too", "Suggest and correct Hinglish alongside English",
                 ui.switch(Keyboard.link?.hinglish == true) { Keyboard.link?.hinglish = it; Analytics.setting("hinglish", it) }),
+            ui.setting("Names from contacts", if (Keyboard.link?.contactNames == true) "On. Suggests the names in your contacts"
+                else "Off. Turn on to suggest your contacts' names (asks for contacts)",
+                ui.switch(Keyboard.link?.contactNames == true) { on ->
+                    if (on && checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), ASK_CONTACTS)
+                    else { Keyboard.link?.contactNames = on; shown = ""; render() }
+                }),
             ui.setting("Bring your words", "From your old keyboard or WhatsApp", chevron()) { sub = Sub.BRING_WORDS; render() },
             swipeRow(),
         ))
@@ -429,6 +503,10 @@ class MainActivity : Activity() {
         column.addView(ui.group(
             ui.setting("Buzz on start and stop", right = ui.switch(prefs.buzz) { prefs.buzz = it }),
             ui.setting("Remove um and uh", right = ui.switch(prefs.removeFillers) { prefs.removeFillers = it }),
+            ui.setting("Leave out filler “like”",
+                "Only where it is a filler: “and like the files” becomes “and the files”. “I like it” and “looks like” stay.",
+                ui.switch(prefs.leaveOutLike) { prefs.leaveOutLike = it }),
+            ui.setting("Expressive mode", "CAPS for shouts, … for whispers", ui.switch(prefs.expressive) { prefs.expressive = it }),
             ui.setting("Words while it works", WorkingWords.list(this).take(3).joinToString(", ") + "…", chevron()) {
                 sub = Sub.WORKING_WORDS; render()
             },
@@ -441,7 +519,7 @@ class MainActivity : Activity() {
                 prefs.keepDays = keep[it]; Thread { History.prune(applicationContext) }.start()
             }),
             ui.setting("Save the audio", if (mb < 1) "Under 1 MB used" else "%.0f MB used".format(mb), ui.switch(prefs.saveAudio) { prefs.saveAudio = it }),
-            ui.setting("Clear history", right = View(this).apply { background = Mark(Mark.Kind.CROSS, ui.dp) }
+            ui.setting("Clear history", right = View(this).apply { background = ui.icon(R.drawable.ic_myna_delete) }
                 .also { it.layoutParams = LinearLayout.LayoutParams(ui.px(24), ui.px(24)) }) { confirmClear() },
         ))
 
@@ -469,7 +547,7 @@ class MainActivity : Activity() {
     /** The words Myna shows while it turns your voice into text: add your own, remove any, or go back to Myna's. */
     private fun buildWorkingWords(): View {
         val column = ui.column(20).apply { setPadding(ui.px(20), 0, ui.px(20), ui.px(26)) }
-        column.addView(ui.pageTitle("While it works", ui.roundButton(Mark(Mark.Kind.BACK, ui.dp)) { sub = null; render() }))
+        column.addView(ui.pageTitle("While it works", ui.roundButton(ui.icon(R.drawable.ic_myna_back)) { sub = null; render() }))
         column.addView(ui.text("Myna shows one of these while it turns your voice into text. Make the list yours.", 500, 15f,
             Brand.text(205)), ui.lp(bottom = 14))
         val reset = ui.outlineButton("Use Myna's own words") { WorkingWords.reset(this); shown = ""; render() }

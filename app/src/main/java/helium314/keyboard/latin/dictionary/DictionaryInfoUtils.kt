@@ -98,7 +98,7 @@ object DictionaryInfoUtils {
         val relativeDirectoryName = replaceFileNameDangerousCharacters(locale.toLanguageTag())
         val absoluteDirectoryName = getWordListCacheDirectory(context) + File.separator + relativeDirectoryName
         val directory = File(absoluteDirectoryName)
-        if (!directory.exists() && !directory.mkdirs()) {
+        if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory) { // Myna: another thread may just have made it
             Log.e(TAG, "Could not create the directory for locale $locale")
             return null
         }
@@ -143,12 +143,27 @@ object DictionaryInfoUtils {
     fun extractAssetsDictionary(dictionaryFileName: String, locale: Locale, context: Context): File? {
         val cacheDir = getCacheDirectoryForLocale(locale, context) ?: return null
         val targetFile = File(cacheDir, "${dictionaryFileName.substringBefore("_")}.dict")
+        // Myna: written beside the locale folders (which list every file in them as a dictionary) and moved into place
+        // in one step: a second load running at the same time (two resetDictionaries at first start) used to find the
+        // half-written file, fail to read it and delete it, and English came up without its main dictionary
+        val root = File(getWordListCacheDirectory(context))
+        // a copy cut off by a process kill is left over: gone once it is clearly not being written any more
+        root.listFiles { f -> f.name.startsWith(".extracting-$dictionaryFileName-")
+                && f.lastModified() < System.currentTimeMillis() - 10 * 60 * 1000 }?.forEach { it.delete() }
+        val tmp = File(root, ".extracting-${dictionaryFileName}-${Thread.currentThread().id}-${System.nanoTime()}")
         try {
             FileUtils.copyStreamToNewFile(
-                context.assets.open(ASSETS_DICTIONARY_FOLDER + File.separator + dictionaryFileName),
-                targetFile
+                context.assets.open("$ASSETS_DICTIONARY_FOLDER/$dictionaryFileName"), // Myna: asset paths always use /
+                tmp
             )
-        } catch (e: IOException) {
+            java.nio.file.Files.move(tmp.toPath(), targetFile.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: Exception) { // IOException, or an UnsupportedOperationException for the atomic move
+            val extractedLength = tmp.length()
+            tmp.delete()
+            // another extraction of the same file put it in place first (some file systems refuse to replace a file
+            // that is being replaced at the same moment): that one is just as good
+            if (extractedLength > 0 && targetFile.isFile && targetFile.length() == extractedLength) return targetFile
             Log.e(TAG, "Could not extract assets dictionary $dictionaryFileName", e)
             return null
         }

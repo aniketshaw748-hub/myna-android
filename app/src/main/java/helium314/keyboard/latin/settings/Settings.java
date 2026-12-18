@@ -76,6 +76,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_VIBRATE_IN_DND_MODE = "vibrate_in_dnd_mode";
     public static final String PREF_SOUND_ON = "sound_on";
     public static final String PREF_SUGGEST_EMOJIS = "suggest_emojis";
+    public static final String PREF_MYNA_EMOJI_MOOD = "myna_emoji_mood"; // Myna: the emoji matches the tone of the sentence (MynaTone)
+    public static final String PREF_MYNA_MOOD_MODEL = "myna_mood_model"; // Myna: the tone comes from the on-device mood model (MynaMood)
     public static final String PREF_INLINE_EMOJI_SEARCH = "inline_emoji_search";
     public static final String PREF_SHOW_EMOJI_DESCRIPTIONS = "show_emoji_descriptions";
     public static final String PREF_POPUP_ON = "popup_on";
@@ -86,6 +88,8 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
     public static final String PREF_MYNA_BIGGER_LIKELY_KEYS = "myna_bigger_likely_keys"; // Myna
     public static final String PREF_AUTOCORRECT_SHORTCUTS = "autocorrect_shortcuts";
     public static final String PREF_BACKSPACE_REVERTS_AUTOCORRECT = "backspace_reverts_autocorrect";
+    public static final String PREF_MYNA_PUNCTUATION_MOVES_SPACE = "myna_punctuation_moves_space"; // Myna
+    public static final String PREF_MYNA_CAREFUL_AUTOCORRECT = "myna_careful_autocorrect"; // Myna
     public static final String PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION = "autocorrect_capitalized_suggestion";
     public static final String PREF_CENTER_SUGGESTION_TEXT_TO_ENTER = "center_suggestion_text_to_enter";
     public static final String PREF_SHOW_SUGGESTIONS = "show_suggestions";

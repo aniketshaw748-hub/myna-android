@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "picture_pin" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M4.06,6.9L15.2,6.9L14.94,7.28Q14.28,8.21 14.7,8.96L14.53,8.96Q14.02,8.79 13.34,8.79Q12.66,8.79 12.16,8.96L4.68,8.96C4.34,8.96 4.06,9.24 4.06,9.58L4.06,17.42C4.06,17.46 4.07,17.49 4.07,17.53Q4.09,17.44 4.15,17.37L7.95,12.58Q8.07,12.42 8.22,12.41Q8.36,12.39 8.53,12.52Q8.56,12.54 8.59,12.58L11.02,15.53L12.54,14.01Q12.9,14.09 13.34,14.09Q13.4,14.09 13.46,14.09L16.33,17.35Q16.4,17.43 16.43,17.5C16.44,17.47 16.44,17.45 16.44,17.42L16.44,10.24Q17.35,10.45 18.05,9.46L18.5,8.82C18.5,8.87 18.5,8.91 18.5,8.96L18.5,18.04C18.5,19.18 17.58,20.1 16.44,20.1L4.06,20.1C2.92,20.1 2,19.18 2,18.04L2,8.96C2,7.82 2.92,6.9 4.06,6.9Z" />
+    <path
+        android:name="accent"
+        android:fillColor="?attr/mynaIconAccent"
+        android:fillType="evenOdd"
+        android:pathData="M22.51,4.65C21.77,5.72 20.41,6.1 19.24,5.67L17.07,8.77C16.91,8.99 16.6,9.05 16.37,8.89L16.04,8.66C15.82,8.5 15.76,8.19 15.92,7.97L18.09,4.86C17.28,3.92 17.18,2.51 17.93,1.44C18.81,0.17 20.56,-0.14 21.83,0.75C23.09,1.64 23.4,3.38 22.51,4.65ZM14.99,11.44C14.99,12.35 14.26,13.09 13.34,13.09C12.43,13.09 11.69,12.35 11.69,11.44C11.69,10.53 12.43,9.79 13.34,9.79C14.26,9.79 14.99,10.53 14.99,11.44Z" />
+</vector>

@@ -1,15 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@color/key_bottom_bevel_lxx_base" />
-            <corners android:radius="10dp" />
-        </shape>
-    </item>
-    <item android:bottom="1dp">
-        <shape android:shape="rectangle">
-            <solid android:color="@color/key_background_normal_lxx_base_border" />
-            <corners android:radius="10dp" />
-        </shape>
-    </item>
-</layer-list>
+<!-- Myna: every key (letters, space, shift, delete, ?123, comma, period, emoji, number pads) has the same 8dp
+     corner, and no 1dp grey bevel under it any more: the keys stand off the background by colour, as on Gboard. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/key_background_normal_lxx_base_border" />
+    <corners android:radius="@dimen/myna_key_radius" />
+</shape>

@@ -26,6 +26,30 @@ object MynaKeyTargetsMath {
 
     /** Score of a letter [dx], [dy] key sizes from the tap with language log-probability [logP]. */
     fun score(dx: Float, dy: Float, logP: Float): Float = -(dx * dx + dy * dy) / (2 * SIGMA * SIGMA) + LAMBDA * logP
+
+    /**
+     * Nats by which the border tap must favour a neighbour over the key under it before the neighbour is typed (a
+     * clear margin, not any gain). Chosen with `design/gboard-parity/bench/kt_learn_bench.py`.
+     */
+    const val MARGIN = 1.0f
+
+    /**
+     * How much better the neighbour [dxN], [dyN] key sizes away with language log-probability [logPN] explains the tap
+     * than the key under it ([dxK], [dyK], [logPK]), the language term weighted by [LAMBDA] times [strength] (the
+     * self-correction, 0..1). The neighbour is typed only when this exceeds [MARGIN].
+     */
+    fun gain(dxN: Float, dyN: Float, logPN: Float, dxK: Float, dyK: Float, logPK: Float, strength: Float): Float =
+        (dxK * dxK + dyK * dyK - dxN * dxN - dyN * dyN) / (2 * SIGMA * SIGMA) + LAMBDA * strength * (logPN - logPK)
+
+    /**
+     * Whether a tap while no word is being composed may be judged as the first letter of a word. Only in a box that
+     * composes words ([fieldComposes]: suggestions on) and only at a real word start: the cursor position is known
+     * ([cursorKnown]) and the character before it ([codePointBefore], negative at the start of the box) is not a letter
+     * or digit. Usernames, UPI ids, codes, no-suggestion search boxes, and the middle of a word the keyboard is not
+     * composing ("rohit" typed in such a box) always get the key under the finger.
+     */
+    fun mayGuessWordStart(fieldComposes: Boolean, cursorKnown: Boolean, codePointBefore: Int): Boolean =
+        fieldComposes && cursorKnown && (codePointBefore < 0 || !Character.isLetterOrDigit(codePointBefore))
 }
 
 /**
@@ -69,6 +93,37 @@ class MynaPrefixTable private constructor(
 
         /** Most distinct (prefix, next letter) pairs a table may hold: 12 bytes each, twice, so at most ~7 MB. */
         const val MAX_NODES = 300_000
+
+        private const val FILE_MAGIC = 0x4d594c54 // "MYLT"
+        /** Bumped whenever the table's layout or how it is built changes: an older file is rebuilt. */
+        const val FILE_FORMAT = 1
+
+        /**
+         * The table in [bytes] ([toBytes]) if it was built from [key] and is whole; null for any other file (another
+         * key or format, cut, corrupt, unsorted): the caller rebuilds. Never throws.
+         */
+        fun fromBytes(bytes: ByteArray, key: String): MynaPrefixTable? = runCatching {
+            val b = java.nio.ByteBuffer.wrap(bytes)
+            if (bytes.size < 4 * 5 + 8 || b.getInt() != FILE_MAGIC || b.getInt() != FILE_FORMAT) return null
+            val kLen = b.getInt()
+            if (kLen < 0 || kLen > 4096 || kLen > b.remaining()) return null
+            val k = ByteArray(kLen).also { b.get(it) }
+            if (String(k, Charsets.UTF_8) != key) return null
+            val prefixes = b.getInt()
+            val children = b.getInt()
+            if (prefixes !in 1..MAX_NODES || children !in 1..MAX_NODES) return null
+            if (bytes.size.toLong() != b.position() + prefixes * 12L + children * 12L + 8) return null
+            val crc = java.util.zip.CRC32()
+            crc.update(bytes, 0, bytes.size - 8)
+            if (java.nio.ByteBuffer.wrap(bytes, bytes.size - 8, 8).getLong() != crc.value) return null
+            val prefixKeys = LongArray(prefixes); b.asLongBuffer().get(prefixKeys); b.position(b.position() + prefixes * 8)
+            val totals = FloatArray(prefixes); b.asFloatBuffer().get(totals); b.position(b.position() + prefixes * 4)
+            val childKeys = LongArray(children); b.asLongBuffer().get(childKeys); b.position(b.position() + children * 8)
+            val weights = FloatArray(children); b.asFloatBuffer().get(weights)
+            for (i in 1 until prefixes) if (prefixKeys[i] <= prefixKeys[i - 1]) return null // binary search needs order
+            for (i in 1 until children) if (childKeys[i] <= childKeys[i - 1]) return null
+            MynaPrefixTable(prefixKeys, totals, childKeys, weights)
+        }.getOrNull()
 
         /** Whether [word] can go into a table: a-z only (case aside), not empty. */
         @JvmStatic
@@ -134,6 +189,25 @@ class MynaPrefixTable private constructor(
 
     /** Words' prefixes known to the table. */
     val size: Int get() = prefixKeys.size
+
+    /**
+     * The table as the bytes of its cache file (MynaKeyTargets): a header with [key] (what it was built from), the
+     * four arrays, and a CRC32 of everything before it. [fromBytes] reads it back.
+     */
+    fun toBytes(key: String): ByteArray {
+        val k = key.toByteArray(Charsets.UTF_8)
+        val n = 4 * 4 + k.size + 4 + prefixKeys.size * 12 + childKeys.size * 12 + 8
+        val b = java.nio.ByteBuffer.allocate(n)
+        b.putInt(FILE_MAGIC).putInt(FILE_FORMAT).putInt(k.size).put(k).putInt(prefixKeys.size).putInt(childKeys.size)
+        b.asLongBuffer().put(prefixKeys); b.position(b.position() + prefixKeys.size * 8)
+        b.asFloatBuffer().put(totals); b.position(b.position() + totals.size * 4)
+        b.asLongBuffer().put(childKeys); b.position(b.position() + childKeys.size * 8)
+        b.asFloatBuffer().put(weights); b.position(b.position() + weights.size * 4)
+        val crc = java.util.zip.CRC32()
+        crc.update(b.array(), 0, b.position())
+        b.putLong(crc.value)
+        return b.array()
+    }
 
     /** ln P(letter [letter] (0..25) | prefix [prefixKey]), smoothed; NaN when the prefix is unknown. */
     fun logP(prefixKey: Long, letter: Int): Float {

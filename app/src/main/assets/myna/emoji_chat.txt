@@ -1,0 +1,730 @@
+# Myna chat triggers: trigger|emoji emoji ... (best first). A trigger is one to three words, lower case.
+# English chat words and Hinglish (Hindi in English letters). Hand-written for Myna (GPL-3.0 like the app).
+# Words that repeat letters ("lolll", "yaaar", "hahaha") are matched after squeezing the repeats (MynaEmojiIndex).
+# Laughing and jokes
+lol|😂 🤣 😆
+lmao|🤣 😂 💀
+lmfao|🤣 😂
+rofl|🤣 😂
+haha|😂 😆 🤣
+hehe|😁 😆 🤭
+hihi|🤭 😁
+xd|😆 🤣
+funny|😂 🤣
+joke|😂 🤡
+jk|😜 😂
+kidding|😜 😂
+dead|💀 😂
+dying|💀 😂
+hilarious|🤣 😂
+comedy|😂 🎭
+prank|😜 🤡
+sarcasm|🙃 😏
+lame|🙄 😒
+# Hinglish laughing
+hasi|😂 😆
+hasna|😂
+pagal|🤪 😂
+paagal|🤪 😂
+bakwas|🙄 😒
+bakchodi|😂 🤡
+majak|😂 😜
+mazak|😂 😜
+mazaak|😂 😜
+# Love and affection
+love|❤️ 😍 🥰
+loves|❤️ 😍
+loving|❤️ 🥰
+love you|❤️ 😘 🥰
+i love|❤️ 😍
+luv|❤️ 😘
+ily|❤️ 😘
+miss you|🥺 ❤️ 😢
+missing you|🥺 ❤️
+crush|😍 🥰
+babe|😘 ❤️
+baby|😘 👶
+bae|😘 ❤️
+darling|😘 ❤️
+sweetheart|😘 ❤️
+jaan|❤️ 😘
+jaanu|❤️ 😘
+pyaar|❤️ 😍
+pyar|❤️ 😍
+ishq|❤️ 😍
+mohabbat|❤️ 😍
+dil|❤️ 💕
+kiss|😘 💋
+kisses|😘 💋
+muah|😘 💋
+hug|🤗 🫂
+hugs|🤗 🫂
+cute|🥰 😍 🥺
+pretty|😍 🥰
+beautiful|😍 ✨
+gorgeous|😍 🔥
+handsome|😍 😎
+sundar|😍 ✨
+khubsurat|😍 ✨
+romantic|😍 🌹
+date|🌹 ❤️
+valentine|💝 ❤️
+anniversary|💑 ❤️ 🎉
+wedding|💍 👰 🎉
+shaadi|💍 🎉 👰
+marriage|💍 💑
+engaged|💍 🎉
+engagement|💍 🎉
+proposal|💍 🌹
+breakup|💔 😢
+heartbreak|💔 😭
+# Thanks, sorry, please
+thanks|🙏 😊
+thank you|🙏 😊
+thank u|🙏 😊
+thankyou|🙏 😊
+thx|🙏
+ty|🙏
+tysm|🙏 😊
+thnx|🙏
+shukriya|🙏 😊
+shukria|🙏 😊
+dhanyavaad|🙏
+dhanyawad|🙏
+dhanyavad|🙏
+grateful|🙏 🥹
+blessed|🙏 😇
+sorry|😔 🙏
+sry|😔
+sorryy|🥺 😔
+apologies|🙏 😔
+maaf|🙏 😔
+maafi|🙏 😔
+please|🙏 🥺
+pls|🙏 🥺
+plz|🙏 🥺
+plzz|🙏 🥺
+pleasee|🥺 🙏
+kripya|🙏
+namaste|🙏
+namaskar|🙏
+pranam|🙏
+jai shree ram|🙏 🚩
+ram ram|🙏
+radhe radhe|🙏
+sat sri akal|🙏
+salaam|🙏
+salam|🙏
+assalamualaikum|🙏
+# Greetings
+hi|👋 😊
+hii|👋 😊
+hello|👋 😊
+hey|👋 😊
+heyy|👋 😁
+yo|👋 😎
+bye|👋 😊
+byee|👋
+goodbye|👋
+see you|👋 😊
+cya|👋
+tata|👋
+alvida|👋
+good morning|☀️ 🌞 😊
+gm|☀️ 🌞
+morning|☀️ 🌞
+suprabhat|☀️ 🙏
+good afternoon|🌤️ 😊
+good evening|🌆 😊
+good night|🌙 😴 💤
+gn|🌙 😴
+night|🌙 😴
+shubh ratri|🌙 😴
+sweet dreams|😴 💤 🌙
+sleep|😴 💤
+sleepy|😴 🥱
+neend|😴 💤
+sona|😴 💤
+so ja|😴 🌙
+tired|😩 😴
+thak gaya|😩 😴
+thak gayi|😩 😴
+thaka|😩
+welcome|🤗 🙏
+swagat|🙏 🤗
+how are you|😊 🤗
+kaise ho|😊 🤗
+kaisi ho|😊 🤗
+kya haal|😊 🤗
+# Celebration and wishes
+happy birthday|🎂 🎉 🥳
+birthday|🎂 🎉 🥳
+bday|🎂 🎉
+hbd|🎂 🎉 🥳
+janamdin|🎂 🎉
+janmdin|🎂 🎉
+janmadin|🎂 🎉
+janamdin mubarak|🎂 🎉
+congrats|🎉 👏 🥳
+congratulations|🎉 👏 🥳
+congo|🎉 👏
+badhai|🎉 👏
+badhaai|🎉 👏
+mubarak|🎉 🥳
+mubarak ho|🎉 🥳
+celebrate|🎉 🥳
+celebration|🎉 🥳 🎊
+party|🎉 🥳 🍻
+partyy|🥳 🎉
+cheers|🥂 🍻
+happy new year|🎆 🎉 🥳
+new year|🎆 🎉
+merry christmas|🎄 🎅 🎁
+christmas|🎄 🎅
+xmas|🎄 🎅
+happy diwali|🪔 🎆 ✨
+diwali|🪔 🎆 ✨
+deepavali|🪔 ✨
+holi|🎨 🌈
+happy holi|🎨 🌈
+eid|🌙 ✨
+eid mubarak|🌙 ✨ 🤗
+rakhi|🎀 ❤️
+raksha bandhan|🎀 ❤️
+ganpati|🙏 🌺
+durga puja|🙏 🌺
+navratri|💃 🙏
+pongal|🍚 🌾
+onam|🌺 🍌
+lohri|🔥 🎉
+festival|🎉 ✨
+tyohar|🎉 ✨
+gift|🎁
+gifts|🎁
+present|🎁
+surprise|🎁 😲
+cake|🎂 🍰
+graduation|🎓 🎉
+graduated|🎓 🎉
+result|📊 🤞
+results|📊 🤞
+passed|🎉 🥳
+pass|🎉 👍
+topper|🏆 🥇
+winner|🏆 🥇
+won|🏆 🎉
+win|🏆 🎉
+jeet|🏆 🎉
+jeet gaye|🏆 🎉
+champion|🏆 🥇
+# Reactions
+omg|😱 😲
+oh my god|😱 😲
+wow|😮 🤩
+woww|🤩 😮
+whoa|😲
+amazing|🤩 🔥
+awesome|🔥 🤩 😎
+cool|😎 🆒
+nice|👌 😊
+great|👍 😊
+good|👍 😊
+very good|👍 👌
+gud|👍
+best|👌 🔥
+perfect|💯 👌
+excellent|👌 💯
+superb|👌 🔥
+super|🔥 👌
+brilliant|🌟 👏
+fantastic|🤩 👏
+fabulous|✨ 🤩
+legend|🐐 👑
+goat|🐐 👑
+king|👑
+queen|👑 👸
+boss|😎 👑
+slay|💅 🔥
+lit|🔥 🎉
+fire|🔥
+hot|🔥 🥵
+epic|🔥 🤯
+crazy|🤪 😜
+insane|🤯 🔥
+mind blown|🤯
+shocked|😲 😱
+shock|😲 😱
+surprised|😮 😲
+cringe|😬
+awkward|😬 😅
+oops|😅 🙈
+ouch|🤕 😣
+yay|🥳 🎉
+yayy|🥳 🎉
+yippee|🥳 🎉
+hurray|🎉 🙌
+hooray|🎉 🙌
+yes|👍 ✅
+yess|🙌 👍
+yeah|👍 😁
+yep|👍
+yup|👍
+sure|👍 👌
+ok|👍 👌
+okay|👍 👌
+okk|👍 👌
+okie|👍 😊
+k|👍
+kk|👍
+done|✅ 👍
+noted|📝 👍
+agreed|🤝 👍
+deal|🤝
+no|🙅 ❌
+nope|🙅 ❌
+nah|🙅
+never|🙅 ❌
+not sure|🤔 🤷
+idk|🤷
+dunno|🤷
+whatever|🙄 🤷
+hmm|🤔
+hmmm|🤔
+thinking|🤔 💭
+think|🤔 💭
+confused|😕 🤔
+why|🤔 😩
+what|🤔 😲
+wtf|😳 🤯
+wth|😳 🤯
+damn|😳 🔥
+dang|😳
+ugh|😩 🙄
+meh|😐 🤷
+sigh|😮‍💨 😔
+facepalm|🤦
+smh|🤦 🙄
+lmk|🤔 👀
+brb|🏃 ⏳
+omw|🏃 🚗
+on my way|🏃 🚗
+gg|🎮 👏
+wp|👏
+fyi|📝 👀
+btw|💭
+imo|💭
+# Hinglish reactions
+accha|👍 😊
+acha|👍 😊
+achha|👍 😊
+achcha|👍 😊
+theek hai|👍 👌
+thik hai|👍 👌
+theek|👍
+thik|👍
+haan|👍 ✅
+haa|👍
+han|👍
+ha|👍
+haanji|👍 🙏
+ji|🙏
+ji haan|👍 🙏
+nahi|🙅 ❌
+nahin|🙅 ❌
+na|🙅
+mat|🙅
+bas|✋ 😌
+chalo|👍 🏃
+chal|👍 🏃
+chalega|👍 👌
+chalta hai|🤷 👍
+koi baat nahi|🤗 👍
+koi nahi|🤗 👍
+kya baat|🔥 👏 😍
+kya baat hai|🔥 👏
+kya|🤔 😲
+kyu|🤔
+kyun|🤔
+kaise|🤔
+kab|🤔 ⏰
+kaha|🤔 📍
+kahan|🤔 📍
+sahi|👌 💯
+sahi hai|👌 💯
+ekdum|💯 👌
+ekdam|💯 👌
+ekdum sahi|💯 👌
+mast|😎 🔥 👌
+zabardast|🔥 👏
+jabardast|🔥 👏
+shandaar|🔥 👏
+kamaal|🔥 👏
+kamal|🔥 👏
+badhiya|👌 👍
+badiya|👌 👍
+bahut badhiya|👌 🔥
+jhakaas|🔥 😎
+dhamaal|🎉 🔥
+bindaas|😎 🔥
+waah|👏 😍
+wah|👏 😍
+waah waah|👏 👏
+arre|😲 😅
+arey|😲 😅
+are yaar|😩 😅
+arre yaar|😩 😅
+hey bhagwan|🙏 😩
+bhagwan|🙏
+uff|😩 😤
+uffo|😩 🙄
+haye|😍 🥺
+hai re|🥺
+bas kar|😂 🙏
+chup|🤫
+chup kar|🤫 😤
+pakka|💯 🤝
+pakka promise|🤝 💯
+promise|🤝 🤞
+sach|💯
+sach mein|😲 💯
+sachi|💯 🤞
+jhooth|🤥
+jhoot|🤥
+dekho|👀
+dekh|👀
+suno|👂 👀
+# People and friends
+bro|🤜 😎
+bruh|🤦 😂
+brother|🤜 ❤️
+bhai|🤜 😎 ❤️
+bhaiya|🙏 😊
+bhaiyya|🙏 😊
+didi|🙏 ❤️
+dude|😎 🤙
+buddy|🤝 😊
+dost|🤝 ❤️
+dosti|🤝 ❤️
+yaar|🤗 ❤️
+yaara|🤗 ❤️
+friend|🤝 ❤️
+friends|👯 ❤️
+bestie|👯 ❤️
+bff|👯 ❤️
+sis|👭 ❤️
+sister|👭 ❤️
+behen|👭 ❤️
+mom|👩 ❤️
+mummy|👩 ❤️
+maa|👩 ❤️
+mumma|👩 ❤️
+dad|👨 ❤️
+papa|👨 ❤️
+family|👪 ❤️
+parivar|👪 ❤️
+ghar wale|👪 🏠
+baby girl|👶 💕
+# Sad and angry
+sad|😢 😔
+very sad|😭 😢
+upset|😞 😔
+cry|😢 😭
+crying|😭 😢
+cried|😭
+tears|😭 😢
+rona|😭 😢
+ro raha|😭
+ro rahi|😭
+dukh|😢 💔
+dukhi|😢 😔
+udaas|😔 😢
+udas|😔 😢
+hurt|💔 😢
+lonely|😔 🥺
+alone|😔
+akela|😔
+depressed|😞 😔
+stressed|😰 😩
+stress|😰 😩
+tension|😰 😩
+worried|😟 😰
+scared|😨 😱
+fear|😨
+dar|😨 😱
+angry|😡 😠
+mad|😡 😤
+gussa|😡 😤
+gusse|😡
+naraz|😤 😒
+naraaz|😤 😒
+annoyed|😒 🙄
+irritated|😤 🙄
+pareshan|😩 😰
+frustrated|😤 😩
+hate|😤 😡
+boring|🥱 😴
+bored|🥱 😐
+sick|🤒 😷
+ill|🤒
+fever|🤒 🌡️
+bukhar|🤒 🌡️
+headache|🤕 😣
+sir dard|🤕
+pain|😣 🤕
+dard|😣 💔
+get well soon|🤒 💐 🙏
+rip|🙏 🕊️
+# Food and drink
+pizza|🍕
+burger|🍔
+fries|🍟
+food|🍽️ 😋
+khana|🍽️ 😋
+khaana|🍽️ 😋
+khana khaya|🍽️ 😋
+hungry|😋 🍽️
+bhook|😋 🍽️
+bhookh|😋 🍽️
+yummy|😋 🤤
+yum|😋
+tasty|😋 🤤
+delicious|😋 🤤
+swaad|😋 🤤
+swadisht|😋 🤤
+lunch|🍽️ 😋
+dinner|🍽️ 🍛
+breakfast|🍳 ☕
+nashta|🍳 ☕
+chai|☕ 🫖
+tea|☕ 🍵
+coffee|☕
+cold coffee|🧋 ☕
+milk|🥛
+doodh|🥛
+water|💧 🚰
+paani|💧 🚰
+pani|💧
+juice|🧃
+beer|🍺 🍻
+daaru|🍻 🥃
+daru|🍻 🥃
+drinks|🍻 🥂
+wine|🍷
+chocolate|🍫
+icecream|🍦 🍨
+ice cream|🍦 🍨
+sweets|🍬 🍭
+mithai|🍬 😋
+ladoo|🍬 😋
+biryani|🍛 😋
+curry|🍛
+dal|🍛
+chawal|🍚
+rice|🍚
+roti|🫓
+paratha|🫓 😋
+samosa|🥟 😋
+momos|🥟 😋
+momo|🥟
+maggi|🍜 😋
+noodles|🍜
+pasta|🍝
+sandwich|🥪
+dosa|🫓 😋
+idli|🍚
+pani puri|😋 🤤
+golgappe|😋 🤤
+chips|🍟
+popcorn|🍿
+fruits|🍎 🍌
+mango|🥭
+aam|🥭
+apple|🍎
+banana|🍌
+egg|🥚
+anda|🥚
+chicken|🍗
+mutton|🍖
+fish|🐟
+machli|🐟
+veg|🥗
+salad|🥗
+diet|🥗 💪
+# Places, travel, home
+home|🏠
+ghar|🏠
+going home|🏠 🏃
+ghar ja|🏠 🏃
+room|🛏️
+office|🏢 💼
+work|💼 💻
+working|💻 💼
+kaam|💼 💻
+naukri|💼
+job|💼
+meeting|📅 💼
+college|🎓 📚
+school|🏫 📚
+class|📚 🏫
+exam|📚 📝 😰
+exams|📚 📝 😰
+paper|📝
+padhai|📚 📖
+study|📚 📖
+studying|📚 📖
+homework|📝 📚
+test|📝
+travel|✈️ 🌍
+trip|✈️ 🧳
+vacation|🏖️ ✈️
+holiday|🏖️ 🌴
+chutti|🏖️ 😎
+beach|🏖️ 🌊
+mountains|🏔️ ⛰️
+pahad|🏔️ ⛰️
+goa|🏖️ 🌴
+flight|✈️
+airport|✈️ 🛫
+train|🚆
+bus|🚌
+car|🚗
+bike|🏍️ 🚲
+auto|🛺
+traffic|🚦 😩
+late|⏰ 😅
+running late|🏃 ⏰
+jaldi|⏰ 🏃
+wait|⏳ ✋
+waiting|⏳ 😐
+ruko|✋ ⏳
+time|⏰
+movie|🎬 🍿
+movies|🎬 🍿
+film|🎬 🍿
+picture|🎬
+song|🎶 🎵
+songs|🎶
+music|🎶 🎧
+gaana|🎶 🎵
+gaane|🎶
+dance|💃 🕺
+naach|💃 🕺
+game|🎮
+gaming|🎮
+cricket|🏏
+match|🏏 ⚽
+football|⚽
+gym|💪 🏋️
+workout|💪 🏋️
+exercise|💪 🏃
+yoga|🧘
+run|🏃
+running|🏃
+walk|🚶
+shopping|🛍️ 🛒
+photo|📸
+photos|📸
+selfie|🤳 📸
+call|📞
+call me|📞 🤙
+phone|📱
+message|💬
+text me|💬 📱
+# Money and life
+money|💰 💸
+paisa|💰 💸
+paise|💰 💸
+paisa hi paisa|💰 🤑
+cash|💵 💰
+rich|🤑 💰
+salary|💰 🤑
+broke|💸 😩
+expensive|💸 😳
+mehenga|💸 😳
+mehnga|💸 😳
+sasta|👌 💰
+free|🆓 🎉
+business|💼 📈
+profit|📈 💰
+loss|📉 😩
+idea|💡
+plan|📝 💡
+goal|🎯
+goals|🎯 💯
+focus|🎯
+luck|🍀 🤞
+good luck|🍀 🤞 👍
+all the best|👍 🍀 🤞
+best of luck|🍀 🤞
+hope|🤞 🙏
+pray|🙏
+prayers|🙏
+god|🙏
+dua|🤲 🙏
+blessings|🙏 😇
+strong|💪
+power|💪 ⚡
+hard work|💪 🔥
+mehnat|💪 🔥
+proud|🥹 👏
+proud of you|🥹 👏 ❤️
+respect|🫡 🙏
+salute|🫡
+100|💯
+hundred|💯
+true|💯
+facts|💯
+real|💯
+fast|⚡ 🏃
+slow|🐢
+weather|☀️ 🌧️
+rain|🌧️ ☔
+baarish|🌧️ ☔
+barish|🌧️ ☔
+sunny|☀️ 😎
+garmi|🥵 ☀️
+thand|🥶 ❄️
+thandi|🥶 ❄️
+cold|🥶 ❄️
+winter|❄️ ☃️
+summer|☀️ 🏖️
+snow|❄️ ☃️
+star|⭐ 🌟
+stars|✨ ⭐
+moon|🌙
+sun|☀️
+flowers|💐 🌸
+flower|🌸 🌹
+rose|🌹
+dog|🐶
+cat|🐱
+pet|🐶 🐱
+monkey|🐒 🙈
+bandar|🐒
+secret|🤫
+quiet|🤫
+shh|🤫
+eyes|👀
+see|👀
+look|👀
+watching|👀
+listen|👂 🎧
+smile|😊 😁
+happy|😊 😁 🥳
+khush|😊 😁
+khushi|😊 🥳
+excited|🤩 🥳
+excitement|🤩
+hope you|🤞 😊
+peace|☮️ ✌️ 😌
+chill|😎 🧊
+relax|😌 🧘
+cool down|😌 🧊
+fun|🥳 😁
+masti|🥳 😜
+enjoy|🥳 😁
+enjoying|🥳 😎
+weekend|🥳 😎
+monday|😩 ☕
+friday|🥳 🎉
+sunday|😴 ☀️

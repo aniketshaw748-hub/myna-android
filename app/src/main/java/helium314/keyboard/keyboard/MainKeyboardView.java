@@ -340,7 +340,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
         // Myna: aim offsets (part of aim assist) move taps on letter layouts before the key is chosen
         MynaAim.setKeyboard(keyboard, Settings.getValues().mMynaAimAssist, Settings.getValues().mUsePersonalizedDicts,
                 Settings.getValues().mIncognitoModeEnabled);
-        // Myna: "Bigger likely keys" (off by default), after aim offsets in the same key choice
+        // Myna: "Bigger likely keys" (on by default), after aim offsets in the same key choice
         MynaKeyTargets.setKeyboard(keyboard, Settings.getValues().mMynaBiggerLikelyKeys,
                 Settings.getValues().mInputAttributes.mIsPasswordField);
         mKeyDetector.setMynaAim(true);

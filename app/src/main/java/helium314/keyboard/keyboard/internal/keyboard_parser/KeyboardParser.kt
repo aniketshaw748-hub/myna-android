@@ -78,6 +78,13 @@ class KeyboardParser(private val params: KeyboardParams, private val context: Co
         if (heightRescale != 1f) {
             keysInRows.forEach { row -> row.forEach { it.mHeight *= heightRescale } }
         }
+        // Myna: number and phone pads in portrait get Gboard's row heights (a letter-height bottom row, taller digit rows)
+        if (params.mId.element.isNumberLayout
+                && Settings.getValues().mDisplayOrientation != Configuration.ORIENTATION_LANDSCAPE) {
+            MynaPadRows.scales(keysInRows.size)?.let { scales ->
+                keysInRows.forEachIndexed { i, row -> row.forEach { it.mHeight *= scales[i] } }
+            }
+        }
         // rescale without changing keyboard height
         if (params.mId.element.takesFunctionalKeys) {
             val bottomRowScale = Settings.getValues().mBottomRowScale

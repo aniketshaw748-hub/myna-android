@@ -40,7 +40,7 @@
     { "label": "0", "type": "numeric", "width": 0.3 },
     { "label": "period", "type": "numeric", "width": 0.3 },
     { "label": "=", "type": "function", "popup": { "relevant": [ { "label": "≠"}, { "label": "≈"} ] } },
-    { "label": "=", "type": "function", "popup": { "relevant": [ { "label": "≠"}, { "label": "≈"} ] } },
+    { "label": "^", "type": "function" },
     { "label": "symbol" }
   ]
 ]

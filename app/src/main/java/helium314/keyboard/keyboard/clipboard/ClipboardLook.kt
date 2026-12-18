@@ -91,6 +91,9 @@ internal object ClipboardLook {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
+    /** Myna: memory is short (MynaMemory): the thumbnails go; they are decoded again when shown. */
+    fun trimMemory() = thumbs.evictAll()
+
     /** Shows [entry]'s picture in [image], decoded small on [worker]; a file that is not a picture shows its type and label in [label]. */
     fun loadThumb(entry: ClipboardHistoryEntry, image: ImageView, label: TextView) {
         val name = entry.filename ?: return

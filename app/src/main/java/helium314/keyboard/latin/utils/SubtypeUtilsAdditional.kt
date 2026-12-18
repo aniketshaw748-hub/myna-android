@@ -78,8 +78,21 @@ object SubtypeUtilsAdditional {
     @SuppressLint("UseKtx") // easier to understand
     fun changeAdditionalSubtype(from: SettingsSubtype, to: SettingsSubtype, context: Context) {
         val prefs = context.prefs()
+        // Myna: a keyboard still on the phone's default languages has never written them down (no enabled or selected
+        // subtype in the prefs). Changing one of those (e.g. turning on Hinglish as English's second language in its
+        // layout settings) then made a subtype that was neither enabled nor selected, so Hinglish never loaded. Write
+        // the implicit ones down first, so the changed subtype takes the old one's place.
+        if (prefs.getString(Settings.PREF_ENABLED_SUBTYPES, Defaults.PREF_ENABLED_SUBTYPES).isNullOrEmpty()) {
+            val implicit = SubtypeSettings.getEnabledSubtypes(true)
+                .filter { it.toSettingsSubtype() != SettingsSubtype.fallbackSubtype }
+            if (implicit.any { it.toSettingsSubtype() == from })
+                implicit.forEach { SubtypeSettings.addEnabledSubtype(prefs, it) }
+        }
+        val selectedPref = prefs.getString(Settings.PREF_SELECTED_SUBTYPE, Defaults.PREF_SELECTED_SUBTYPE)!!
         // read now because there may be an intermediate state where the subtype is invalid and thus removed
-        val isSelected = prefs.getString(Settings.PREF_SELECTED_SUBTYPE, Defaults.PREF_SELECTED_SUBTYPE)!!.toSettingsSubtype() == from
+        val isSelected = selectedPref.toSettingsSubtype() == from
+            || (selectedPref.isEmpty() // Myna: the implicit selection (see above) counts too
+                && runCatching { SubtypeSettings.getSelectedSubtype(prefs).toSettingsSubtype() == from }.getOrDefault(false))
         val isEnabled = prefs.getString(Settings.PREF_ENABLED_SUBTYPES, Defaults.PREF_ENABLED_SUBTYPES)!!.split(Separators.SETS)
             .any { it.toSettingsSubtype() == from }
         val additionalSubtypes = SubtypeSettings.createSettingsSubtypes(prefs.getString(Settings.PREF_ADDITIONAL_SUBTYPES, Defaults.PREF_ADDITIONAL_SUBTYPES)!!)

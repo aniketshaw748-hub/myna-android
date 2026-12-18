@@ -68,6 +68,15 @@
 
             </FrameLayout>
 
+            <!-- Myna: Vault (pinned pictures, files, text, passwords; MynaVaultAdapter). Before Dictations, which is
+                 left out of password fields by cutting off the last page: the vault stays reachable there.
+                 Design B2: a rail, a list grouped by kind, no filter chips; this page also covers the bottom row's
+                 place (the bottom row slides away with the other pages, ClipboardHistoryView.placeBottomRow). -->
+            <helium314.keyboard.keyboard.clipboard.MynaVaultPage
+                android:id="@+id/clipboard_vault_page"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
             <!-- Dictations -->
             <FrameLayout
                 android:layout_width="match_parent"

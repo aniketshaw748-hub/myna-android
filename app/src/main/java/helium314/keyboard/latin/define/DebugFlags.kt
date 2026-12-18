@@ -22,13 +22,33 @@ import java.util.Calendar
 import java.util.Locale
 
 object DebugFlags {
+    /** Debug logging on right now: the "Debug mode" switch is on AND the current box is not private (Myna) */
     @JvmField
+    @Volatile
     var DEBUG_ENABLED = false
 
+    /** Myna: the user's own "Debug mode" switch (off by default in every build type) */
+    @JvmField
+    @Volatile
+    var DEBUG_SETTING = false
+
     fun init(context: Context) {
-        DEBUG_ENABLED = context.prefs().getBoolean(DebugSettings.PREF_DEBUG_MODE, Defaults.PREF_DEBUG_MODE)
+        DEBUG_SETTING = context.prefs().getBoolean(DebugSettings.PREF_DEBUG_MODE, Defaults.PREF_DEBUG_MODE)
+        DEBUG_ENABLED = DEBUG_SETTING
         CrashReportExceptionHandler(context.applicationContext).install()
     }
+
+    /**
+     * Myna: called for every new input box. In a password, incognito or no-learning box nothing is logged, even with
+     * Debug mode on, so typed text never reaches logcat or the log kept for crash reports.
+     */
+    @JvmStatic
+    fun onInputField(isPrivate: Boolean) {
+        DEBUG_ENABLED = debugLogAllowed(DEBUG_SETTING, isPrivate)
+    }
+
+    @JvmStatic
+    fun debugLogAllowed(setting: Boolean, isPrivate: Boolean) = setting && !isPrivate
 }
 
 // basically copied from StreetComplete

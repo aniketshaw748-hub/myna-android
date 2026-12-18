@@ -32,7 +32,6 @@ import helium314.keyboard.keyboard.Keyboard;
 import helium314.keyboard.keyboard.KeyboardElement;
 import helium314.keyboard.keyboard.KeyboardLayoutSet;
 import helium314.keyboard.keyboard.KeyboardSwitcher;
-import helium314.keyboard.keyboard.emoji.EmojiSearchActivity;
 import helium314.keyboard.keyboard.emoji.RecentEmojis;
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode;
 import helium314.keyboard.latin.CapsMode;
@@ -43,7 +42,9 @@ import helium314.keyboard.latin.DictionaryFacilitator;
 import helium314.keyboard.latin.LastComposedWord;
 import helium314.keyboard.latin.LatinIME;
 import helium314.keyboard.latin.MynaAim;
+import helium314.keyboard.latin.MynaLearn;
 import helium314.keyboard.latin.MynaKeyTargets;
+import helium314.keyboard.latin.MynaSecretSession;
 import helium314.keyboard.latin.NgramContext;
 import helium314.keyboard.latin.RichInputConnection;
 import helium314.keyboard.latin.SingleDictionaryFacilitator;
@@ -136,6 +137,16 @@ public final class InputLogic {
     // still there (types on, or leaves the field), and forgotten if the next key is another backspace (they are
     // deleting it after all) or a suggestion replaces it.
     @Nullable private LastComposedWord mMynaUndoneAutoCorrection = null;
+    // Myna: the autocorrection whose separator the last backspace deleted (Gboard-like, "backspace reverts" off): the
+    // corrected word stays, and the strip offers what was typed until the next key or pick (a resume on any other
+    // word drops it, see restartSuggestions).
+    @Nullable private LastComposedWord mMynaRevertOffer = null;
+    // Myna: where the cursor was (end of the corrected word) when the offer was made: the offer belongs to that spot
+    // only, never to the same word elsewhere in the text (a cursor move there must not offer, or replace, anything)
+    private int mMynaRevertOfferEnd = Constants.NOT_A_CURSOR_POSITION;
+    // Myna: the last SWAP_PUNCTUATION came from a typed mark (not the strip): backspace then just deletes the space, and
+    // a typed space does not add a second one. Only read while the space state is SWAP_PUNCTUATION.
+    private boolean mMynaTypedSwap = false;
 
     private long mCursorMoveExpectedUntil = 0L;
 
@@ -154,6 +165,7 @@ public final class InputLogic {
         mWordComposer = new WordComposer();
         MynaKeyTargets.setComposer(mWordComposer); // Myna: "Bigger likely keys" reads the word typed so far
         mConnection = new RichInputConnection(latinIME);
+        MynaKeyTargets.setConnection(mConnection); // Myna: "Bigger likely keys" checks for a real word start (cached text only)
         mInputLogicHandler = new InputLogicHandler(mLatinIME.mHandler, this);
         mSuggest = new Suggest(dictionaryFacilitator);
         mDictionaryFacilitator = dictionaryFacilitator;
@@ -179,6 +191,7 @@ public final class InputLogic {
         resetComposingState(true /* alsoResetLastComposedWord */);
         mDeleteCount = 0;
         mSpaceState = SpaceState.NONE;
+        mMynaRevertOffer = null; // Myna
         mRecapitalizeStatus.disable(); // Do not perform recapitalize until the cursor is moved once
         mCurrentlyPressedHardwareKeys.clear();
         mSuggestedWords = SuggestedWords.getEmptyInstance();
@@ -227,6 +240,7 @@ public final class InputLogic {
      */
     public void finishInput() {
         learnMynaUndoneAutoCorrection(); // Myna: leaving the field with the undone word in it keeps it
+        mMynaRevertOffer = null; // Myna
         if (mWordComposer.isComposingWord()) {
             mConnection.finishComposingText();
             StatsUtils.onWordCommitUserTyped(mWordComposer.getTypedWord(), mWordComposer.isBatchMode());
@@ -305,6 +319,24 @@ public final class InputLogic {
 
         SuggestedWords suggestedWords = mSuggestedWords;
         String suggestion = suggestionInfo.getWord();
+        // Myna: picking the typed word that the strip offers after backspacing an autocorrection's space brings it back;
+        // picking the typed word instead of a pending autocorrection refuses it (careful autocorrect). Both teach it like
+        // an undone autocorrection (protected once the user moves on with it).
+        final LastComposedWord mynaOffer = mMynaRevertOffer;
+        mMynaRevertOffer = null;
+        final boolean mynaTakesOffer = mynaOffer != null && mWordComposer.isComposingWord()
+                && suggestion.equals(mynaOffer.mTypedWord);
+        final boolean mynaRefusesCorrection = !mynaTakesOffer && settingsValues.mMynaCarefulAutocorrect
+                && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()
+                && suggestedWords.getWillAutoCorrect() && suggestion.equals(mWordComposer.getTypedWord());
+        // Myna: tapping the typed word when it is in no dictionary (no correction pending) keeps it explicitly: a word
+        // that looks like a typo of a common word is learned only this way (MynaWordLearning.looksLikeTypoOfCommonWord)
+        final boolean mynaKeepsTypedWord = !mynaTakesOffer && !mynaRefusesCorrection
+                && settingsValues.mMynaCarefulAutocorrect
+                && mWordComposer.isComposingWord() && !mWordComposer.isBatchMode()
+                && suggestionInfo.isKindOf(SuggestedWordInfo.KIND_TYPED)
+                && suggestionInfo.getSourceDict() == Dictionary.DICTIONARY_USER_TYPED
+                && suggestion.equals(mWordComposer.getTypedWord());
         // If this is a punctuation picked from the suggestion strip, pass it to onCodeInput
         if (suggestion.length() == 1 && suggestedWords instanceof PunctuationSuggestions) {
             // We still want to log a suggestion click.
@@ -358,10 +390,18 @@ public final class InputLogic {
             return inputTransaction;
         }
 
+        final String mynaReplacedWord = mWordComposer.getTypedWord();
         commitChosenWord(settingsValues, suggestion, suggestionInfo, LastComposedWord.COMMIT_TYPE_MANUAL_PICK, LastComposedWord.NOT_A_SEPARATOR);
         mConnection.endBatchEdit();
         // Don't allow cancellation of manual pick
         mLastComposedWord.deactivate();
+        if (mynaTakesOffer) { // Myna: the correction is undone: forget it was learned, keep the typed word
+            unlearnWord(mynaReplacedWord, settingsValues, DictionaryFacilitator.UnlearnEvent.REVERT);
+            rememberMynaUndoneAutoCorrection(mynaOffer, settingsValues);
+            StatsUtils.onRevertAutoCorrect();
+        } else if (mynaRefusesCorrection || mynaKeepsTypedWord) {
+            rememberMynaUndoneAutoCorrection(mLastComposedWord, settingsValues);
+        }
 
         if (suggestionInfo.isEmoji()) {
             RecentEmojis.add(suggestion);
@@ -425,6 +465,9 @@ public final class InputLogic {
         // state-related special processing to kick in.
         mSpaceState = SpaceState.NONE;
         MynaAim.forgetPendingWord(); // Myna: the user moved the cursor, maybe to fix the last word: don't learn it
+        // Myna: the strip's offer of the typed word stays only while the cursor is where the backspace left it (an
+        // editor may report the backspace's own update late or with another composing span: same spot, keep it)
+        if (newSelStart != newSelEnd || newSelStart != mMynaRevertOfferEnd) mMynaRevertOffer = null;
 
         final boolean selectionChangedOrSafeToReset =
                 oldSelStart != newSelStart || oldSelEnd != newSelEnd // selection changed
@@ -506,6 +549,8 @@ public final class InputLogic {
         // user moves on with the word they got back from an autocorrection: learn it.
         if (processedEvent.getKeyCode() != KeyCode.DELETE && !isMynaModeKey(processedEvent.getKeyCode()))
             learnMynaUndoneAutoCorrection();
+        // Myna: the strip's offer of the typed word lasts until the next key (backspace may make a new one)
+        if (!isMynaModeKey(processedEvent.getKeyCode())) mMynaRevertOffer = null;
         InputTransaction inputTransaction = new InputTransaction(settingsValues,
                 processedEvent, SystemClock.uptimeMillis(), mSpaceState,
                 getActualCapsMode(settingsValues, keyboardCapsMode));
@@ -549,6 +594,7 @@ public final class InputLogic {
 
     public void onStartBatchInput(SettingsValues settingsValues, KeyboardSwitcher keyboardSwitcher, LatinIME.UIHandler handler) {
         learnMynaUndoneAutoCorrection(); // Myna: swiping the next word keeps the undone one
+        mMynaRevertOffer = null; // Myna
         mInputLogicHandler.onStartBatchInput();
         handler.showGesturePreviewAndSetSuggestions(SuggestedWords.getEmptyBatchInstance(), false);
         handler.cancelUpdateSuggestionStrip();
@@ -1156,6 +1202,17 @@ public final class InputLogic {
                 && !settingsValues.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
                 && wasComposingWord;
 
+        // Myna: "the" space "." gave "the. " (the space moved after the mark): the space the user types next out of
+        // habit is already there, so it adds nothing (a second space after that one still types a space)
+        if (Constants.CODE_SPACE == codePoint && SpaceState.SWAP_PUNCTUATION == inputTransaction.getSpaceState()
+                && mMynaTypedSwap && !wasComposingWord && mConnection.getCodePointBeforeCursor() == Constants.CODE_SPACE) {
+            mMynaTypedSwap = false;
+            mSpaceState = SpaceState.NONE;
+            inputTransaction.requireShiftUpdate(InputTransaction.SHIFT_UPDATE_NOW);
+            inputTransaction.setRequiresUpdateSuggestions(); // the strip leaves the punctuation for predictions
+            return;
+        }
+
         if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
             // If we are in the middle of a recorrection, we need to commit the recorrection
             // first so that we can insert the separator at the current cursor position.
@@ -1206,6 +1263,7 @@ public final class InputLogic {
             StatsUtils.onDoubleSpacePeriod();
         } else if (swapWeakSpace && trySwapSwapperAndSpace(event, inputTransaction)) {
             mSpaceState = SpaceState.SWAP_PUNCTUATION;
+            mMynaTypedSwap = !event.isSuggestionStripPress(); // Myna
             mSuggestionStripViewAccessor.setNeutralSuggestionStrip();
         } else if (Constants.CODE_SPACE == codePoint) {
             if (!(mSuggestedWords instanceof PunctuationSuggestions)) {
@@ -1331,6 +1389,27 @@ public final class InputLogic {
             return;
         }
         MynaAim.forgetPendingWord(); // Myna: deleting into committed text: the last word was not kept as is
+        MynaLearn.INSTANCE.onBackspaceInText(); // Myna: a dictation deleted by hand is not learned when it vanishes
+        // Myna: like Gboard: the first backspace after an autocorrection deletes only the space (or mark) that ended the
+        // word; the word stays corrected and the strip offers what was typed, so one tap brings it back. Nothing is
+        // learned unless that tap happens (typing a quote or a letter next keeps the correction, as written).
+        if (mLastComposedWord.canRevertCommit() && !sv.mBackspaceRevertsAutocorrect
+                && !deleteWord // Myna: a swipe that deletes by words deletes the word, not only its space
+                && sv.mSpacingAndPunctuations.mCurrentLanguageHasSpaces
+                && !mConnection.hasSlowInputConnection() && !mConnection.hasSelection()
+                && !TextUtils.isEmpty(mLastComposedWord.mSeparatorString)
+                && mConnection.sameAsTextBeforeCursor(mLastComposedWord.mCommittedWord.toString()
+                        + mLastComposedWord.mSeparatorString)) {
+            final LastComposedWord offer = mLastComposedWord;
+            mConnection.deleteTextBeforeCursor(offer.mSeparatorString.length());
+            mLastComposedWord.deactivate();
+            StatsUtils.onBackspacePressed(offer.mSeparatorString.length());
+            mMynaRevertOffer = offer;
+            mMynaRevertOfferEnd = mConnection.getExpectedSelectionStart();
+            restartSuggestionsAfterDelete(inputTransaction); // resumes the corrected word; the strip offers the typed one
+            if (!mWordComposer.isComposingWord()) mMynaRevertOffer = null;
+            return;
+        }
         if (mLastComposedWord.canRevertCommit() && sv.mBackspaceRevertsAutocorrect) {
             String lastComposedWord = mLastComposedWord.mTypedWord;
             final LastComposedWord undone = mLastComposedWord; // Myna: revertCommit forgets it
@@ -1346,7 +1425,9 @@ public final class InputLogic {
         }
         if (SpaceState.DOUBLE == inputTransaction.getSpaceState()) {
             cancelDoubleSpacePeriodCountdown();
-            if (mConnection.revertDoubleSpacePeriod(sv.mSpacingAndPunctuations)) {
+            // Myna: like Gboard, backspace after a double-space full stop deletes only the space ("hello. " ->
+            // "hello."); HeliBoard's revert to "hello " stays with "Backspace reverts autocorrect" on
+            if (sv.mBackspaceRevertsAutocorrect && mConnection.revertDoubleSpacePeriod(sv.mSpacingAndPunctuations)) {
                 // No need to reset mSpaceState, it has already be done (that's why we
                 // receive it as a parameter)
                 inputTransaction.setRequiresUpdateSuggestions();
@@ -1354,7 +1435,8 @@ public final class InputLogic {
                 StatsUtils.onRevertDoubleSpacePeriod();
                 return;
             }
-        } else if (SpaceState.SWAP_PUNCTUATION == inputTransaction.getSpaceState()) {
+        } else if (SpaceState.SWAP_PUNCTUATION == inputTransaction.getSpaceState()
+                && !mMynaTypedSwap) { // Myna: after a typed "the. " backspace just deletes the space
             if (mConnection.revertSwapPunctuation()) {
                 StatsUtils.onRevertSwapPunctuation();
                 // Likewise
@@ -1588,7 +1670,37 @@ public final class InputLogic {
             }
             mConnection.removeTrailingSpace();
         }
+        // Myna: like Gboard, a . , ! ? or closing bracket typed right after the space that ended a word goes before
+        // that space ("the. "). Not ':' or ';' (":)", ";)", ";P" after a space stay smileys), not opening brackets or
+        // quotes. Never where text is not prose: passwords, email addresses, URLs ("example. com" would be wrong).
+        // A further mark right after such a move joins it ("wait ..." -> "wait... ", "what ?!" -> "what?! ").
+        final boolean mynaTypedSwapState = SpaceState.SWAP_PUNCTUATION == inputTransaction.getSpaceState()
+                && mMynaTypedSwap;
+        final SettingsValues mynaSv = inputTransaction.getSettingsValues();
+        // Not for a hardware keyboard (code and markdown typed there mean their spaces), and not for a mark the
+        // language writes after a space (French "Bonjour !").
+        if ((SpaceState.WEAK == inputTransaction.getSpaceState() || mynaTypedSwapState) && !isFromSuggestionStrip
+                && event.getX() != Constants.EXTERNAL_KEYBOARD_COORDINATE
+                && !mynaSv.isUsuallyPrecededBySpace(codePoint)
+                && mynaSv.mMynaPunctuationMovesSpace && isMynaSpaceMovingPunctuation(codePoint)
+                && mynaSv.shouldInsertSpacesAutomatically()
+                && !InputTypeUtils.isUriOrEmailType(mynaSv.mInputAttributes.mInputType)) {
+            final CharSequence before = mConnection.getTextBeforeCursor(2, 0);
+            if (before == null || before.length() != 2 || before.charAt(1) != Constants.CODE_SPACE) return false;
+            return mynaTypedSwapState ? isMynaSpaceMovingPunctuation(before.charAt(0))
+                    : Character.isLetterOrDigit(before.charAt(0));
+        }
         return false;
+    }
+
+    // Myna: marks that are written right after a word and followed by a space
+    static boolean isMynaSpaceMovingPunctuation(final int codePoint) {
+        switch (codePoint) {
+            case '.': case ',': case '!': case '?': case ')': case ']': case '}':
+                return true;
+            default:
+                return false;
+        }
     }
 
     public void startDoubleSpacePeriodCountdown(final InputTransaction inputTransaction) {
@@ -1724,6 +1836,8 @@ public final class InputLogic {
             return;
         boolean wasAutoCapitalized = mWordComposer.wasAutoCapitalized() && !mWordComposer.isMostlyCaps();
         String word = StringUtilsKt.stripTrailingSeparatorsAndConnectors(suggestion, settingsValues.mSpacingAndPunctuations);
+        // Myna: a password the vault typed (in this process) is never learned, not even its confidence
+        if (MynaSecretSession.isSecretWord(word) || MynaSecretSession.isSecretWord(suggestion)) return;
         // Myna: now that words in no dictionary are learned too, URL and email fields must not teach their pieces
         if (settingsValues.mIncognitoModeEnabled || InputTypeUtils.isUriOrEmailType(settingsValues.mInputAttributes.mInputType)) {
             // don't add to history, but still adjust confidences
@@ -1882,6 +1996,17 @@ public final class InputLogic {
         // we take very complicated steps to preserve the whole link, we can't do things right so
         // we just do not resume because it's safer.
         if (word.getHasUrlSpans()) return;
+        // Myna: never resume a vault password, or a piece of one in the box it was typed into, as a word: it would
+        // show in the strip and be learned when committed (REVIEW-2 N-M2)
+        final EditorInfo mynaEi = mLatinIME.getCurrentInputEditorInfo();
+        final int mynaWordStart = mConnection.getExpectedSelectionStart() - word.getNumberOfCharsBeforeCursor();
+        if (MynaSecretSession.blocksWordAt(mynaEi == null ? null : mynaEi.packageName, mynaEi == null ? 0 : mynaEi.fieldId,
+                mynaEi == null ? 0 : mynaEi.inputType, mynaWordStart,
+                mynaWordStart + word.getNumberOfCharsBeforeCursor() + word.getNumberOfCharsAfterCursor(), word.getWord())) {
+            mLatinIME.setNeutralSuggestionStrip();
+            mConnection.finishComposingText();
+            return;
+        }
         restartSuggestions(word);
     }
 
@@ -1897,11 +2022,28 @@ public final class InputLogic {
                 SuggestedWordInfo.NOT_AN_INDEX,
                 SuggestedWordInfo.NOT_A_CONFIDENCE, null);
         suggestions.add(typedWordInfo);
+        // Myna: right after a backspace deleted an autocorrection's space, offer what was typed next to the corrected
+        // word, from the keyboard's own memory (many editors drop SuggestionSpans)
+        final LastComposedWord mynaOffer = mMynaRevertOffer;
+        final String mynaOfferedWord;
+        if (mynaOffer != null && mynaOffer.mTypedWord != null
+                && expectedCursorPosition == mMynaRevertOfferEnd
+                && typedWordString.equals(mynaOffer.mCommittedWord.toString())
+                && numberOfCharsInWordBeforeCursor == typedWordString.length()
+                && word.getNumberOfCharsAfterCursor() == 0) {
+            mynaOfferedWord = mynaOffer.mTypedWord;
+            suggestions.add(new SuggestedWordInfo(mynaOfferedWord, "", SuggestedWords.MAX_SUGGESTIONS,
+                    SuggestedWordInfo.KIND_RESUMED, Dictionary.DICTIONARY_RESUMED, SuggestedWordInfo.NOT_AN_INDEX,
+                    SuggestedWordInfo.NOT_A_CONFIDENCE, null));
+        } else {
+            mynaOfferedWord = null;
+            mMynaRevertOffer = null;
+        }
         int i = 0;
         for (SuggestionSpan span : word.getSuggestionSpansAtWord()) {
             for (String s : span.getSuggestions()) { // the spans should be non-null
                 ++i;
-                if (!TextUtils.equals(s, typedWordString)) {
+                if (!TextUtils.equals(s, typedWordString) && !TextUtils.equals(s, mynaOfferedWord)) {
                     suggestions.add(new SuggestedWordInfo(s,
                             "", SuggestedWords.MAX_SUGGESTIONS - i,
                             SuggestedWordInfo.KIND_RESUMED, Dictionary.DICTIONARY_RESUMED,
@@ -2350,6 +2492,28 @@ public final class InputLogic {
     }
 
     /**
+     * Myna: an emoji picked from the strip goes after the word being typed, so that word is first committed exactly as
+     * a space would commit it: a pending autocorrection is applied ("I love piza" + 🍕 gives "I love pizza 🍕 "). It is
+     * never a manual pick of the typed word, so the word is not refused, kept or protected. In the middle of a word
+     * (re-correction) the word stays as it is, like a space would leave it. LatinIME then types the emoji text.
+     */
+    public void mynaCommitWordBeforeStripEmoji(final SettingsValues settingsValues, final LatinIME.UIHandler handler) {
+        learnMynaUndoneAutoCorrection(); // like any key but backspace: the user moves on with a word he got back
+        mMynaRevertOffer = null;
+        mJustRevertedACommit = false;
+        if (!mWordComposer.isComposingWord()) return;
+        mConnection.beginBatchEdit();
+        if (mWordComposer.isCursorFrontOrMiddleOfComposingWord()) {
+            commitTyped(settingsValues, LastComposedWord.NOT_A_SEPARATOR);
+        } else if (settingsValues.mAutoCorrectEnabled && !isInlineEmojiSearchAction()) {
+            commitCurrentAutoCorrection(settingsValues, " ", handler);
+        } else {
+            commitTyped(settingsValues, " ");
+        }
+        mConnection.endBatchEdit();
+    }
+
+    /**
      * Commit the typed string to the editor.
      * <p>
      * This is typically called when we should commit the currently composing word without applying
@@ -2494,7 +2658,8 @@ public final class InputLogic {
         // Myna: aim offsets learn from the taps of words the user keeps (never in password / incognito fields)
         MynaAim.onWordCommitted(chosenWord, mWordComposer.getTypedWord(),
                 mWordComposer.isBatchMode(),!settingsValues.mIncognitoModeEnabled && settingsValues.mUsePersonalizedDicts
-                        && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null));
+                        && (chosenWordInfo == null || chosenWordInfo.getWordToReplace() == null)
+                        && !MynaSecretSession.isSecretWord(chosenWord)); // Myna: never a vault password
         mLastComposedWord = mWordComposer.commitWord(commitType, chosenWord, separatorString, ngramContext);
         if (DebugFlags.DEBUG_ENABLED) {
             long runTimeMillis = SystemClock.elapsedRealtime() - startTimeMillis;
@@ -2827,10 +2992,14 @@ public final class InputLogic {
     }
 
     public void updateEmojiDictionary(Locale locale) {
-        if (Settings.getValues().mInlineEmojiSearch && Settings.getValues().needsToLookupSuggestions() && ! mLatinIME.isEmojiSearch()) {
+        if (Settings.getValues().mInlineEmojiSearch && Settings.getValues().needsToLookupSuggestions()) {
             if (mEmojiDictionaryFacilitator == null || ! mEmojiDictionaryFacilitator.isForLocale(locale)) {
                 closeEmojiDictionary();
-                mEmojiDictionaryFacilitator = EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings(mLatinIME);
+                // Myna: was EmojiSearchActivity.createEmojiDictFacilitatorForCurrentSettings (the activity is gone)
+                final var emojiDict = helium314.keyboard.latin.dictionary.DictionaryFactory.INSTANCE.createEmojiDictionaryCollection(
+                        mLatinIME, helium314.keyboard.latin.RichInputMethodManager.getInstance().getCurrentSubtype().getLocale(),
+                        Settings.getValues().mSecondaryLocales);
+                mEmojiDictionaryFacilitator = emojiDict == null ? null : new SingleDictionaryFacilitator(emojiDict);
             }
         } else {
             closeEmojiDictionary();

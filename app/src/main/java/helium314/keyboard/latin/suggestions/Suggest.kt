@@ -14,6 +14,7 @@ import helium314.keyboard.latin.CapsMode
 import helium314.keyboard.latin.DictionaryFacilitator
 import helium314.keyboard.latin.InputStyle
 import helium314.keyboard.latin.MynaLearnedWords
+import helium314.keyboard.latin.MynaPhrases
 import helium314.keyboard.latin.NgramContext
 import helium314.keyboard.latin.WordComposer
 import helium314.keyboard.latin.common.ComposedData
@@ -116,6 +117,18 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val typedWordFirstOccurrenceWordInfo = suggestionsContainer.firstOrNull { it.word == capitalizedTypedWord }
         val firstOccurrenceOfTypedWordInSuggestions = SuggestedWordInfo.removeDupsAndTypedWord(capitalizedTypedWord, suggestionsContainer)
         makeFirstTwoSuggestionsNonEmoji(suggestionsContainer)
+        // Myna: "dont" -> "don't" (MynaContractions), offered first so it is the autocorrection (shouldBeAutoCorrected)
+        if (trailingSingleQuotesCount == 0 && !wordComposer.isResumed) {
+            mynaContractionFor(typedWordString, ngramContext)?.let { fix ->
+                suggestionsContainer.removeAll { it.word == fix.word }
+                suggestionsContainer.add(0, fix)
+            }
+        }
+        // Myna: two languages both offer a fix for a typo ("teh": English "the", Hinglish "yeh"): the language of the
+        // words before decides, else a swap of two letters beats a different-key slip. The loser is no rival.
+        val mynaRuledOut = if (typedWordFirstOccurrenceWordInfo == null && typedWordString.isNotEmpty()
+                && !MynaContractions.isContraction(suggestionsContainer.firstOrNull()))
+            mynaChooseLanguage(typedWordString, ngramContext, suggestionsContainer) else null
 
         val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,
@@ -132,7 +145,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             wordComposer,
             suggestionResults,
             firstOccurrenceOfTypedWordInSuggestions,
-            typedWordFirstOccurrenceWordInfo
+            typedWordFirstOccurrenceWordInfo,
+            mynaRuledOut
         )
         val typedWordInfo = SuggestedWordInfo(typedWordString, "", SuggestedWordInfo.MAX_SCORE,
             SuggestedWordInfo.KIND_TYPED, typedWordFirstOccurrenceWordInfo?.sourceDict ?: Dictionary.DICTIONARY_USER_TYPED,
@@ -159,11 +173,11 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val correctToCapitalizedWord = typedWordWasCapitalized && isCorrectionEnabled && Settings.getValues().mAutoCorrectCapitalizedSuggestion
             && !wordComposer.isCursorFrontOrMiddleOfComposingWord && typedWordString.drop(1).none { it.isUpperCase() }
         val indexOfTypedWord = 1 + if (hasAutoCorrection) SuggestedWords.INDEX_OF_AUTO_CORRECTION else SuggestedWords.INDEX_OF_TYPED_WORD
-        if (
-            (hasAutoCorrection
+        val typedWordShownAgain = (hasAutoCorrection // Myna: named, the phrase below goes after it
                 || (Settings.getValues().mCenterSuggestionTextToEnter && !wordComposer.isResumed)
                 || typedWordWasCapitalized
-            ) && suggestionsList.size >= indexOfTypedWord && capitalizedTypedWord.isNotEmpty()) {
+            ) && suggestionsList.size >= indexOfTypedWord && capitalizedTypedWord.isNotEmpty()
+        if (typedWordShownAgain) {
             if (typedWordFirstOccurrenceWordInfo != null) {
                 addDebugInfo(typedWordFirstOccurrenceWordInfo, capitalizedTypedWord)
                 suggestionsList.add(indexOfTypedWord, typedWordFirstOccurrenceWordInfo)
@@ -174,6 +188,15 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 )
             }
         }
+        // Myna: the strip's 3 slots go to the words first (the typed word and the autocorrection or top word), then a
+        // phrase, then an emoji only if a slot is left (MynaStripOrder)
+        val mynaPhraseAt = addMynaPhrase(suggestionsList, ngramContext, typedWordString, resultsArePredictions,
+            typedWordShownAgain)
+        // Myna: one emoji for the word being typed or the words before the cursor, in the strip's right-most slot
+        // (with an autocorrection pending, for the word it will commit, which sits after the typed word)
+        MynaEmojiSuggest.addToSuggestions(suggestionsList, typedWordString, ngramContext, inputStyle,
+            hasAutoCorrection || correctToCapitalizedWord, mynaPhraseAt,
+            if (hasAutoCorrection) suggestionsList.getOrNull(SuggestedWords.INDEX_OF_AUTO_CORRECTION)?.word else null)
         val isTypedWordValid = firstOccurrenceOfTypedWordInSuggestions > -1 || (!resultsArePredictions && !allowsToBeAutoCorrected)
         return SuggestedWords(suggestionsList, suggestionResults.rawSuggestions, typedWordInfo,
             isTypedWordValid, hasAutoCorrection || correctToCapitalizedWord, false, inputStyle, sequenceNumber)
@@ -191,21 +214,43 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         wordComposer: WordComposer,
         suggestionResults: SuggestionResults,
         firstOccurrenceOfTypedWordInSuggestions: Int,
-        typedWordInfo: SuggestedWordInfo?
+        typedWordInfo: SuggestedWordInfo?,
+        mynaRuledOut: String? = null // Myna: a word of another language that lost to the first (mynaChooseLanguage)
     ): Pair<Boolean, Boolean> {
         val consideredWord = typedWordString.dropLast(trailingSingleQuotesCount)
+        // Myna: a contraction typed without its apostrophe is a fix like a whitelisted one: only the general guards apply
+        if (MynaContractions.isContraction(firstSuggestionInContainer)) {
+            return true to (isCorrectionEnabled && wordComposer.isComposingWord && !wordComposer.isResumed
+                && !wordComposer.hasDigits() && !MynaLearnedWords.isProtectedFromAutoCorrection(consideredWord))
+        }
         val firstAndTypedEmptyInfos by lazy { getEmptyWordSuggestions() }
 
         val scoreLimit = Settings.getValues().mScoreLimitForAutocorrect
+        // Myna: careful autocorrect (MynaCarefulAutocorrect), on by default
+        val careful = Settings.getValues().mMynaCarefulAutocorrect
         // Myna: aim assist decides for a typed word that is itself a word (exact match from a dictionary): it is
         // replaced only when another word of the same length is clearly more likely (MynaAimAssist), instead of
         // HeliBoard's exact-match bonus + score limit, which never replaces it
+        // (except when the top suggestion is a whitelisted fix, a shortcut or the same word in other capitals: "i" is
+        // an exact match in some dictionary, yet "i" -> "I" must go through HeliBoard's own rules; aim assist never
+        // replaces with those, so it used to block them)
         val mynaAimDecides = Settings.getValues().mMynaAimAssist && typedWordInfo != null && typedWordInfo.isExactMatch
+                && firstSuggestionInContainer != null && !isMynaFix(firstSuggestionInContainer, consideredWord)
         val mynaAimReplaces by lazy {
             mynaAimDecides && firstSuggestionInContainer != null && typedWordInfo != null
-                && MynaAimAssist.shouldReplaceTypedWord(consideredWord, typedWordInfo, firstSuggestionInContainer)
+                && MynaAimAssist.shouldReplaceTypedWord(consideredWord, typedWordInfo, firstSuggestionInContainer, careful)
                 && !isUsersOwnWord(consideredWord, wordComposer)
         }
+        // Myna careful: a typed word not among the suggestions as typed may still be a word in some language in other
+        // capitals ("monday", a contact "May" typed "may"): then it is no typo
+        val mynaTypedIsNonWord = typedWordInfo?.sourceDict == null
+        // (and a Hinglish word is no typo even with Hinglish off: "yaar" is not "year", "kuch" not "much")
+        val mynaKnownInOtherCase by lazy {
+            careful && mynaTypedIsNonWord && (mDictionaryFacilitator.isWordInAnyLanguageAnyCase(consideredWord)
+                || mDictionaryFacilitator.mynaIsBundledHinglishWord(consideredWord))
+        }
+        val mynaSuggestion = firstSuggestionInContainer ?: suggestionResults.firstOrNull()
+        val mynaIsShortcut = mynaSuggestion != null && isMynaFix(mynaSuggestion, consideredWord)
         // We allow auto-correction if whitelisting is not required or the word is whitelisted,
         // or if the word had more than one char and was not suggested.
         val allowsToBeAutoCorrected: Boolean
@@ -242,6 +287,16 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             || !allowsToBeAutoCorrected // If the word does not allow to be auto-corrected, then we don't auto-correct.
             || !wordComposer.isComposingWord // If we are doing prediction, then we never auto-correct of course
             || suggestionResults.isEmpty() // If we don't have suggestion results, we can't evaluate the first suggestion for auto-correction
+            // Myna careful: a word capitalised by hand mid-sentence is a name or meant as typed; a word in some
+            // language in other capitals is no typo
+            // (shortcuts and whitelisted fixes still apply: "Im" -> "I'm", "i" -> "I"; "IM" being a word must not
+            // stop "im" -> "I'm")
+            || (careful && !mynaIsShortcut && MynaCarefulAutocorrect.blocksHandCapitalised(consideredWord,
+                    wordComposer.wasAutoCapitalized(), (firstSuggestionInContainer ?: suggestionResults.first()).word))
+            || (!mynaIsShortcut && mynaKnownInOtherCase)
+            // Myna careful: "hm" is not "HM", "fy" not "FY": a lower-case word never becomes an acronym ("i" -> "I" stays)
+            || (careful && MynaCarefulAutocorrect.isLowerCaseToAcronym(consideredWord,
+                    (firstSuggestionInContainer ?: suggestionResults.first()).word))
             // Myna: a name from the names add-on is only autocorrected to when it is what was typed (case, accents)
             || !MynaNames.mayAutoCorrectTo(consideredWord, firstSuggestionInContainer ?: suggestionResults.first())
             || wordComposer.hasDigits() // If the word has digits, we never auto-correct because it's likely the word was type with a lot of care // todo: but what if user touched the number row?
@@ -269,9 +324,27 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 // mFirstSuggestionExceedsConfidenceThreshold is always set to false, so currently this branch is useless
                 return true to true
             }
-            if (!AutoCorrectionUtils.suggestionExceedsThreshold(firstSuggestion, consideredWord, mAutoCorrectionThreshold)) {
-                // Score is too low for autocorrect
-                // todo: maybe also do something here depending on ngram context?
+            // Myna careful: no 2-letter non-word is corrected, 3 letters need more (shortcuts and whitelisted fixes excepted)
+            val threshold = if (careful && mynaTypedIsNonWord)
+                MynaCarefulAutocorrect.nonWordThreshold(consideredWord, mAutoCorrectionThreshold, mynaIsShortcut)
+                    ?: return true to false
+            else mAutoCorrectionThreshold
+            // Myna careful: a long word one slip from a common word ("seperate") is corrected even under the threshold
+            var mynaOnlyAsLongSlip = false
+            if (!AutoCorrectionUtils.suggestionExceedsThreshold(firstSuggestion, consideredWord, threshold)) {
+                if (careful && mynaTypedIsNonWord && !mynaIsShortcut && isMynaLongWordSlip(consideredWord, firstSuggestion)) {
+                    mynaOnlyAsLongSlip = true
+                } else {
+                    // Score is too low for autocorrect
+                    // todo: maybe also do something here depending on ngram context?
+                    return true to false
+                }
+            }
+            // Myna careful: when the runner-up is about as good, the user chooses (HeliBoard's old TODO in
+            // AutoCorrectionUtils: "behave less aggressive" when the top two are close). For a long-word slip only
+            // another one-slip word is a rival (long words' normalized scores are all small and close).
+            if (careful && mynaTypedIsNonWord && !mynaIsShortcut
+                    && isMynaAmbiguous(consideredWord, firstSuggestion, suggestionResults, mynaRuledOut, mynaOnlyAsLongSlip)) {
                 return true to false
             }
             // We have a high score, so we need to check if this suggestion is in the correct
@@ -307,6 +380,126 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             }
         }
         return allowsToBeAutoCorrected to hasAutoCorrection
+    }
+
+    // Myna: a whitelisted fix, a shortcut, or only the capitals change ("i" -> "I", "monday" -> "Monday", "tv" -> "TV"):
+    // never a wrong word
+    private fun isMynaFix(suggestion: SuggestedWordInfo, typedWord: String): Boolean =
+        suggestion.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || suggestion.isKindOf(SuggestedWordInfo.KIND_SHORTCUT)
+            || suggestion.word.equals(typedWord, ignoreCase = true)
+
+    // Myna careful: MynaCarefulAutocorrect.isLongWordSlip, with the suggestion's frequency (its lower-case form too: it
+    // may carry the automatic capital of a sentence start)
+    private fun isMynaLongWordSlip(typedWord: String, suggestion: SuggestedWordInfo): Boolean {
+        if (!suggestion.isAppropriateForAutoCorrection || suggestion.isEmoji || suggestion.wordToReplace != null) return false
+        if (StringUtils.codePointCount(typedWord) < MynaCarefulAutocorrect.LONG_WORD_LENGTH) return false
+        if (!MynaCarefulAutocorrect.isOneSlip(typedWord, suggestion.word)) return false
+        val word = suggestion.word
+        val frequency = max(mDictionaryFacilitator.mynaMainFrequency(word),
+            mDictionaryFacilitator.mynaMainFrequency(word.lowercase(mDictionaryFacilitator.mainLocale)))
+        return MynaCarefulAutocorrect.isLongWordSlip(typedWord, word, frequency)
+    }
+
+    // Myna careful: the best suggestion other than [first] (and other than the typed word, in any capitals) scores
+    // nearly as well, on the same normalized scale the threshold uses
+    private fun isMynaAmbiguous(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults,
+                                ruledOut: String?, rivalMustBeSlip: Boolean = false): Boolean {
+        val second = results.firstOrNull {
+            !it.word.equals(first.word, ignoreCase = true) && !it.word.equals(typedWord, ignoreCase = true)
+                && !it.word.equals(ruledOut, ignoreCase = true)
+                && (!rivalMustBeSlip || MynaCarefulAutocorrect.isOneSlip(typedWord, it.word))
+                && it.isAppropriateForAutoCorrection && it.wordToReplace == null && !it.isEmoji
+        } ?: return false
+        val firstNormalized = BinaryDictionaryUtils.calcNormalizedScore(typedWord, first.word, first.score)
+        val secondNormalized = BinaryDictionaryUtils.calcNormalizedScore(typedWord, second.word, second.score)
+        return MynaCarefulAutocorrect.isAmbiguous(firstNormalized, secondNormalized)
+    }
+
+    // Myna: a phrase the user keeps writing (MynaPhrases), as one suggestion beside the first: never the typed word's
+    // slot nor the autocorrection's (MynaStripOrder.phraseIndex), so it is only ever picked by hand.
+    // Returns where it went in [list], or -1.
+    private fun addMynaPhrase(list: MutableList<SuggestedWordInfo>, ngramContext: NgramContext, typed: String,
+                              predictions: Boolean, typedWordShownAgain: Boolean): Int {
+        if (typed.any { it.isWhitespace() }) return -1
+        val phrase = MynaPhrases.offer(mynaPrevWords(ngramContext), typed) ?: return -1
+        if (list.any { it.word == phrase.word }) return -1
+        val at = MynaStripOrder.phraseIndex(list.size, predictions, typedWordShownAgain)
+        list.add(at, phrase)
+        return at
+    }
+
+    // Myna: the words before the cursor in this sentence, oldest first (up to the n-gram context's 3)
+    private fun mynaPrevWords(ngramContext: NgramContext): List<String> {
+        val prev = ArrayList<String>(3)
+        for (n in 1..ngramContext.prevWordCount) {
+            if (ngramContext.isNthPrevWordBeginningOfSentence(n)) break
+            val w = ngramContext.getNthPrevWord(n)?.toString() ?: break
+            if (w.isEmpty()) break
+            prev.add(0, w)
+        }
+        return prev
+    }
+
+    /**
+     * Myna: when the top suggestion for a typed non-word and another of the first few come from two languages and both
+     * are one edit away, [MynaCarefulAutocorrect.chooseLanguage] picks one; the other language's word is moved first
+     * when it wins. Returns the losing word (no rival for the ambiguity rule), or null when nothing was decided.
+     */
+    private fun mynaChooseLanguage(typed: String, ngramContext: NgramContext, container: MutableList<SuggestedWordInfo>): String? {
+        val first = container.firstOrNull() ?: return null
+        val firstLanguage = first.sourceDict.mLocale?.language ?: return null
+        if (!first.isAppropriateForAutoCorrection || !MynaCarefulAutocorrect.isSingleEdit(typed, first.word)) return null
+        // A word is in every language whose dictionary holds it, not only its suggestion's source (the Hinglish
+        // dictionary also has "the", so "the" for "teh" came from Hinglish and English was never asked; 2026-12-17).
+        val firstLanguages = mDictionaryFacilitator.mynaMainLanguagesOf(first.word) + firstLanguage
+        var otherLanguage: String? = null
+        val other = container.asSequence().drop(1).take(5).firstOrNull {
+            val source = it.sourceDict.mLocale?.language
+            if (source == null || !it.isAppropriateForAutoCorrection || it.isEmoji || it.wordToReplace != null
+                || !MynaCarefulAutocorrect.isSingleEdit(typed, it.word)) return@firstOrNull false
+            val languages = mDictionaryFacilitator.mynaMainLanguagesOf(it.word).ifEmpty { setOf(source) }
+            otherLanguage = languages.firstOrNull { l -> l !in firstLanguages }
+            otherLanguage != null
+        } ?: return null
+        if (mDictionaryFacilitator.isWordInAnyLanguageAnyCase(typed)) return null
+        val otherLanguages = mDictionaryFacilitator.mynaMainLanguagesOf(other.word)
+        // The words before decide only when their language has one of the two words and not the other
+        // ("kya kar teh": Hinglish has both "yeh" and "the", so the swap rule decides)
+        val context = mDictionaryFacilitator.mynaLanguageOfWords(mynaPrevWords(ngramContext))?.language?.let { c ->
+            val inFirst = c in firstLanguages
+            val inOther = c in otherLanguages
+            when {
+                inFirst && !inOther -> firstLanguage
+                inOther && !inFirst -> otherLanguage
+                else -> null
+            }
+        }
+        return when (MynaCarefulAutocorrect.chooseLanguage(typed, first.word, firstLanguage, other.word,
+                otherLanguage!!, context)) {
+            MynaCarefulAutocorrect.LanguageChoice.OTHER -> {
+                container.remove(other)
+                container.add(0, other)
+                first.word
+            }
+            MynaCarefulAutocorrect.LanguageChoice.FIRST -> other.word
+            MynaCarefulAutocorrect.LanguageChoice.UNDECIDED -> null
+        }
+    }
+
+    // Myna: the contraction for the typed word (MynaContractions), when English is on and the user has not kept the
+    // word as typed (protected). A typed word that is a real word in another enabled language (German "im") is fixed
+    // only when English is the language of the context: the words before, else the main language.
+    private fun mynaContractionFor(typed: String, ngramContext: NgramContext): SuggestedWordInfo? {
+        val fix = MynaContractions.fixFor(typed) ?: return null
+        if (!mDictionaryFacilitator.mynaHasLanguage("en")) return null
+        if (MynaLearnedWords.isProtectedFromAutoCorrection(typed)) return null
+        val otherLanguages = mDictionaryFacilitator.mynaMainLanguagesOf(typed)
+        if (otherLanguages.any { MynaContractions.isCollisionLanguage(it) }) {
+            val context = mDictionaryFacilitator.mynaLanguageOfWords(mynaPrevWords(ngramContext))?.language
+                ?: mDictionaryFacilitator.mainLocale.language
+            if (!MynaContractions.applies(otherLanguages, context)) return null
+        }
+        return MynaContractions.suggestion(fix)
     }
 
     // Myna: words aim assist never replaces even when another word looks more likely: words in the personal dictionary

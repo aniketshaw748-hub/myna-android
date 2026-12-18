@@ -293,3 +293,40 @@ class MynaMenuKeyDrawable(context: Context, private val ink: Int, private val di
     override fun setColorFilter(colorFilter: ColorFilter?) {}
     @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
+
+/**
+ * Myna vault (design B2): the top row's left key while the clipboard is open, "ABC" on a key-coloured tile (44x36dp in
+ * its 48dp slot), back to the letters. It replaced the X: the panel no longer has a bottom row on its Vault page.
+ */
+class MynaAbcKeyDrawable(context: Context, private val ink: Int, private val fill: Int) : Drawable() {
+    private val dp = context.resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        textAlign = Paint.Align.CENTER
+        typeface = Brand.typeface(context, 700)
+        letterSpacing = 0.02f
+    }
+    private val tile = RectF()
+    private val sp13 = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 13f, context.resources.displayMetrics)
+
+    override fun draw(canvas: Canvas) {
+        // ImageButton fits the drawable into its slot: draw to the bounds it was given, at the design's proportions
+        val scale = min(bounds.width() / (44 * dp), bounds.height() / (36 * dp)).coerceAtMost(1f)
+        val w = 44 * dp * scale
+        val h = 36 * dp * scale
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        tile.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        paint.color = fill
+        canvas.drawRoundRect(tile, 10 * dp * scale, 10 * dp * scale, paint)
+        text.textSize = sp13 * scale
+        canvas.drawText("ABC", cx, cy - (text.descent() + text.ascent()) / 2, text)
+    }
+
+    override fun getIntrinsicWidth() = (44 * dp).toInt()
+    override fun getIntrinsicHeight() = (36 * dp).toInt()
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

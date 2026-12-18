@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna icon "backup" (ink and melon). Colours come from the theme: see values/attrs_myna_icons.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:name="ink"
+        android:fillColor="?attr/mynaIconInk"
+        android:fillType="evenOdd"
+        android:pathData="M19.32,11.05C19.32,11.11 19.32,11.17 19.32,11.23C20.96,11.72 22.21,13.13 22.45,14.86L22.5,14.86L22.5,15.5C22.5,17.96 20.51,19.95 18.05,19.95L13.94,19.95Q14.3,19.41 14.3,18.5L14.3,16.09Q15.46,16.59 16.63,15.43Q17.37,14.68 17.37,13.8Q17.37,12.92 16.63,12.17L13.63,9.17Q12.88,8.43 12,8.43Q11.12,8.43 10.37,9.17L7.37,12.17Q6.56,12.99 6.56,13.8Q6.56,14.61 7.37,15.43Q8.54,16.59 9.7,16.09L9.7,18.5Q9.7,19.41 10.06,19.95L5.95,19.95C3.49,19.95 1.5,17.96 1.5,15.5L1.5,14.86C1.5,12.46 3.17,10.44 5.41,9.91C5.95,6.58 8.84,4.05 12.32,4.05C16.18,4.05 19.32,7.18 19.32,11.05Z" />
+    <path
+        android:name="accent"
+        android:fillColor="?attr/mynaIconAccent"
+        android:fillType="evenOdd"
+        android:pathData="M10.8,18.5L10.8,13.7L9.85,14.65Q9,15.5 8.15,14.65Q7.3,13.8 8.15,12.95L11.15,9.95Q11.58,9.53 12,9.53Q12.42,9.53 12.85,9.95L15.85,12.95Q16.7,13.8 15.85,14.65Q15,15.5 14.15,14.65L13.2,13.7L13.2,18.5Q13.2,19.7 12,19.7Q10.8,19.7 10.8,18.5Z" />
+</vector>

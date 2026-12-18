@@ -46,6 +46,11 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         private val MYNA_OAT = Color.rgb(247, 243, 235)
         private val MYNA_INK = Color.rgb(41, 35, 31)
         private val MYNA_MELON = Color.rgb(255, 152, 124)
+        // Myna: the light keyboard's ground, a deeper oat so white keys stand off it (Gboard: ~5% lightness apart)
+        private val MYNA_OAT_DEEP = Color.rgb(238, 232, 220)
+        // Myna: a pressed key moves 12% in lightness (HeliBoard's 6% was hard to see under a thumb; Gboard's pressed
+        // letter key turns about as dark as its grey function keys)
+        private const val MYNA_PRESSED_STEP = 0.12f
 
         // old themes, now called styles
         const val STYLE_MATERIAL = "Material"
@@ -165,14 +170,19 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     themeStyle,
                     hasBorders,
                     accent = MYNA_MELON,
-                    background = MYNA_OAT,
+                    // Myna: a deeper oat behind the keys (was MYNA_OAT, 3% from the keys: they only stood off it by a 1dp
+                    // grey bevel) and function keys a step darker than it, as Gboard does (white keys on a grey-lilac
+                    // ground, function keys darker still); hint digits a little darker to read at 4.5:1
+                    background = MYNA_OAT_DEEP,
                     keyBackground = "#FFFEFB".toColorInt(),
-                    functionalKey = "#EAE3D5".toColorInt(),
+                    functionalKey = "#E0D7C6".toColorInt(),
                     spaceBar = "#FFFEFB".toColorInt(),
                     keyText = MYNA_INK,
-                    keyHintText = "#8C857E".toColorInt(),
+                    keyHintText = "#7A736C".toColorInt(),
                     keyboardBackground = backgroundImage,
                     actionKeyIcon = MYNA_INK,
+                    mynaFeedback = true,
+                    pressedStep = MYNA_PRESSED_STEP,
                 )
                 THEME_MYNA_NIGHT -> DefaultColors(
                     themeStyle,
@@ -180,12 +190,15 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     accent = MYNA_MELON,
                     background = "#1E1A17".toColorInt(),
                     keyBackground = "#3A322D".toColorInt(),
-                    functionalKey = "#2B2521".toColorInt(),
+                    // Myna: function keys a warm step lighter than the letters (were darker, sinking into the ground)
+                    functionalKey = "#4A403A".toColorInt(),
                     spaceBar = "#3A322D".toColorInt(),
                     keyText = MYNA_OAT,
                     keyHintText = "#A59D94".toColorInt(),
                     keyboardBackground = backgroundImage,
                     actionKeyIcon = MYNA_INK,
+                    mynaFeedback = true,
+                    pressedStep = MYNA_PRESSED_STEP,
                 )
                 THEME_MYNA_MELON -> DefaultColors(
                     themeStyle,
@@ -199,6 +212,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                     keyHintText = "#8C857E".toColorInt(),
                     keyboardBackground = backgroundImage,
                     actionKeyIcon = MYNA_OAT,
+                    mynaFeedback = true,
+                    pressedStep = MYNA_PRESSED_STEP,
                 )
                 THEME_LIGHT -> DefaultColors(
                     themeStyle,

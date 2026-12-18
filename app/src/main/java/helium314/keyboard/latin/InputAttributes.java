@@ -132,9 +132,10 @@ public final class InputAttributes {
 
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            mNoLearning = (editorInfo.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0;
+            mNoLearning = (editorInfo.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+                    || MynaSecretSession.isActive(); // Myna: a vault password was typed into this (normal) box
         else
-            mNoLearning = false;
+            mNoLearning = MynaSecretSession.isActive(); // Myna
     }
 
     public boolean isTypeNull() {

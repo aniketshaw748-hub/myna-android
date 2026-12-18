@@ -321,8 +321,12 @@ public class Key implements Comparable<Key> {
         // Horizontal gap is divided equally to both sides of the key.
         mX = Math.round(keyParams.xPos + horizontalGapFloat / 2);
         mY = Math.round(keyParams.yPos);
-        mHitBox.set(Math.round(keyParams.xPos), Math.round(keyParams.yPos), Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1,
-                Math.round(keyParams.yPos + keyParams.mAbsoluteHeight));
+        // Myna: the vertical gap is shared like the horizontal one, half above and half below the drawn key (was: all of
+        // it below, so every touch area sat half a gap lower than its key). See MynaHitBox.
+        final int verticalGapForHitBox = keyParams.mKeyboardParams.mVerticalGap;
+        mHitBox.set(Math.round(keyParams.xPos), MynaHitBox.top(keyParams.yPos, verticalGapForHitBox),
+                Math.round(keyParams.xPos + keyParams.mAbsoluteWidth) + 1,
+                MynaHitBox.bottom(keyParams.yPos, keyParams.mAbsoluteHeight, verticalGapForHitBox));
         mHashCode = computeHashCode(this);
     }
 
@@ -506,6 +510,24 @@ public class Key implements Comparable<Key> {
 
     public void markAsBottomEdge(final KeyboardParams params) {
         mHitBox.bottom = params.mOccupiedHeight + params.mBottomPadding;
+    }
+
+    // Myna: the main keyboard's outer keys take every touch out to the keyboard's own edges (no dead strips above the
+    // top row, beside "a" and "l", below the space row). The markAs*Edge methods above stay for popups and suggestions.
+    public void extendToKeyboardLeft(final KeyboardParams params) {
+        mHitBox.left = MynaHitBox.keyboardLeft(params.mLeftPadding, params.mDefaultAbsoluteKeyWidth);
+    }
+
+    public void extendToKeyboardRight(final KeyboardParams params) {
+        mHitBox.right = MynaHitBox.keyboardRight(params.mOccupiedWidth, params.mRightPadding, params.mDefaultAbsoluteKeyWidth);
+    }
+
+    public void extendToKeyboardTop() {
+        mHitBox.top = MynaHitBox.KEYBOARD_TOP;
+    }
+
+    public void extendToKeyboardBottom(final KeyboardParams params) {
+        mHitBox.bottom = MynaHitBox.keyboardBottom(params.mOccupiedHeight);
     }
 
     public final boolean isSpacer() {
@@ -841,6 +863,11 @@ public class Key implements Comparable<Key> {
      */
     public void onReleased() {
         mPressed = false;
+    }
+
+    // Myna: KeyboardView colours the label of the popup key under the finger
+    public boolean isPressed() {
+        return mPressed;
     }
 
     public final boolean isEnabled() {
