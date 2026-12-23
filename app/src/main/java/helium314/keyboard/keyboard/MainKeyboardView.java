@@ -425,6 +425,7 @@ public final class MainKeyboardView extends KeyboardView implements DrawingProxy
     public void onKeyReleased(@NonNull final Key key, final boolean withAnimation) {
         key.onReleased();
         invalidateKey(key);
+        if (withAnimation) MynaFun.released(this, key); // Myna: the key's glow fades out (an overlay, nothing is redrawn)
         if (key.hasPreview()) {
             if (withAnimation) {
                 dismissKeyPreview(key);

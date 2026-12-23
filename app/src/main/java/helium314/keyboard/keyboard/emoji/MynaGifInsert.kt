@@ -65,10 +65,10 @@ object MynaGifInsert {
 
     private fun authority(c: Context) = c.getString(R.string.clipboard_provider_authority)
 
-    /** True for a GIF this class put on the clipboard: kept out of the clipboard history (ClipboardHistoryManager). */
+    /** True for a GIF (or a sticker, [MynaStickerInsert]) this class put on the clipboard: kept out of the clipboard history (ClipboardHistoryManager). */
     @JvmStatic
     fun isGifUri(c: Context, uri: Uri?): Boolean =
-        uri != null && uri.authority == authority(c) && uri.pathSegments.firstOrNull() == "gif_send"
+        uri != null && uri.authority == authority(c) && (uri.pathSegments.firstOrNull() == "gif_send" || MynaStickerInsert.isStickerUri(uri))
 
     /**
      * Sends [item] into the box being typed in. [done] runs on the main thread with true when the GIF went in or was
@@ -161,7 +161,7 @@ object MynaGifInsert {
         return f to mime
     }
 
-    private fun commit(ime: LatinIME, ei: EditorInfo, uri: Uri, title: String, mime: String): Boolean {
+    internal fun commit(ime: LatinIME, ei: EditorInfo, uri: Uri, title: String, mime: String): Boolean {
         val ic = ime.currentInputConnection ?: return false
         val info = InputContentInfoCompat(uri, ClipDescription(title.ifBlank { "GIF" }, arrayOf(mime)), null)
         return try {
@@ -169,18 +169,22 @@ object MynaGifInsert {
         } catch (e: Exception) { false }
     }
 
-    private fun toClipboard(ime: LatinIME, uri: Uri, ei: EditorInfo, title: String, mime: String) {
+    /** [uri] on the clipboard, and the user is told ([copied] and [notCopied] name the app). False when that failed. */
+    internal fun toClipboard(ime: LatinIME, uri: Uri, ei: EditorInfo, title: String, mime: String,
+                             copied: Int = R.string.myna_gif_not_taken, notCopied: Int = R.string.myna_gif_not_taken_no_copy): Boolean {
         val app = appName(ime, ei.packageName)
-        try {
+        return try {
             val cm = ime.getSystemService(ClipboardManager::class.java) ?: throw IllegalStateException()
             cm.setPrimaryClip(ClipData(ClipDescription(title.ifBlank { "GIF" }, arrayOf(mime)), ClipData.Item(uri)))
             // readable by any app that reads the clipboard: gone after a minute if it is still the clip
             MynaGif.main.postDelayed({
                 runCatching { if (cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri == uri) cm.clearPrimaryClip() }
             }, CLIPBOARD_MS)
-            toast(ime.getString(R.string.myna_gif_not_taken, app))
+            toast(ime.getString(copied, app))
+            true
         } catch (e: Exception) {
-            toast(ime.getString(R.string.myna_gif_not_taken_no_copy, app))
+            toast(ime.getString(notCopied, app))
+            false
         }
     }
 

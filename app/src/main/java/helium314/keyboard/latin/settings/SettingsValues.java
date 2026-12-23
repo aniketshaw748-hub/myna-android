@@ -172,6 +172,7 @@ public class SettingsValues {
     public final boolean mSuggestionStripHiddenPerUserSettings;
     public final boolean mAutoCorrectEnabled;
     public final float mAutoCorrectionThreshold;
+    public final float mMynaAutoCorrectConfidence; // Myna: the slider itself (MynaCorrectionOdds)
     public final int mScoreLimitForAutocorrect;
     public final boolean mMynaAimAssist; // Myna: see MynaAimAssist
     public final boolean mMynaBiggerLikelyKeys; // Myna: see MynaKeyTargets
@@ -241,6 +242,7 @@ public class SettingsValues {
                         && MynaCarefulAutocorrect.isNoAutocorrectField(mInputAttributes.mInputType));
         mCenterSuggestionTextToEnter = prefs.getBoolean(Settings.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER, Defaults.PREF_CENTER_SUGGESTION_TEXT_TO_ENTER);
         float autoCorrectConfidence = prefs.getFloat(Settings.PREF_AUTO_CORRECT_CONFIDENCE, Defaults.PREF_AUTO_CORRECT_CONFIDENCE);
+        mMynaAutoCorrectConfidence = autoCorrectConfidence;
         // confidence -> threshold and score limit are just some formulas that give something similar to the old values, so that confidence can be in a nice 0-1 range
         mAutoCorrectionThreshold = mAutoCorrectEnabled
                 ? 0.5f - 0.5f * (float)Math.pow(autoCorrectConfidence, 0.33)

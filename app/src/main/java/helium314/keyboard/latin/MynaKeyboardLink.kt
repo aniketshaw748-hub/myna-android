@@ -96,6 +96,20 @@ class MynaKeyboardLink(context: Context) : KeyboardLink {
         }
     }
 
+    /**
+     * 2.7: Hinglish on, once, on a phone set to India's time: it was a switch few people find, and with it off one in five
+     * words of Hinglish chats is unknown to the keyboard, so it is "corrected" or never helped. Whoever switches it off
+     * afterwards keeps it off. Main thread, after the keyboard's settings are up.
+     */
+    fun hinglishInIndiaOnce() {
+        val prefs = context.prefs()
+        if (prefs.getBoolean(HINGLISH_OFFERED, false)) return
+        prefs.edit { putBoolean(HINGLISH_OFFERED, true) }
+        if (java.util.TimeZone.getDefault().id in INDIA && !hinglish) hinglish = true
+    }
+    private val HINGLISH_OFFERED = "myna_hinglish_india_v1"
+    private val INDIA = setOf("Asia/Kolkata", "Asia/Calcutta")
+
     private fun englishSubtypes() = SubtypeSettings.getEnabledSubtypes(true).filter { it.locale().language == "en" }
 
     private fun isHinglish(l: Locale) = l.language == "hi" && (l.script == "Latn" || l.country == "ZZ")

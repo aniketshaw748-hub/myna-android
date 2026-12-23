@@ -113,6 +113,26 @@ object MynaGifFormats {
         sized.maxByOrNull { it.area }?.let { return it }
         return known.first()
     }
+
+    /** A sticker's preview is shown whole, so its longer side counts: the fewest bytes at least this long. */
+    private const val STICKER_PREVIEW_SIDE = 160
+    /** From this size on a WebP becomes a WhatsApp sticker without being encoded again ([MynaStickerFit]), up to these bytes. */
+    private const val STICKER_SIDE = 380
+    private const val STICKER_BYTES = 500_000L
+
+    fun pickStickerPreview(candidates: List<Rendition>): Rendition? =
+        candidates.filter { maxOf(it.width, it.height) >= STICKER_PREVIEW_SIDE && it.size in 1..MAX_PREVIEW_BYTES }.minByOrNull { it.size }
+            ?: candidates.filter { it.size <= MAX_PREVIEW_BYTES }.maxByOrNull { it.area }
+
+    /**
+     * The WebP a WhatsApp sticker is made of: a big one that is light enough to go as it is (the most pixels, then the
+     * fewest bytes), else the lightest big one, else the biggest there is.
+     */
+    fun pickStickerFile(webps: List<Rendition>): Rendition? {
+        val big = webps.filter { maxOf(it.width, it.height) in STICKER_SIDE..MynaStickerWebp.SIDE && it.size > 0 }
+        return big.filter { it.size <= STICKER_BYTES }.maxWithOrNull(compareBy<Rendition> { it.area }.thenByDescending { it.size })
+            ?: big.minByOrNull { it.size } ?: webps.maxWithOrNull(compareBy<Rendition> { it.area }.thenByDescending { it.size })
+    }
 }
 
 /** Shared JSON helpers: numbers may come as numbers or as strings (GIPHY's older responses). */
@@ -195,6 +215,34 @@ object MynaKlipyProvider : MynaGifProvider {
             val id = it.str("slug") ?: it.str("id") ?: return@mapNotNull null
             MynaGifItem(id, it.str("title") ?: "", preview.url, preview.url, preview.width, preview.height, send.url, send.size,
                 null, (r("md", "webp") ?: r("sm", "webp"))?.url)
+        } ?: emptyList()
+        MynaGifResults(items, data.bool("has_next") ?: false)
+    }
+
+    /** Myna 2.7: KLIPY's stickers (see-through animations and pictures), for the Stickers page's Memes ([MynaStickers.LANES]). */
+    fun stickersUrl(key: String, query: String, limit: Int, page: Int, rating: MynaGifProvider.Rating) =
+        BASE + MynaGifJson.enc(key) + "/stickers/search?q=" + MynaGifJson.enc(query.trim().take(MynaGifFormats.MAX_QUERY_CHARS)) +
+            "&page=" + (page + 1) + "&per_page=" + perPage(limit) + "&content_filter=" + filter(rating) + "&format_filter=gif,webp,png"
+
+    /** A sticker response, in the service's order. webpUrl: the file a WhatsApp sticker is made of; gifUrl: for other apps. */
+    fun parseStickers(json: String): MynaGifResults = with(MynaGifJson) {
+        val root = obj(this.json.parseToJsonElement(json)) ?: return MynaGifResults(emptyList(), false)
+        if (root.bool("result") == false) throw MynaGifServiceError()
+        val data = root.o("data") ?: return MynaGifResults(emptyList(), false)
+        val items = data.arr("data")?.mapNotNull { e ->
+            val it = obj(e) ?: return@mapNotNull null
+            if (it.str("type").let { t -> t != null && t != "sticker" }) return@mapNotNull null // an ad
+            val file = it.o("file") ?: return@mapNotNull null
+            fun r(q: String, f: String) = file.o(q)?.o(f)?.let { x ->
+                secure(x.str("url"))?.let { u -> MynaGifFormats.Rendition(u, x.num("width").toInt(), x.num("height").toInt(), x.num("size")) }
+            }
+            val webps = listOf("hd", "md", "sm", "xs").mapNotNull { q -> r(q, "webp") }
+            val gifs = listOf("hd", "md", "sm", "xs").mapNotNull { q -> r(q, "gif") }
+            val preview = MynaGifFormats.pickStickerPreview(webps + gifs) ?: return@mapNotNull null
+            val gif = MynaGifFormats.pickForSending(gifs) ?: return@mapNotNull null
+            val id = it.str("slug") ?: it.str("id") ?: return@mapNotNull null
+            MynaGifItem(id, it.str("title") ?: "", preview.url, (r("sm", "png") ?: r("md", "png"))?.url, preview.width, preview.height,
+                gif.url, gif.size, null, MynaGifFormats.pickStickerFile(webps)?.url)
         } ?: emptyList()
         MynaGifResults(items, data.bool("has_next") ?: false)
     }

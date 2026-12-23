@@ -136,7 +136,8 @@ object MynaMemeStrip {
     @JvmStatic
     fun init(c: Context) {
         if (historyFile != null) return // once per process
-        val f = File(File(c.applicationContext.filesDir, "myna"), "strip_offers.txt")
+        val f = File(File(c.applicationContext.filesDir, "myna"), "strip_offers_2.txt") // 2.7: the old counters could hold every offer back for good
+        File(File(c.applicationContext.filesDir, "myna"), "strip_offers.txt").delete()
         historyFile = f
         MynaGif.worker.execute {
             runCatching { if (f.isFile) synchronized(history) { history.read(f.readLines()) } }
@@ -325,6 +326,6 @@ object MynaMemeStrip {
     fun clearLearned(c: Context) {
         synchronized(history) { history.clear() }
         offer = null
-        File(File(c.applicationContext.filesDir, "myna"), "strip_offers.txt").delete()
+        File(File(c.applicationContext.filesDir, "myna"), "strip_offers_2.txt").delete()
     }
 }

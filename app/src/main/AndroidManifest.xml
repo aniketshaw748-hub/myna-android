@@ -98,6 +98,17 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
             </intent-filter>
         </activity>
 
+        <!-- Myna: the folder and photo pickers for stickers, and the "sticker from a photo" page (MynaStickerActivity). The
+             keyboard can't show Android's pickers itself. See-through while a picker is open; never opened by other apps. -->
+        <activity android:name="helium314.keyboard.keyboard.emoji.MynaStickerActivity"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar"
+                android:label="@string/myna_sticker_photo_title"
+                android:excludeFromRecents="true"
+                android:taskAffinity=""
+                android:windowSoftInputMode="adjustResize"
+                android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+                android:exported="false" />
+
         <!-- Myna: no EmojiSearchActivity: emoji search happens inside the keyboard (MynaEmojiSearch) -->
 
         <!-- Broadcast receivers -->

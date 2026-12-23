@@ -38,8 +38,9 @@ object MynaEmojiSearchRouter {
         else -> Route.IGNORE
     }
 
-    /** The query after typing [text]: no leading or double spaces, no line breaks, at most [MAX_QUERY_LENGTH]. */
-    fun append(query: String, text: String): String {
+    /** The query after typing [text]: no leading or double spaces, no line breaks, at most [max] characters. */
+    @JvmOverloads
+    fun append(query: String, text: String, max: Int = MAX_QUERY_LENGTH): String {
         val sb = StringBuilder(query)
         var i = 0
         while (i < text.length) {
@@ -48,7 +49,7 @@ object MynaEmojiSearchRouter {
             if (Character.isISOControl(cp)) continue
             val isSpace = Character.isWhitespace(cp) || Character.isSpaceChar(cp)
             if (isSpace && (sb.isEmpty() || sb.last() == ' ')) continue
-            if (sb.length + Character.charCount(cp) > MAX_QUERY_LENGTH) break
+            if (sb.length + Character.charCount(cp) > max) break
             if (isSpace) sb.append(' ') else sb.appendCodePoint(cp)
         }
         return sb.toString()

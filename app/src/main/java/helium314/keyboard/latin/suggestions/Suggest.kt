@@ -116,6 +116,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // we check against the capitalizedTypedWord because getTransformedSuggestedWordInfoList adjusts for capsMode
         val typedWordFirstOccurrenceWordInfo = suggestionsContainer.firstOrNull { it.word == capitalizedTypedWord }
         val firstOccurrenceOfTypedWordInSuggestions = SuggestedWordInfo.removeDupsAndTypedWord(capitalizedTypedWord, suggestionsContainer)
+        if (firstOccurrenceOfTypedWordInSuggestions >= 0) mynaDropOddSpellings(typedWordString, suggestionsContainer)
         makeFirstTwoSuggestionsNonEmoji(suggestionsContainer)
         // Myna: "dont" -> "don't" (MynaContractions), offered first so it is the autocorrection (shouldBeAutoCorrected)
         if (trailingSingleQuotesCount == 0 && !wordComposer.isResumed) {
@@ -129,6 +130,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val mynaRuledOut = if (typedWordFirstOccurrenceWordInfo == null && typedWordString.isNotEmpty()
                 && !MynaContractions.isContraction(suggestionsContainer.firstOrNull()))
             mynaChooseLanguage(typedWordString, ngramContext, suggestionsContainer) else null
+        val mynaOdds = if (typedWordFirstOccurrenceWordInfo == null && mynaRuledOut == null && Settings.getValues().mMynaCarefulAutocorrect)
+            mynaLikeliestFirst(typedWordString, suggestionsContainer) else null
 
         val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,
@@ -146,7 +149,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             suggestionResults,
             firstOccurrenceOfTypedWordInSuggestions,
             typedWordFirstOccurrenceWordInfo,
-            mynaRuledOut
+            mynaRuledOut,
+            mynaOdds
         )
         val typedWordInfo = SuggestedWordInfo(typedWordString, "", SuggestedWordInfo.MAX_SCORE,
             SuggestedWordInfo.KIND_TYPED, typedWordFirstOccurrenceWordInfo?.sourceDict ?: Dictionary.DICTIONARY_USER_TYPED,
@@ -215,7 +219,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         suggestionResults: SuggestionResults,
         firstOccurrenceOfTypedWordInSuggestions: Int,
         typedWordInfo: SuggestedWordInfo?,
-        mynaRuledOut: String? = null // Myna: a word of another language that lost to the first (mynaChooseLanguage)
+        mynaRuledOut: String? = null, // Myna: a word of another language that lost to the first (mynaChooseLanguage)
+        mynaOdds: Float? = null // Myna: the first suggestion's odds, when mynaLikeliestFirst weighed them
     ): Pair<Boolean, Boolean> {
         val consideredWord = typedWordString.dropLast(trailingSingleQuotesCount)
         // Myna: a contraction typed without its apostrophe is a fix like a whitelisted one: only the general guards apply
@@ -241,6 +246,12 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 && MynaAimAssist.shouldReplaceTypedWord(consideredWord, typedWordInfo, firstSuggestionInContainer, careful)
                 && !isUsersOwnWord(consideredWord, wordComposer)
         }
+        // Myna 2.7: a rare dictionary word one slip from a common one ("thr", "nad") is most likely that slip
+        val mynaRareWordIsSlip by lazy {
+            careful && mynaAimDecides && firstSuggestionInContainer != null
+                && isMynaRareWordSlip(consideredWord, firstSuggestionInContainer, suggestionResults)
+                && !isUsersOwnWord(consideredWord, wordComposer)
+        }
         // Myna careful: a typed word not among the suggestions as typed may still be a word in some language in other
         // capitals ("monday", a contact "May" typed "may"): then it is no typo
         val mynaTypedIsNonWord = typedWordInfo?.sourceDict == null
@@ -255,7 +266,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // or if the word had more than one char and was not suggested.
         val allowsToBeAutoCorrected: Boolean
         if (mynaAimDecides) {
-            allowsToBeAutoCorrected = mynaAimReplaces
+            allowsToBeAutoCorrected = mynaAimReplaces || mynaRareWordIsSlip
         } else if (SHOULD_AUTO_CORRECT_USING_NON_WHITE_LISTED_SUGGESTION
                 || firstSuggestionInContainer?.isKindOf(SuggestedWordInfo.KIND_WHITELIST) == true
                 || (consideredWord.length > 1
@@ -324,27 +335,12 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                 // mFirstSuggestionExceedsConfidenceThreshold is always set to false, so currently this branch is useless
                 return true to true
             }
-            // Myna careful: no 2-letter non-word is corrected, 3 letters need more (shortcuts and whitelisted fixes excepted)
-            val threshold = if (careful && mynaTypedIsNonWord)
-                MynaCarefulAutocorrect.nonWordThreshold(consideredWord, mAutoCorrectionThreshold, mynaIsShortcut)
-                    ?: return true to false
-            else mAutoCorrectionThreshold
-            // Myna careful: a long word one slip from a common word ("seperate") is corrected even under the threshold
-            var mynaOnlyAsLongSlip = false
-            if (!AutoCorrectionUtils.suggestionExceedsThreshold(firstSuggestion, consideredWord, threshold)) {
-                if (careful && mynaTypedIsNonWord && !mynaIsShortcut && isMynaLongWordSlip(consideredWord, firstSuggestion)) {
-                    mynaOnlyAsLongSlip = true
-                } else {
-                    // Score is too low for autocorrect
-                    // todo: maybe also do something here depending on ngram context?
-                    return true to false
-                }
-            }
-            // Myna careful: when the runner-up is about as good, the user chooses (HeliBoard's old TODO in
-            // AutoCorrectionUtils: "behave less aggressive" when the top two are close). For a long-word slip only
-            // another one-slip word is a rival (long words' normalized scores are all small and close).
-            if (careful && mynaTypedIsNonWord && !mynaIsShortcut
-                    && isMynaAmbiguous(consideredWord, firstSuggestion, suggestionResults, mynaRuledOut, mynaOnlyAsLongSlip)) {
+            if (careful && mynaTypedIsNonWord && !mynaIsShortcut) {
+                // Myna 2.7: one weighing of all the evidence (MynaCorrectionOdds) in place of the separate thresholds
+                if (!isMynaLikelyMeant(consideredWord, firstSuggestion, suggestionResults, mynaRuledOut, mynaOdds)) return true to false
+            } else if (!AutoCorrectionUtils.suggestionExceedsThreshold(firstSuggestion, consideredWord, mAutoCorrectionThreshold)) {
+                // Score is too low for autocorrect
+                // todo: maybe also do something here depending on ngram context?
                 return true to false
             }
             // We have a high score, so we need to check if this suggestion is in the correct
@@ -388,31 +384,71 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         suggestion.isKindOf(SuggestedWordInfo.KIND_WHITELIST) || suggestion.isKindOf(SuggestedWordInfo.KIND_SHORTCUT)
             || suggestion.word.equals(typedWord, ignoreCase = true)
 
-    // Myna careful: MynaCarefulAutocorrect.isLongWordSlip, with the suggestion's frequency (its lower-case form too: it
-    // may carry the automatic capital of a sentence start)
-    private fun isMynaLongWordSlip(typedWord: String, suggestion: SuggestedWordInfo): Boolean {
-        if (!suggestion.isAppropriateForAutoCorrection || suggestion.isEmoji || suggestion.wordToReplace != null) return false
-        if (StringUtils.codePointCount(typedWord) < MynaCarefulAutocorrect.LONG_WORD_LENGTH) return false
-        if (!MynaCarefulAutocorrect.isOneSlip(typedWord, suggestion.word)) return false
-        val word = suggestion.word
-        val frequency = max(mDictionaryFacilitator.mynaMainFrequency(word),
-            mDictionaryFacilitator.mynaMainFrequency(word.lowercase(mDictionaryFacilitator.mainLocale)))
-        return MynaCarefulAutocorrect.isLongWordSlip(typedWord, word, frequency)
+    // Myna 2.7: "yöu" for "you", "ha'i" for "hai": the typed word again with an accent or apostrophe nobody uses took the
+    // best slot of the strip. Common ones stay ("we're" for "were").
+    private fun mynaDropOddSpellings(typed: String, container: MutableList<SuggestedWordInfo>) {
+        val plain = mynaPlain(typed)
+        val typedFrequency = mynaFrequency(typed)
+        if (typedFrequency < 0) return
+        container.removeAll {
+            !it.word.equals(typed, ignoreCase = true) && !it.isKindOf(SuggestedWordInfo.KIND_SHORTCUT) && !it.isKindOf(SuggestedWordInfo.KIND_WHITELIST)
+                && it.sourceDict.mDictType == Dictionary.TYPE_MAIN && mynaPlain(it.word) == plain
+                && mynaFrequency(it.word).let { f -> f < COMMON_SPELLING_FREQUENCY && f < typedFrequency }
+        }
     }
 
-    // Myna careful: the best suggestion other than [first] (and other than the typed word, in any capitals) scores
-    // nearly as well, on the same normalized scale the threshold uses
-    private fun isMynaAmbiguous(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults,
-                                ruledOut: String?, rivalMustBeSlip: Boolean = false): Boolean {
-        val second = results.firstOrNull {
+    private fun mynaPlain(word: String): String = java.text.Normalizer.normalize(word.lowercase(), java.text.Normalizer.Form.NFD)
+        .filter { it.isLetterOrDigit() }
+
+    private fun mynaCandidate(info: SuggestedWordInfo, rank: Int = 0): MynaCorrectionOdds.Candidate {
+        // the user's own words (taught, imported, contacts) have no frequency: they count as common ones
+        val own = info.sourceDict.mDictType == Dictionary.TYPE_USER || info.sourceDict.mDictType == Dictionary.TYPE_CONTACTS
+        return MynaCorrectionOdds.Candidate(info.word, if (own) max(OWN_WORD_FREQUENCY, mynaFrequency(info.word)) else mynaFrequency(info.word),
+            own || info.sourceDict.mDictType == Dictionary.TYPE_MAIN, rank)
+    }
+
+    // (its lower-case form too: it may carry the automatic capital of a sentence start)
+    private fun mynaFrequency(word: String): Int = max(mDictionaryFacilitator.mynaMainFrequency(word),
+        mDictionaryFacilitator.mynaMainFrequency(word.lowercase(mDictionaryFacilitator.mainLocale)))
+
+    private fun isMynaCorrection(info: SuggestedWordInfo) =
+        info.isAppropriateForAutoCorrection && !info.isEmoji && info.wordToReplace == null && !info.word.contains(' ')
+
+    // Myna: for a typed word of no dictionary, the likeliest of the first few suggestions goes first; its odds, or null
+    // when they were not weighed (MynaCorrectionOdds.best)
+    private fun mynaLikeliestFirst(typedWord: String, container: MutableList<SuggestedWordInfo>): Float? {
+        val first = container.firstOrNull() ?: return null
+        if (typedWord.length < MynaCorrectionOdds.MIN_LENGTH || isMynaFix(first, typedWord)) return null
+        val few = container.asSequence().filter(::isMynaCorrection).take(MynaCorrectionOdds.CONSIDERED + 1).toList()
+        if (few.firstOrNull() !== first || few.take(MynaCorrectionOdds.CONSIDERED).all { mynaCandidate(it).frequency < 0 }) return null
+        val (best, odds) = MynaCorrectionOdds.best(typedWord, few.mapIndexed { i, it -> mynaCandidate(it, i) })
+        if (best > 0) { container.remove(few[best]); container.add(0, few[best]) }
+        return odds
+    }
+
+    private fun mynaRivals(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults, ruledOut: String?) =
+        results.asSequence().filter {
             !it.word.equals(first.word, ignoreCase = true) && !it.word.equals(typedWord, ignoreCase = true)
-                && !it.word.equals(ruledOut, ignoreCase = true)
-                && (!rivalMustBeSlip || MynaCarefulAutocorrect.isOneSlip(typedWord, it.word))
-                && it.isAppropriateForAutoCorrection && it.wordToReplace == null && !it.isEmoji
-        } ?: return false
-        val firstNormalized = BinaryDictionaryUtils.calcNormalizedScore(typedWord, first.word, first.score)
-        val secondNormalized = BinaryDictionaryUtils.calcNormalizedScore(typedWord, second.word, second.score)
-        return MynaCarefulAutocorrect.isAmbiguous(firstNormalized, secondNormalized)
+                && !it.word.equals(ruledOut, ignoreCase = true) && isMynaCorrection(it)
+        }.distinctBy { it.word.lowercase() }.take(3).map { mynaCandidate(it, 1) }.toList()
+
+    // Myna: is [first] what the user meant by [typedWord], a word of no dictionary (MynaCorrectionOdds)? [ruledOut]: the
+    // other language's word that already lost to it (mynaChooseLanguage), no rival; [weighed]: its odds, if known
+    private fun isMynaLikelyMeant(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults, ruledOut: String?, weighed: Float?): Boolean {
+        if (!isMynaCorrection(first)) return false
+        val candidate = mynaCandidate(first)
+        // a main dictionary that gives no frequencies: HeliBoard's own score against its threshold
+        if (candidate.frequency < 0 && candidate.fromMain) return typedWord.length >= MynaCorrectionOdds.MIN_LENGTH
+            && AutoCorrectionUtils.suggestionExceedsThreshold(first, typedWord, mAutoCorrectionThreshold)
+        val odds = weighed ?: MynaCorrectionOdds.odds(typedWord, candidate, mynaRivals(typedWord, first, results, ruledOut))
+        return odds >= MynaCorrectionOdds.needed(Settings.getValues().mMynaAutoCorrectConfidence)
+    }
+
+    private fun isMynaRareWordSlip(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults): Boolean {
+        val typedFrequency = mynaFrequency(typedWord)
+        if (typedFrequency !in 0 until MynaCorrectionOdds.RARE_WORD_FREQUENCY || !isMynaCorrection(first)) return false
+        val odds = MynaCorrectionOdds.rareWordOdds(typedWord, typedFrequency, mynaCandidate(first), mynaRivals(typedWord, first, results, null))
+        return odds >= MynaCorrectionOdds.needed(Settings.getValues().mMynaAutoCorrectConfidence)
     }
 
     // Myna: a phrase the user keeps writing (MynaPhrases), as one suggestion beside the first: never the typed word's
@@ -620,6 +656,11 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         // We are sharing the same ID between typing and gesture to save RAM footprint.
         const val SESSION_ID_TYPING = 0
         const val SESSION_ID_GESTURE = 0
+
+        /** Myna: a word of the user's own counts as this common (0..255) when a typo is weighed (MynaCorrectionOdds). */
+        private const val OWN_WORD_FREQUENCY = 165
+        /** Myna: an accented or apostrophe form at least this common (0..255) is worth a slot beside the plain word. */
+        private const val COMMON_SPELLING_FREQUENCY = 110
 
         // Close to -2**31
         private const val SUPPRESS_SUGGEST_THRESHOLD = -2000000000

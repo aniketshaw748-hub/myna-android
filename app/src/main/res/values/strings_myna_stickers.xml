@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Myna: the Stickers page of the emoji panel (MynaSticker*) -->
+<resources>
+    <string name="myna_sticker_tab" translatable="false">Stickers</string>
+    <string name="myna_sticker" translatable="false">Sticker</string>
+    <string name="myna_sticker_recent" translatable="false">Recent</string>
+    <string name="myna_sticker_mine" translatable="false">Mine</string>
+    <string name="myna_sticker_memes" translatable="false">Memes</string>
+    <string name="myna_sticker_make" translatable="false">Make</string>
+    <string name="myna_sticker_favourites" translatable="false">Favourites</string>
+    <string name="myna_sticker_earlier" translatable="false">Earlier</string>
+    <string name="myna_sticker_recent_empty" translatable="false">Stickers you send show up here</string>
+
+    <string name="myna_sticker_intro_title" translatable="false">Your WhatsApp stickers, right here</string>
+    <string name="myna_sticker_intro" translatable="false">On the next screen tap “Use this folder”, then “Allow”. They stay on this phone.</string>
+    <string name="myna_sticker_intro_title_no_whatsapp" translatable="false">Your own stickers, right here</string>
+    <string name="myna_sticker_intro_no_whatsapp" translatable="false">Pick any folder with sticker pictures (WebP, PNG or GIF). They stay on this phone.</string>
+    <string name="myna_sticker_add_whatsapp" translatable="false">Add my WhatsApp stickers</string>
+    <string name="myna_sticker_pick_folder" translatable="false">Pick a sticker folder</string>
+    <string name="myna_sticker_scanning" translatable="false">Looking for your stickers…</string>
+    <string name="myna_sticker_folder_empty" translatable="false">No stickers in that folder. WhatsApp keeps them in Android › media › com.whatsapp › WhatsApp › Media › WhatsApp Stickers.</string>
+    <string name="myna_sticker_made" translatable="false">Made by you</string>
+    <string name="myna_sticker_from_folder" translatable="false">From your phone · %1$d</string>
+    <string name="myna_sticker_add" translatable="false">Add stickers</string>
+    <string name="myna_sticker_whatsapp" translatable="false">WhatsApp stickers</string>
+    <string name="myna_sticker_business" translatable="false">WhatsApp Business stickers</string>
+    <string name="myna_sticker_other_folder" translatable="false">Another folder</string>
+    <string name="myna_sticker_stop" translatable="false">Stop using</string>
+    <string name="myna_sticker_folder_added" translatable="false">Added. Open Stickers to see them</string>
+    <string name="myna_sticker_folder_refused" translatable="false">Android did not give access to that folder. Try the WhatsApp Stickers folder itself</string>
+    <string name="myna_sticker_no_picker" translatable="false">This phone has no app to pick that with</string>
+
+    <string name="myna_sticker_memes_off_title" translatable="false">Meme stickers use the internet</string>
+    <string name="myna_sticker_memes_off" translatable="false">Only the names on the lanes, or words you search for, go to KLIPY. What you type in chats stays on this phone. This turns on GIFs and memes too.</string>
+    <string name="myna_sticker_memes_on" translatable="false">Turn on meme stickers</string>
+    <string name="myna_sticker_memes_not_here" translatable="false">Meme stickers are off in this box. Your own stickers still work.</string>
+    <string name="myna_sticker_needs_key" translatable="false">This build has no KLIPY key, so meme stickers can\'t load. Your own stickers still work.</string>
+    <string name="myna_sticker_all" translatable="false">All ›</string>
+    <string name="myna_sticker_all_of" translatable="false">All %1$s stickers</string>
+    <string name="myna_sticker_searching" translatable="false">Searching…</string>
+    <string name="myna_sticker_search_enter" translatable="false">Press enter to search stickers</string>
+    <string name="myna_sticker_search_again" translatable="false">Search again</string>
+    <string name="myna_sticker_back_to_memes" translatable="false">Back to memes</string>
+    <string name="myna_sticker_nothing" translatable="false">No stickers for “%1$s”</string>
+    <string name="myna_sticker_offline" translatable="false">You\'re offline. Tap to try again</string>
+    <string name="myna_sticker_busy" translatable="false">KLIPY is busy right now. Tap to try again, or use your own stickers</string>
+    <string name="myna_sticker_error" translatable="false">KLIPY didn\'t answer. Tap to try again</string>
+
+    <string name="myna_sticker_type" translatable="false">Type your sticker</string>
+    <string name="myna_sticker_type_enter" translatable="false">Press enter to see it as a sticker</string>
+    <string name="myna_sticker_example" translatable="false">bhai kya scene</string>
+    <string name="myna_sticker_style_meme" translatable="false">Meme</string>
+    <string name="myna_sticker_style_bubble" translatable="false">Bubble</string>
+    <string name="myna_sticker_style_neon" translatable="false">Neon</string>
+    <string name="myna_sticker_style_note" translatable="false">Note</string>
+    <string name="myna_sticker_style_news" translatable="false">News</string>
+    <string name="myna_sticker_style_fried" translatable="false">Deep-fried</string>
+    <string name="myna_sticker_photo" translatable="false">From a photo</string>
+
+    <string name="myna_sticker_send" translatable="false">Send</string>
+    <string name="myna_sticker_favourite" translatable="false">Favourite</string>
+    <string name="myna_sticker_unfavourite" translatable="false">Remove favourite</string>
+    <string name="myna_sticker_remove_recent" translatable="false">Remove</string>
+    <string name="myna_sticker_hide" translatable="false">Hide from Mine</string>
+    <string name="myna_sticker_delete" translatable="false">Delete</string>
+    <string name="myna_sticker_save" translatable="false">Save to Mine</string>
+    <string name="myna_sticker_saved" translatable="false">Saved to Mine</string>
+    <string name="myna_sticker_failed" translatable="false">Couldn\'t send that sticker. Try again</string>
+    <string name="myna_sticker_not_taken" translatable="false">%1$s does not take stickers from keyboards. Copied: paste it in the chat</string>
+    <string name="myna_sticker_not_taken_no_copy" translatable="false">%1$s does not take stickers from keyboards</string>
+
+    <string name="myna_sticker_photo_title" translatable="false">Sticker from a photo</string>
+    <string name="myna_sticker_photo_hint" translatable="false">Drag to move, pinch to zoom</string>
+    <string name="myna_sticker_photo_unreadable" translatable="false">That picture can\'t be opened</string>
+    <string name="myna_sticker_top_text" translatable="false">Text on top</string>
+    <string name="myna_sticker_bottom_text" translatable="false">Text at the bottom</string>
+    <string name="myna_sticker_white_edge" translatable="false">White sticker edge</string>
+    <string name="myna_sticker_save_photo" translatable="false">Save sticker</string>
+    <string name="myna_sticker_saved_photo" translatable="false">Saved. It is in Stickers › Mine</string>
+    <string name="myna_sticker_close" translatable="false">Close</string>
+</resources>

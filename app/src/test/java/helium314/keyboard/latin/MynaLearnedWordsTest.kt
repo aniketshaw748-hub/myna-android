@@ -34,13 +34,15 @@ class MynaLearnedWordsTest {
         MynaLearnedWords.init(context)
     }
 
-    @Test fun `two kept uses learn a word, across a keyboard restart`() {
+    @Test fun `three kept uses learn a word, across a keyboard restart`() {
+        assertEquals(null, MynaLearnedWords.countKeptUse("Pelicona"))
         assertEquals(null, MynaLearnedWords.countKeptUse("Pelicona"))
         MynaLearnedWords.init(context) // the keyboard process was killed in between
         assertEquals("Pelicona", MynaLearnedWords.countKeptUse("pelicona", spellingKnown = false))
     }
 
     @Test fun `a learned count is kept until the word is saved`() {
+        MynaLearnedWords.countKeptUse("nhi")
         MynaLearnedWords.countKeptUse("nhi")
         assertEquals("nhi", MynaLearnedWords.countKeptUse("nhi"))
         MynaLearnedWords.init(context) // killed before the word was saved: the next use learns it again

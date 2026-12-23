@@ -7,4 +7,8 @@
     <cache-path
         name="gif_send"
         path="gif/send/"/>
+    <!-- Myna: a sticker made ready for the app it was tapped for (MynaStickerInsert) -->
+    <cache-path
+        name="sticker_send"
+        path="sticker/send/"/>
 </paths>

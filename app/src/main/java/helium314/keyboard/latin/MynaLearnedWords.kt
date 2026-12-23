@@ -223,6 +223,9 @@ object MynaLearnedWords {
         synchronized(personalLock) { imported.addAll(words) }
     }
 
+    /** 2.7: every word that came in through an import or was learned by itself (for [MynaTypoCleanup.isImportedTypo]). */
+    fun importedAndPersonalWords(): List<String> = synchronized(personalLock) { imported.all() + fallbackPersonal.all() }
+
     /** [word] was imported by the user ([noteImported]). */
     fun wasImported(word: String): Boolean = synchronized(personalLock) { imported.containsKey(word) }
 

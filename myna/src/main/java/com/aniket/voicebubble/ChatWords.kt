@@ -15,6 +15,9 @@ import java.security.MessageDigest
  * only their own messages are read. Until then every sender's messages are read.
  */
 object ChatWords {
+    /** Uses before a word is taught: a typo comes twice easily, and most messages may be somebody else's. */
+    private const val MIN_USES = 3
+    private const val MIN_USES_ANYONE = 5
     /** The most words one chat teaches. */
     private const val MAX_WORDS = 500
     /** Distinct words looked up in the keyboard's dictionary, most used first. */
@@ -100,7 +103,7 @@ object ChatWords {
 
         val out = LinkedHashSet<String>()
         for (n in names) if (out.size < MAX_WORDS && !known(n, isWord)) out.add(n)
-        counts.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.take(MAX_CANDIDATES).forEach { (key, _) ->
+        counts.entries.filter { it.value >= (if (me != null) MIN_USES else MIN_USES_ANYONE) }.sortedByDescending { it.value }.take(MAX_CANDIDATES).forEach { (key, _) ->
             if (out.size >= MAX_WORDS) return@forEach
             val w = bestForm(forms[key]) ?: return@forEach
             if (out.none { it.equals(w, ignoreCase = true) } && !known(w, isWord)) out.add(w)

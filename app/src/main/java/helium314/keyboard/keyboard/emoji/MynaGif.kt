@@ -67,9 +67,17 @@ object MynaGif {
     fun mayRequest(c: Context, cause: MynaGifGate.Cause) =
         MynaGifGate.mayRequest(enabled(c), hasKey(), fieldAllowed(), cause, liveOn = MynaMemeFinder.live(c))
 
-    /** The strip's GIF chip may be offered: the feature is on, a key is built in and the field allows it. */
+    /** The user has not decided about GIFs yet: neither switched on nor off. */
+    fun undecided(c: Context) = !c.prefs().contains(PREF_GIFS)
+
+    /**
+     * The strip's GIF chip may be offered: the feature is on, or nobody has decided yet (2.7: the feature was off with
+     * nothing in the keyboard saying it exists), a key is built in and the field allows it. Showing the chip sends
+     * nothing; while the feature is off a tap opens the Meme Finder's own "uses the internet" page with its switch.
+     */
     @JvmStatic
-    fun mayOfferChip(c: Context, keyword: String?) = MynaGifGate.mayOfferChip(enabled(c), hasKey(), fieldAllowed(), keyword)
+    fun mayOfferChip(c: Context, keyword: String?) =
+        MynaGifGate.mayOfferChip(enabled(c) || undecided(c), hasKey(), fieldAllowed(), keyword)
 
     // ---- opening the GIF page
 
@@ -120,6 +128,7 @@ object MynaGif {
     fun clearMemory() {
         diskCache?.clearMemory()
         memoryCache?.clearMemory()
+        MynaStickers.trimMemory() // Myna: the stickers' small pictures too
     }
 
     /** Settings' "Recent GIFs" and "clear learned data": the sent list, the cached previews and sent files go. */
@@ -128,6 +137,7 @@ object MynaGif {
         val app = c.applicationContext
         MynaGifRecents.clear(app.noBackupFilesDir)
         MynaMemeFinder.clear(app) // Myna: the Meme Finder's library (recents, favourites, their previews) and taste
+        MynaStickers.clear(app) // Myna: recent and favourite stickers; the ones he saved stay
         clearMemory()
         worker.execute {
             previewDir(app).listFiles()?.forEach { it.delete() }

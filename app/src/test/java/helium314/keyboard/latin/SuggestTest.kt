@@ -717,30 +717,24 @@ class SuggestTest {
         assert(!MynaCarefulAutocorrect.blocksHandCapitalised("NASA", false, "NASAL")) // all caps: HeliBoard's rules
     }
 
-    @Test fun `two-letter non-words are never corrected, three letters need more`() {
-        val two = shouldBeAutoCorrected("hn", listOf(suggestion("in", 1_400_000)), null, null, Locale.ENGLISH, confidenceVeryAggressive)
-        assert(!two.last())
-        // a dictionary shortcut still applies ("gd" -> "good" is in `shortcuts might be autocorrected by default`)
-        // 3 letters: "tge" -> "the", one letter off of three (normalized 2/3 of the score)
-        val threshold = { conf: Float -> 0.5f - 0.5f * Math.pow(conf.toDouble(), 0.33).toFloat() }
-        val justAbove = ((threshold(confidenceModest) + 0.01f) * 1.5f * 1_000_000).toInt() // passes the plain threshold
-        assert(!shouldBeAutoCorrected("tge", listOf(suggestion("the", justAbove)), null, null, Locale.ENGLISH, confidenceModest).last())
-        val clearlyAbove = ((threshold(confidenceModest) + MynaCarefulAutocorrect.SHORT_EXTRA_THRESHOLD + 0.01f) * 1.5f * 1_000_000).toInt()
-        assert(shouldBeAutoCorrected("tge", listOf(suggestion("the", clearlyAbove)), null, null, Locale.ENGLISH, confidenceModest).last())
-        // careful off: the plain threshold
+    @Test fun `two-letter non-words are never corrected, a slip of a common word is`() {
+        frequencies = mapOf("in" to 225, "the" to 235, "tog" to 60)
+        assert(!shouldBeAutoCorrected("hn", listOf(suggestion("in", 1_400_000)), null, null, Locale.ENGLISH, confidenceVeryAggressive).last())
+        // whatever the engine's score, which falls with every letter
+        assert(shouldBeAutoCorrected("tge", listOf(suggestion("the", 100_000)), null, null, Locale.ENGLISH, confidenceModest).last())
+        assert(!shouldBeAutoCorrected("tge", listOf(suggestion("tog", 1_400_000)), null, null, Locale.ENGLISH, confidenceModest).last())
+        // careful off: HeliBoard's plain threshold
         latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }
-        assert(shouldBeAutoCorrected("tge", listOf(suggestion("the", justAbove)), null, null, Locale.ENGLISH, confidenceModest).last())
         assert(shouldBeAutoCorrected("hn", listOf(suggestion("in", 1_400_000)), null, null, Locale.ENGLISH, confidenceVeryAggressive).last())
     }
 
-    @Test fun `no autocorrect when the top two suggestions are close`() {
-        // "cst": "cat" and "cut" are equally likely
-        val close = shouldBeAutoCorrected("cst", listOf(suggestion("cat", 1_400_000), suggestion("cut", 1_390_000)),
-            null, null, Locale.ENGLISH, confidenceAggressive)
-        assert(!close.last())
-        val clear = shouldBeAutoCorrected("cst", listOf(suggestion("cat", 1_400_000), suggestion("cut", 600_000)),
-            null, null, Locale.ENGLISH, confidenceAggressive)
-        assert(clear.last())
+    @Test fun `the likelier of the first suggestions is the autocorrection, not always the first`() {
+        frequencies = mapOf("workin" to 60, "working" to 175)
+        enableAutocorrect(confidenceModest)
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("workin", 900_000), suggestion("working", 880_000)))
+        val result = getSuggestedWords(false, "workng", CapsMode.OFF)
+        assert(result.willAutoCorrect)
+        assertEquals("working", result.suggestedWordInfoList[1].word)
     }
 
     @Test fun `aim assist never swaps a word for one of another language`() {
@@ -806,22 +800,22 @@ class SuggestTest {
         assert(shouldBeAutoCorrected("yaar", listOf(suggestion("year", 1_400_000)), null, null, Locale.ENGLISH, 0.45f).last())
     }
 
-    @Test fun `careful - a long word one slip from a common word is corrected under the threshold`() {
+    @Test fun `careful - slips and spelling mistakes of common words are corrected whatever the engine score`() {
         frequencies = mapOf("separate" to 133, "tomorrow" to 150, "however" to 160, "quietly" to 100, "thing" to 180)
-        val conf = 0.30f // threshold 0.164; the test shadow's normalized score is score / 1e6 * (1 - distance / length)
+        val conf = 0.30f
         assert(shouldBeAutoCorrected("seperate", listOf(suggestion("separate", 100_000)), null, null, Locale.ENGLISH, conf).last())
         assert(shouldBeAutoCorrected("tommorow", listOf(suggestion("tomorrow", 150_000)), null, null, Locale.ENGLISH, conf).last())
-        // not: the target is not common, the word is short, or it is not one slip away
-        assert(!shouldBeAutoCorrected("quietyl", listOf(suggestion("quietly", 100_000)), null, null, Locale.ENGLISH, conf).last())
-        assert(!shouldBeAutoCorrected("thign", listOf(suggestion("thing", 100_000)), null, null, Locale.ENGLISH, conf).last())
+        assert(shouldBeAutoCorrected("quietyl", listOf(suggestion("quietly", 100_000)), null, null, Locale.ENGLISH, conf).last())
+        assert(shouldBeAutoCorrected("thign", listOf(suggestion("thing", 100_000)), null, null, Locale.ENGLISH, conf).last())
         assert(shouldBeAutoCorrected("howevre", listOf(suggestion("however", 30_000)), null, null, Locale.ENGLISH, conf).last()) // a swap
+        // not: two slips
         assert(!shouldBeAutoCorrected("hwoevre", listOf(suggestion("however", 100_000)), null, null, Locale.ENGLISH, conf).last())
         // a runner-up that is no single slip is no rival...
         assert(shouldBeAutoCorrected("seperate", listOf(suggestion("separate", 100_000), suggestion("desperate", 95_000)),
             null, null, Locale.ENGLISH, conf).last())
-        // ...another one-slip word about as good is: the user chooses
+        // a doubled letter missed is likelier than one too many
         frequencies = frequencies + ("carefully" to 140) + ("careful" to 150)
-        assert(!shouldBeAutoCorrected("carefuly", listOf(suggestion("carefully", 100_000), suggestion("careful", 99_000)),
+        assert(shouldBeAutoCorrected("carefuly", listOf(suggestion("carefully", 100_000), suggestion("careful", 99_000)),
             null, null, Locale.ENGLISH, conf).last())
         // careful off: HeliBoard's threshold alone
         latinIME.prefs().edit { putBoolean(Settings.PREF_MYNA_CAREFUL_AUTOCORRECT, false) }

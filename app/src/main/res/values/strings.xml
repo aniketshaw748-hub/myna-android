@@ -67,7 +67,7 @@
     <string name="myna_gif_data_saver" translatable="false">GIF data saver</string>
     <string name="myna_gif_data_saver_summary" translatable="false">Show still pictures instead of moving previews. The GIF you send still moves</string>
     <string name="myna_gif_clear_recents" translatable="false">Recent GIFs</string>
-    <string name="myna_gif_clear_recents_summary" translatable="false">Clear the GIFs you sent lately and the cached previews</string>
+    <string name="myna_gif_clear_recents_summary" translatable="false">Clear the GIFs and stickers you sent lately, favourites and cached previews</string>
     <string name="myna_gif_clear_recents_confirm" translatable="false">Clear your recent GIFs?</string>
     <string name="myna_gif_clear_recents_done" translatable="false">Recent GIFs cleared</string>
     <string name="myna_gif_tab_emoji" translatable="false">Emoji</string>
@@ -230,6 +230,8 @@
     <string name="myna_bigger_likely_keys_reset_summary" translatable="false">Forget the letters and words Bigger likely keys learned from your typing</string>
     <string name="myna_bigger_likely_keys_reset_confirm" translatable="false">Forget what Bigger likely keys learned from your typing? It starts again from the dictionary.</string>
     <string name="myna_bigger_likely_keys_reset_done" translatable="false">Forgotten</string>
+    <string name="myna_playful" translatable="false">Playful touches</string>
+    <string name="myna_playful_summary" translatable="false">Keys glow as you let go, and an emoji you pick rains over the keyboard</string>
     <!-- Option to change the confidence level of the auto correction -->
     <string name="auto_correction_confidence">Auto-correction confidence</string>
     <!-- Option to enable auto correction for shortcuts (will correct shortcut to the actual word) -->

@@ -384,6 +384,22 @@ Research, Gboard measurements, test results and reviews: `../design/gboard-parit
   A "Text memes" lane searches KLIPY's `static-memes/search` for the best desi phrase (PNG pictures, sent through the
   same insert ladder, `MynaGifInsert` now sniffs GIF / PNG / JPEG / WebP). Tests: `MynaMemeMoodsTest` (tree, uniqueness, 53 chat lines),
   `MynaMemeLaneLoaderTest`, `MynaMemeRenderTest` (lists at 411 and 360dp, request counts, busy, drop-down).
+- **Stickers** (2.7, `MynaSticker*.kt`; the emoji panel's switch is Emoji | Stickers | GIFs): the page
+  (`MynaStickerView`) shows in every plain text box, also with "GIFs and memes" off, and has four sources. *Recent*:
+  favourites and sent stickers (`MynaStickerStore`, `noBackupFilesDir/myna_stickers`; cleared with the GIF recents and
+  by clear learned data, the stickers he saved stay). *Mine*: his WhatsApp stickers, read in place through a folder
+  permission (`MynaStickerActivity` opens Android's picker at WhatsApp's folder, `MynaStickerFolder` keeps only a list
+  and asks only for the folder's date when nothing changed, thumbnails at most 60 MB in `cacheDir/sticker/thumbs`), and
+  the ones made here. *Memes*: KLIPY's `stickers/search` behind `MynaGif.mayRequest`, lanes in `MynaStickers.LANES`
+  (each looked at against the real service), loaded with `MynaMemeLaneLoader`, answers in memory only. *Make*: the
+  box's words in six styles, or a photo (`MynaStickerMake`), drawn on the phone.
+  **Sending** (`MynaStickerInsert`): `image/webp.wasticker` when the box lists it by name (only then WhatsApp shows a
+  sticker), else GIF for an animation that has one, WebP, PNG, clipboard; only into the box that was tapped for.
+  `MynaStickerFit` makes the file WhatsApp takes (512x512, 100 KB still, 500 KB / 10 s / 8 ms a frame moving): a file
+  that fits goes byte for byte, an animated WebP of 380 px or more only gets a new canvas (`MynaStickerWebp.recanvas`,
+  nothing is encoded again), the rest is drawn and encoded (Android has no animated WebP encoder: `MynaStickerWebp.mux`
+  writes the container). Debug builds log every commit: `adb logcat -s MynaSticker`. Tests: `MynaStickerTest`,
+  `MynaStickerRenderTest` (pages, styles and converted files in `app/build/sticker-renders/`).
 - Off-device renders: `MynaMemeRenderTest` writes `app/build/meme-renders/` (top row, Vault header, the four strip
   layouts, chip, Sent, the tray magnified, every Meme Finder state, three looks, 411 and 360 dp).
 

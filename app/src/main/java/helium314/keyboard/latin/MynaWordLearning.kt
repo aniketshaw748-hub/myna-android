@@ -21,8 +21,11 @@ import java.util.Locale
  * 3. undoing an autocorrect with backspace (and keeping the word) teaches it at once.
  */
 object MynaWordLearning {
-    /** Kept uses of a word that is in no dictionary before it is added to the personal dictionary. */
-    const val KEPT_USES_TO_LEARN = 2
+    /**
+     * Kept uses of a word that is in no dictionary before it is added to the personal dictionary. 2.7: 2 -> 3, because a
+     * learned word is never corrected again: a typo missed twice must not become a word.
+     */
+    const val KEPT_USES_TO_LEARN = 3
 
     /** Longest word worth learning (the native dictionaries' own limit is 48). */
     private const val MAX_WORD_LENGTH = 48

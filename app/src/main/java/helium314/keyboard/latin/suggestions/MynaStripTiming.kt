@@ -22,20 +22,21 @@ import kotlin.math.min
 object MynaStripTiming {
     // ---- thresholds (one place; source in each comment)
 
-    /** Mood emoji: only at a pause with at least this MynaTone confidence. research 5.B ("0.70", [JUDGE]). */
-    const val MOOD_EMOJI_MIN_CONFIDENCE = 0.70f
-    /** Each step of the user's back-off level raises the mood bar this much. Owner: "ignores ... raise the bar". */
-    const val MOOD_BAR_STEP = 0.05f
+    /**
+     * Mood emoji: only at a pause with at least this confidence. 2.7: 0.70 -> 0.60, measured on the 306 gold messages of
+     * meme-intel: right mood 81% (0.70: 85%), shown on a neutral message 5 times (4), emotional messages reached 66% (62%).
+     */
+    const val MOOD_EMOJI_MIN_CONFIDENCE = 0.60f
     /** Keyword emoji: the keyword table's score needed (MynaEmojiIndex.CONFIDENT, 0..100). Existing table rule. */
     const val KEYWORD_MIN_SCORE = 60
-    /** Each back-off level raises the keyword bar this much. Owner: "raise the bar". */
-    const val KEYWORD_BAR_STEP = 10
     /** A keyword shorter than this triggers only when the table flags it. research 5.B ("length >= 4", [JUDGE]). */
     const val KEYWORD_MIN_LENGTH = 4
-    /** Words typed between two shown emoji. research 5.A.3 ("at least 3 typed words", [JUDGE]). */
-    const val MIN_WORDS_BETWEEN_EMOJI = 3
-    /** Emoji shown per sentence. research 5.A.4 ("at most 1 per sentence", [JUDGE]). */
-    const val MAX_EMOJI_PER_SENTENCE = 1
+    /** Words from one shown emoji to the next. 2.7: 3 -> 2. */
+    const val MIN_WORDS_BETWEEN_EMOJI = 2
+    /** An emoji not picked is offered again at a pause this many words later at most. */
+    const val LINGER_WORDS = 2
+    /** Emoji shown per sentence. 2.7: 1 -> 3: a chat message without full stops is one "sentence" however long it is. */
+    const val MAX_EMOJI_PER_SENTENCE = 3
     /** Mood emoji need a sentence this long. Owner's brief ("after 3+ words and a pause point"). */
     const val MOOD_MIN_SENTENCE_WORDS = 3
 
@@ -45,8 +46,6 @@ object MynaStripTiming {
     /** Meme, when the mood model read the sentence ([MynaMood]): its p(meme welcome) needed. meme-intel `ship/config.json`
      *  `offer_threshold` (the lowest with <= 10% false offers on DEV; TEST: offer F1 0.85, 18% false offers). */
     const val MODEL_MEME_MIN_CONFIDENCE = MynaMood.OFFER_THRESHOLD
-    /** Each back-off level raises the meme bar this much (never above 1, so only stock phrases are left). */
-    const val MEME_BAR_STEP = 0.05f
     /** A meme needs this many words in the sentence, or a known reaction phrase. Owner's brief. */
     const val MEME_MIN_SENTENCE_WORDS = 3
     /** A shown meme typed past this many words without a pick is dismissed for the sentence. Owner's brief. */
@@ -56,14 +55,19 @@ object MynaStripTiming {
     // research 5.D says "no GIF chip in the last 5 sent messages": a keyboard can't count sent messages; the owner's
     // replacement is "not in two consecutive sentences" (see decide).
 
-    /** Ignored in a row before a kind of offer is suppressed: emoji. research 5.E ("5 times in a row", [JUDGE]). */
-    const val EMOJI_IGNORES_TO_SUPPRESS = 5
-    /** The same for memes, stricter. research 5.E ("GIF: suppress after 3 ignores", [JUDGE]). */
-    const val MEME_IGNORES_TO_SUPPRESS = 3
-    /** Opportunities skipped once suppressed (then one probe). research 5.E ("20 shown-opportunities", [JUDGE]). */
-    const val SUPPRESS_OPPORTUNITIES = 20
-    /** A probe that is ignored doubles the suppression, up to this. research 5.E ("cap of 200", [JUDGE]). */
-    const val SUPPRESS_MAX = 200
+    /**
+     * The back-off (2.7). Before, five emoji not tapped in a row silenced the next 20, every ignored probe doubled that
+     * and raised the bar, and only a tap ever lowered it. Typing on is what everybody does with nearly every offer, so
+     * after a day or two the bar stood above any score and no emoji or meme was offered again (the owner: "i never had
+     * a single gif/emoji suggestion"). Now ignoring only thins the offers out, by a fixed small amount, and never
+     * changes the bar: MynaStripTimingTest.neverGoesSilentHoweverLongItIsIgnored.
+     */
+    const val EMOJI_IGNORES_TO_SUPPRESS = 6
+    const val MEME_IGNORES_TO_SUPPRESS = 4
+    /** Offers skipped once that many were ignored in a row; then offers go on as before. */
+    const val SUPPRESS_OPPORTUNITIES = 3
+    /** No state read from disk may hold more than this. */
+    const val SUPPRESS_MAX = SUPPRESS_OPPORTUNITIES
     /** A pick undone (deleted / Undo) within this counts as an ignore. research 5.E ("backspace within 2 s", [JUDGE]). */
     const val PICK_UNDO_MS = 2000L
     /** LIVE: the pause before the one request of a sentence is sent. Owner's brief ("~700 ms"). */
@@ -89,8 +93,10 @@ object MynaStripTiming {
     enum class Kind { KEYWORD_EMOJI, MOOD_EMOJI, MEME }
 
     /**
-     * The moment the strip is updated for. [typing]: a partial word is at the cursor (nothing but words then, research
-     * 5.F: "clear on the next typed character"). [lastWord]: the word just completed (lower case), null at the start of
+     * The moment the strip is updated for. [typing]: a word is being typed at the cursor: only an emoji for exactly that
+     * word shows then ("lol", "pizza": chat messages are sent without a space after the last word). [lastWord] is that
+     * word, and [clauseEnd] is also true when the typing paused (MynaEmojiSuggest.PAUSE_MS): few chat messages have
+     * punctuation. [lastWord]: the word just completed (lower case), null at the start of
      * the field. [clauseEnd]: `, . ! ?` was typed after it, or it is a marker ([MARKERS]). [sentenceWords]: words in the
      * sentence so far. [wordsTyped]: words completed in this field so far (grows by one per word). [sentence]: an id of
      * the sentence at the cursor. The offers: [keywordEmoji] (with the table's [keywordScore] and [keywordShortOk] when
@@ -118,6 +124,8 @@ object MynaStripTiming {
         val previousSentence: Long = sentence - 1,
         /** [memeConfidence] is the mood model's p(meme welcome): its own bar ([MODEL_MEME_MIN_CONFIDENCE]). */
         val memeModel: Boolean = false,
+        /** [keywordEmoji] is for a phrase of two words or more ("happy birthday"): it says more than its last word did. */
+        val keywordPhrase: Boolean = false,
     )
 
     /** [suppressed]: kinds whose every gate passed but the user's back-off held them (a skipped opportunity). */
@@ -139,10 +147,10 @@ object MynaStripTiming {
 
     /** Which of the four layouts the strip shows now, and with what. Pure: reads [h], changes nothing. */
     fun decide(m: Moment, h: History): Decision {
-        if (m.typing || m.lastWord == null) return Decision.WORDS                                  // research 5.A.1
+        if (m.lastWord == null) return Decision.WORDS
         val suppressed = HashSet<Kind>()
         val emoji = chooseEmoji(m, h, suppressed)
-        val meme = if (memeAllowed(m, h, suppressed)) m.memeKey else null
+        val meme = if (!m.typing && memeAllowed(m, h, suppressed)) m.memeKey else null
         return Decision(layoutOf(emoji != null, meme != null), emoji?.first, emoji?.second, meme, suppressed)
     }
 
@@ -150,16 +158,19 @@ object MynaStripTiming {
 
     private fun chooseEmoji(m: Moment, h: History, suppressed: MutableSet<Kind>): Pair<String, Kind>? {
         h.stickyEmoji(m)?.let { return it } // the same moment updated again: the emoji shown stays (no flicker)
-        if (isFunctionWord(m.lastWord)) return null                                                 // research 5.A.2
-        if (h.emojiInSentence(m.sentence) >= MAX_EMOJI_PER_SENTENCE) return null                    // research 5.A.4
-        if (h.lastEmojiAt >= 0 && m.wordsTyped - h.lastEmojiAt < MIN_WORDS_BETWEEN_EMOJI) return null // research 5.A.3
-        // mood at a pause wins over a keyword (research 5.B "mood-at-pause wins")
-        val moodBar = MOOD_EMOJI_MIN_CONFIDENCE + MOOD_BAR_STEP * h.state(Kind.MOOD_EMOJI).level
-        if (m.moodEmoji != null && m.clauseEnd && m.sentenceWords >= MOOD_MIN_SENTENCE_WORDS &&
-            m.moodConfidence >= moodBar && h.state(Kind.MOOD_EMOJI).allows(Kind.MOOD_EMOJI, suppressed)) return m.moodEmoji to Kind.MOOD_EMOJI
         val word = m.lastWord ?: return null
-        val keywordBar = KEYWORD_MIN_SCORE + KEYWORD_BAR_STEP * h.state(Kind.KEYWORD_EMOJI).level
-        if (m.keywordEmoji != null && m.keywordScore >= keywordBar &&
+        // mood at a pause wins over a keyword (research 5.B "mood-at-pause wins"), however near the last keyword emoji was:
+        // "bahut funny" had its emoji, "bahut funny hai" is what is sent. The last word may be any word: most Hinglish
+        // messages end in "hai", "tha", "na", which used to rule every emoji out
+        if (!m.typing && m.moodEmoji != null && m.clauseEnd && m.sentenceWords >= MOOD_MIN_SENTENCE_WORDS &&
+            m.moodConfidence >= MOOD_EMOJI_MIN_CONFIDENCE && h.state(Kind.MOOD_EMOJI).allows(Kind.MOOD_EMOJI, suppressed)) return m.moodEmoji to Kind.MOOD_EMOJI
+        if (!h.sameWordAsLastEmoji(m)) { // another keyword on the way ("car", "carrot") takes the place of the first
+            if (h.emojiInSentence(m.sentence) >= MAX_EMOJI_PER_SENTENCE) return null
+            if (h.lastEmojiAt >= 0 && m.wordsTyped - h.lastEmojiAt < MIN_WORDS_BETWEEN_EMOJI && !m.keywordPhrase)
+                return h.lingering(m) // "bahut funny hai": the emoji of "funny" is still the one for the message
+        }
+        if (isFunctionWord(word)) return h.lingering(m)                                             // research 5.A.2
+        if (m.keywordEmoji != null && m.keywordScore >= KEYWORD_MIN_SCORE &&
             (word.length >= KEYWORD_MIN_LENGTH || m.keywordShortOk) && h.state(Kind.KEYWORD_EMOJI).allows(Kind.KEYWORD_EMOJI, suppressed))
             return m.keywordEmoji to Kind.KEYWORD_EMOJI
         return null
@@ -173,50 +184,38 @@ object MynaStripTiming {
                 return o.key == key && !o.dismissed && m.wordsTyped - o.shownAt < MEME_DISMISS_AFTER_WORDS
             }
         }
-        if (!m.stockPhrase && isFunctionWord(m.lastWord)) return false
         if ((m.previousSentence >= 0 && h.memeSentences.contains(m.previousSentence)) || h.memeSentences.contains(m.sentence)) return false // owner: not in two consecutive sentences, one per sentence
-        val bar = ((if (m.memeModel) MODEL_MEME_MIN_CONFIDENCE else MEME_MIN_CONFIDENCE) + MEME_BAR_STEP * h.state(Kind.MEME).level)
+        val bar = if (m.memeModel) MODEL_MEME_MIN_CONFIDENCE else MEME_MIN_CONFIDENCE
         // a stock phrase skips the mood bar but not the pause point: it ends a clause or is the whole sentence (REVIEW-5 M6)
         val stockAtPause = m.stockPhrase && (m.clauseEnd || m.sentenceWords <= m.stockPhraseWords)
         val confident = stockAtPause || (m.memeConfidence >= bar && m.sentenceWords >= MEME_MIN_SENTENCE_WORDS && m.clauseEnd)
         return confident && h.state(Kind.MEME).allows(Kind.MEME, suppressed)
     }
 
-    /** The back-off state of one kind of offer (research 5.E). */
+    /** Thins out one kind of offer while it is ignored; it can never switch the offers off (see [SUPPRESS_OPPORTUNITIES]). */
     class Backoff(private val ignoresToSuppress: Int) {
         var ignoredInRow = 0; internal set
         /** Opportunities still skipped (0: offers may show). */
         var suppressedFor = 0; internal set
-        /** 0 = normal; each ignored probe doubles the suppression and raises the bar a step. */
-        var level = 0; internal set
-        internal var probing = false
 
         fun mayOffer() = suppressedFor == 0
 
-        internal fun opportunitySkipped() { if (suppressedFor > 0) { suppressedFor--; if (suppressedFor == 0) probing = true } }
+        internal fun opportunitySkipped() { if (suppressedFor > 0) suppressedFor-- }
 
         internal fun ignored() {
-            ignoredInRow++
-            if (probing) {
-                probing = false
-                level++
-                suppressedFor = min(SUPPRESS_MAX, SUPPRESS_OPPORTUNITIES shl min(level, 4))
-                ignoredInRow = 0
-            } else if (ignoredInRow >= ignoresToSuppress) {
-                suppressedFor = min(SUPPRESS_MAX, SUPPRESS_OPPORTUNITIES shl min(level, 4))
-                ignoredInRow = 0
-            }
+            if (++ignoredInRow < ignoresToSuppress) return
+            ignoredInRow = 0
+            suppressedFor = SUPPRESS_OPPORTUNITIES
         }
 
-        /** Picked: the streak ends, the bar comes down one step (slow recovery). */
-        internal fun picked() { ignoredInRow = 0; probing = false; suppressedFor = 0; level = max(0, level - 1) }
+        /** Picked: offers go on at once. */
+        internal fun picked() { ignoredInRow = 0; suppressedFor = 0 }
 
-        fun toLine() = "$ignoredInRow,$suppressedFor,$level,${if (probing) 1 else 0}"
+        fun toLine() = "$ignoredInRow,$suppressedFor"
         internal fun read(line: String) {
             val p = line.split(',').mapNotNull { it.trim().toIntOrNull() }
-            if (p.size < 4) return
-            ignoredInRow = p[0].coerceIn(0, 100); suppressedFor = p[1].coerceIn(0, SUPPRESS_MAX)
-            level = p[2].coerceIn(0, 20); probing = p[3] == 1
+            if (p.size < 2) return
+            ignoredInRow = p[0].coerceIn(0, ignoresToSuppress - 1); suppressedFor = p[1].coerceIn(0, SUPPRESS_MAX)
         }
     }
 
@@ -237,6 +236,7 @@ object MynaStripTiming {
         private var lastEmojiKind: Kind? = null
         private var lastEmojiPending = false
         private var lastEmoji: String? = null
+        private var lastEmojiPicked = false
         private var lastEmojiSentence = -1L
         private var lastSkipAt = -1
         private val emojiPerSentence = HashMap<Long, Int>()
@@ -248,11 +248,28 @@ object MynaStripTiming {
 
         fun emojiInSentence(s: Long) = emojiPerSentence[s] ?: 0
 
-        /** The emoji shown at this very moment (same word count and sentence), still not picked. */
+        /** An emoji was offered for the very word [m] is about, and not picked. */
+        fun sameWordAsLastEmoji(m: Moment) = lastEmojiPending && lastEmojiAt == m.wordsTyped && lastEmojiSentence == m.sentence
+
+        /**
+         * The emoji shown at this very moment, still not picked. A keyword's emoji stays only for its own keyword (the
+         * word may still grow: "car", "cart"), a mood's until typing goes on.
+         */
         fun stickyEmoji(m: Moment): Pair<String, Kind>? {
             val e = lastEmoji ?: return null
             val k = lastEmojiKind ?: return null
-            return if (lastEmojiPending && lastEmojiAt == m.wordsTyped && lastEmojiSentence == m.sentence) e to k else null
+            if (!sameWordAsLastEmoji(m)) return null
+            return if (if (k == Kind.KEYWORD_EMOJI) m.keywordEmoji == e else !m.typing) e to k else null
+        }
+
+        /**
+         * At a pause with nothing better to offer: the keyword emoji of this sentence, offered up to [LINGER_WORDS] words
+         * ago and not picked (the message is about to be sent, now is when an emoji is wanted).
+         */
+        fun lingering(m: Moment): Pair<String, Kind>? {
+            val e = lastEmoji ?: return null
+            if (m.typing || !m.clauseEnd || lastEmojiPicked || lastEmojiKind != Kind.KEYWORD_EMOJI || lastEmojiSentence != m.sentence) return null
+            return if (m.wordsTyped - lastEmojiAt in 0..LINGER_WORDS) e to Kind.KEYWORD_EMOJI else null
         }
 
         /**
@@ -277,13 +294,19 @@ object MynaStripTiming {
                 lastSkipAt = m.wordsTyped
                 for (k in d.suppressed) state(k).opportunitySkipped()
             }
-            if (d.emoji != null && d.emojiKind != null && !(lastEmojiPending && lastEmojiAt == m.wordsTyped)) {
+            if (d.emoji != null && d.emoji == lastEmoji && lastEmojiSentence == m.sentence && lastEmojiAt < m.wordsTyped && !lastEmojiPicked) {
+                lastEmojiPending = true // shown again at a pause ([lingering]): the same offer, not a new one
+            } else if (d.emoji != null && d.emojiKind != null && !(lastEmojiPending && lastEmojiAt == m.wordsTyped)) {
+                lastEmojiPicked = false
                 lastEmojiAt = m.wordsTyped
                 lastEmojiKind = d.emojiKind
                 lastEmoji = d.emoji
                 lastEmojiSentence = m.sentence
                 lastEmojiPending = true
                 emojiPerSentence[m.sentence] = emojiInSentence(m.sentence) + 1
+            } else if (d.emoji != null && d.emojiKind != null) { // the same word, another emoji
+                lastEmoji = d.emoji
+                lastEmojiKind = d.emojiKind
             }
             val key = d.memeKey
             if (key != null && memeOffer?.let { it.sentence == m.sentence && it.key == key } != true) {
@@ -299,7 +322,7 @@ object MynaStripTiming {
         fun picked(kind: Kind, now: Long) {
             state(kind).picked()
             if (kind == Kind.MEME) { memePending = false; memeOffer = memeOffer?.copy(dismissed = true) }
-            else lastEmojiPending = false
+            else { lastEmojiPending = false; lastEmojiPicked = true }
             lastPick = kind to now
         }
 
@@ -326,7 +349,7 @@ object MynaStripTiming {
         }
 
         /** "Clear learned data": the back-off starts over. */
-        fun clear() { newField(); Kind.entries.forEach { state(it).picked(); state(it).level = 0 } }
+        fun clear() { newField(); Kind.entries.forEach { state(it).picked() } }
     }
 }
 

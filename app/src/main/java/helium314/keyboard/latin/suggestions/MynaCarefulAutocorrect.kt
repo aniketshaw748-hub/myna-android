@@ -12,10 +12,9 @@ import helium314.keyboard.latin.common.StringUtils
  *
  * 1. a word the user capitalised by hand (not the keyboard's automatic capital, not all capitals) is never corrected,
  *    except to the same word in other capitals ("Iphone" -> "iPhone");
- * 2. a typed non-word of 2 letters is never corrected, one of 3 letters needs [SHORT_EXTRA_THRESHOLD] more
- *    (dictionary shortcuts and whitelisted fixes such as "im" -> "I'm" still apply);
- * 3. no correction when the second-best suggestion is nearly as good as the first ([AMBIGUITY_GAP]): both stay in the
- *    strip and the user picks;
+ * 2. a typed non-word of 2 letters is never corrected (dictionary shortcuts and whitelisted fixes such as "im" -> "I'm"
+ *    still apply);
+ * 3. any other non-word is corrected when the evidence taken together says so ([MynaCorrectionOdds], 2.7);
  * 4. a typed word that is a word in any enabled language, in any capitalisation, is never treated as a typo
  *    (Suggest asks the dictionaries), and aim assist never swaps it for a word of another language;
  * 5. aim assist needs [SHORT_MARGIN_NATS] for words of 2-3 letters ("ki"/"ko", "me"/"mr" are choices, not slips);
@@ -24,10 +23,6 @@ import helium314.keyboard.latin.common.StringUtils
  * 8. a word typed in lower case is never changed into an acronym ([isLowerCaseToAcronym]: "hm" stays, "i" -> "I").
  */
 object MynaCarefulAutocorrect {
-    /** Added to the normalized-score threshold for a typed non-word of 3 letters. */
-    const val SHORT_EXTRA_THRESHOLD = 0.10f
-    /** No correction when the runner-up's normalized score is within this of the top suggestion's. */
-    const val AMBIGUITY_GAP = 0.02f
     /** Aim assist's margin (nats) for typed real words of 2-3 letters; longer words keep [MynaAimAssist.MARGIN_NATS]. */
     const val SHORT_MARGIN_NATS = 4f
 
@@ -61,20 +56,6 @@ object MynaCarefulAutocorrect {
         isCapitalisedByHand(typedWord, wasAutoCapitalized) && !suggestion.equals(typedWord, ignoreCase = true)
 
     /**
-     * The normalized-score threshold for correcting the typed non-word [typedWord], or null when it must not be
-     * corrected at all. [isShortcut]: the suggestion is a dictionary shortcut or whitelisted fix, which always applies.
-     */
-    @JvmStatic
-    fun nonWordThreshold(typedWord: String, threshold: Float, isShortcut: Boolean): Float? {
-        if (isShortcut) return threshold
-        return when (StringUtils.codePointCount(typedWord)) {
-            in 0..2 -> null
-            3 -> threshold + SHORT_EXTRA_THRESHOLD
-            else -> threshold
-        }
-    }
-
-    /**
      * [typedWord] is typed in lower case and [suggestion] is a word in all capitals (an acronym: "hm" -> "HM",
      * "fy" -> "FY"): never an autocorrection, in chat these are interjections and abbreviations. A single letter is not
      * an acronym, so "i" -> "I" still applies.
@@ -85,23 +66,6 @@ object MynaCarefulAutocorrect {
         val letters = suggestion.filter { it.isLetter() }
         return letters.length >= 2 && letters.all { it.isUpperCase() }
     }
-
-    /**
-     * A typed non-word of at least [LONG_WORD_LENGTH] letters one slip ([isOneSlip]) from a word of unigram frequency
-     * at least [LONG_WORD_MIN_FREQUENCY] (about the 2,600 most used English words; 130 added no broken word in the
-     * benchmark, 110 and 120 did) is corrected whatever its normalized
-     * score ([isLongWordSlip]): that score falls with length (the native maximum score doubles with every letter), so
-     * at confidence 0.30 "tommorow" (0.15) and "seperate" (0.09) stayed under the 0.164 threshold. Short words are not
-     * touched; the ambiguity rule still applies. Benchmarked in design/gboard-parity/bench/RESULTS-typing.md.
-     */
-    const val LONG_WORD_LENGTH = 7
-    const val LONG_WORD_MIN_FREQUENCY = 130
-
-    /** See [LONG_WORD_LENGTH]. [frequency]: the suggestion's highest frequency in the active main dictionaries. */
-    @JvmStatic
-    fun isLongWordSlip(typedWord: String, suggestion: String, frequency: Int): Boolean =
-        StringUtils.codePointCount(typedWord) >= LONG_WORD_LENGTH && frequency >= LONG_WORD_MIN_FREQUENCY
-            && isOneSlip(typedWord, suggestion)
 
     /** [isSingleEdit], or a doubled letter moved ("tommorow" -> "tomorrow": one slip, though two edits). */
     @JvmStatic
@@ -172,11 +136,6 @@ object MynaCarefulAutocorrect {
             else -> LanguageChoice.UNDECIDED
         }
     }
-
-    /** The runner-up is about as good as the top suggestion: let the user choose. */
-    @JvmStatic
-    fun isAmbiguous(firstNormalized: Float, secondNormalized: Float): Boolean =
-        secondNormalized >= firstNormalized - AMBIGUITY_GAP
 
     /** Aim assist's margin (nats) for a typed real word of [length] letters. */
     @JvmStatic

@@ -45,10 +45,5 @@ class MynaCarefulAutocorrectTest {
         assertTrue(MynaCarefulAutocorrect.isOneSlip("tommorow", "tomorrow"))
         assertTrue(MynaCarefulAutocorrect.isOneSlip("seperate", "separate"))
         assertFalse(MynaCarefulAutocorrect.isMovedDouble("tomorrow", "tomorrow"))
-        assertTrue(MynaCarefulAutocorrect.isLongWordSlip("seperate", "separate", 133))
-        assertTrue(MynaCarefulAutocorrect.isLongWordSlip("tommorow", "tomorrow", 150))
-        assertFalse(MynaCarefulAutocorrect.isLongWordSlip("seperate", "separate", 129)) // not common enough
-        assertFalse(MynaCarefulAutocorrect.isLongWordSlip("thign", "thing", 180)) // short
-        assertFalse(MynaCarefulAutocorrect.isLongWordSlip("becuz", "because", 170))
     }
 }

@@ -501,8 +501,10 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     private fun mynaLooksLikeTypo(word: String): Boolean = MynaWordLearning.looksLikeTypoOfCommonWord(word,
         frequency = { mynaMainFrequency(it) },
         isHinglish = { w ->
-            dictionaryGroups.any { it.locale.language == "hi" } // then a Hinglish word is no new word at all
-                || mynaContext?.let { mynaBundledHinglish(it) }?.isValidWord(w) == true
+            // with Hinglish on its words are in a main dictionary and never get here: whatever does is not Hinglish.
+            // (2.7: this said the opposite, so with Hinglish on every typo kept twice was learned and protected for good)
+            dictionaryGroups.none { it.locale.language == "hi" }
+                && mynaContext?.let { mynaBundledHinglish(it) }?.isValidWord(w) == true
         })
 
     /**
@@ -646,6 +648,12 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
                 val word = info.word
                 if (isBlacklisted(word) || SupportedEmojis.isUnsupported(word)) // don't add blacklisted words and unsupported emojis
                     continue
+                // Myna 2.7: a typo that came in with an imported chat is no word: not suggested, and corrected when typed
+                if (mynaIsImportedTypo(word) && info.sourceDict.mDictType != Dictionary.TYPE_MAIN)
+                    continue
+                // Myna 2.7: nor does a typo become a word by having been typed before
+                if (info.sourceDict.mDictType == Dictionary.TYPE_USER_HISTORY && mynaIsTypoInHistory(word))
+                    continue
                 if (checkForGarbage
                     // consider the user might use custom main dictionary containing shortcuts
                     //  assume this is unlikely to happen, and take care about common shortcuts that are not actual words (emoji, symbols)
@@ -723,7 +731,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             val vocabulary = mynaVocabularyWords(context)
             val typos = words.filter { word ->
                 !MynaLearnedWords.wasImported(word) && MynaWordLearning.key(word) !in vocabulary &&
-                MynaTypoCleanup.isClassicTypo(word,
+                MynaTypoCleanup.isImportedTypo(word,
                     isDictionaryWord = { w ->
                         val forms = MynaWordLearning.caseForms(w, locale)
                         groups.any { g -> forms.any { isValidWord(it, mainTypes, g) } }
@@ -760,9 +768,56 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
     // Myna: careful autocorrect's "a word in any language is not a typo"
     override fun isWordInAnyLanguageAnyCase(word: String): Boolean {
         if (word.isEmpty()) return false
-        val types = arrayOf(Dictionary.TYPE_MAIN, Dictionary.TYPE_USER, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
+        val types = if (mynaIsImportedTypo(word)) arrayOf(Dictionary.TYPE_MAIN, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
+            else arrayOf(Dictionary.TYPE_MAIN, Dictionary.TYPE_USER, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
         val forms = MynaWordLearning.caseForms(word, getMainLocale())
         return dictionaryGroups.any { group -> forms.any { isValidWord(it, types, group) } }
+    }
+
+    /**
+     * Myna 2.7: [word], known only from the user's typing history, is a careless spelling of a common word ("seperate").
+     * Everything typed goes into that history, so a typo missed once came back from it as an exact match, counted as a word
+     * and was never corrected again: autocorrect got worse with every day of use. Not when the user made it a word: undid
+     * its correction, or picked it (protected), or added it. Answers are kept, this is asked on every key.
+     */
+    private fun mynaIsTypoInHistory(word: String): Boolean {
+        if (MynaLearnedWords.isProtectedFromAutoCorrection(word)) return false
+        val key = MynaWordLearning.key(word)
+        synchronized(mynaHistoryTypos) { mynaHistoryTypos[key]?.let { return it } }
+        val typo = !isWordInAnyLanguageAnyCase(word) && mynaLooksLikeTypo(key)
+        synchronized(mynaHistoryTypos) { mynaHistoryTypos[key] = typo }
+        return typo
+    }
+    private val mynaHistoryTypos = object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 400
+    }
+
+    // ---- Myna 2.7: typos among the imported words. The WhatsApp import used to add every unknown word written twice in a
+    // chat, by anyone in it, to the personal dictionary, and personal words are never autocorrected. The rows stay where
+    // they are (they are the user's); the keyboard only stops taking these few for words.
+    @Volatile private var mynaImportedTypos: Set<String> = emptySet()
+
+    private fun mynaIsImportedTypo(word: String): Boolean =
+        mynaImportedTypos.isNotEmpty() && MynaWordLearning.key(word) in mynaImportedTypos
+            && !MynaLearnedWords.isProtectedFromAutoCorrection(word)
+
+    /** Finds them, after the main dictionaries loaded (again after a change of language or an import). Off the main thread. */
+    private fun mynaFindImportedTypos(context: Context) {
+        synchronized(mynaHistoryTypos) { mynaHistoryTypos.clear() } // other dictionaries: other answers
+        val words = MynaLearnedWords.importedAndPersonalWords()
+        if (words.isEmpty()) { mynaImportedTypos = emptySet(); return }
+        val groups = dictionaryGroups
+        val hinglish = if (groups.any { it.locale.language == "hi" }) null else mynaBundledHinglish(context) ?: return
+        val vocabulary = mynaVocabularyWords(context)
+        val locale = getMainLocale()
+        val types = arrayOf(Dictionary.TYPE_MAIN, Dictionary.TYPE_CONTACTS, Dictionary.TYPE_APPS)
+        val typos = words.filterTo(HashSet()) { w ->
+            w !in vocabulary && MynaTypoCleanup.isImportedTypo(w,
+                isDictionaryWord = { x -> MynaWordLearning.caseForms(x, locale).any { f -> groups.any { g -> isValidWord(f, types, g) } || hinglish?.isValidWord(f) == true } },
+                frequency = { x -> mynaMainFrequency(x) })
+        }
+        mynaImportedTypos = typos
+        Log.i(TAG, "imported words: ${typos.size} of ${words.size} are typos of common words, not treated as words")
     }
 
     /**
@@ -779,6 +834,7 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             }
         }
         runCatching { helium314.keyboard.latin.suggestions.MynaEmojiSuggest.preload(app) }
+        scope.launch(Dispatchers.IO) { runCatching { mynaFindImportedTypos(app) }.onFailure { Log.w(TAG, "imported typos: ${it.javaClass.simpleName}") } }
     }
 
     /**

@@ -49,7 +49,9 @@ class App : Application() {
         runBlocking { jobs.joinAll() } // word should be finished before anything else is started
         // Myna: hand Myna's own code (module :myna) its way into the keyboard: Hinglish, teaching words, word checks.
         // After the joins above, because it reads the subtypes SubtypeSettings.init loads.
-        com.aniket.voicebubble.Keyboard.link = MynaKeyboardLink(this)
+        com.aniket.voicebubble.Keyboard.link = MynaKeyboardLink(this).also { link ->
+            android.os.Handler(mainLooper).post { runCatching { link.hinglishInIndiaOnce() } } // Myna 2.7
+        }
         MynaLearnedWords.init(this) // Myna: where learned and protected words are kept (files/myna)
         MynaAim.init(this) // Myna: the user's learned aim offsets (files/myna/aim_offsets.txt), loaded in the background
         MynaKeyTargets.init(this) // Myna: "Bigger likely keys" builds its letter table from the dictionaries when turned on

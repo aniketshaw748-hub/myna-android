@@ -86,12 +86,40 @@ class MynaStripTimingTest {
 
     // ---- timing rules
 
-    @Test fun neverMidWordOrAfterAFunctionWord() {
+    @Test fun noKeywordEmojiAfterAFunctionWord() {
         val h = MynaStripTiming.History()
-        assertEquals(Layout.WORDS, MynaStripTiming.decide(m(4, typing = true, kw = "🍕"), h).layout)
         assertEquals(Layout.WORDS, MynaStripTiming.decide(m(4, last = "the", kw = "🍕"), h).layout)
         assertEquals(Layout.WORDS, MynaStripTiming.decide(m(4, last = "hai", kw = "🍕"), h).layout)
         assertEquals(Layout.WORDS, MynaStripTiming.decide(m(0, last = null, kw = "🍕"), h).layout)
+    }
+
+    /** "lol", sent without a space after it: the emoji shows while the word is still being typed, and stays after a space. */
+    @Test fun theWordBeingTypedGetsItsOwnEmojiAndNothingElse() {
+        val h = MynaStripTiming.History()
+        assertNull(MynaStripTiming.decide(m(1, last = "piz", typing = true), h).emoji)
+        val done = m(1, typing = true, kw = "🍕")
+        val d = MynaStripTiming.decide(done, h); h.commit(done, d)
+        assertEquals("🍕", d.emoji)
+        val spaced = m(1, kw = "🍕")
+        assertEquals("🍕", MynaStripTiming.decide(spaced, h).emoji)
+        // a mood or a meme never shows in the middle of a word
+        val mid = m(5, last = "great", typing = true, clause = true, mood = "🙄", moodConf = 0.9f, meme = "t:S", memeConf = 0.95f)
+        assertEquals(Layout.WORDS, MynaStripTiming.decide(mid, MynaStripTiming.History()).layout)
+    }
+
+    @Test fun aGrowingWordNeverKeepsTheShorterWordsEmoji() {
+        val h = MynaStripTiming.History()
+        val car = Moment(true, "car", false, 1, 1, 0, "🚗", 95, true); h.commit(car, MynaStripTiming.decide(car, h))
+        val carr = Moment(true, "carr", false, 1, 1, 0)
+        assertNull(MynaStripTiming.decide(carr, h).emoji); h.commit(carr, MynaStripTiming.decide(carr, h))
+        val carrot = Moment(true, "carrot", false, 1, 1, 0, "🥕", 80)
+        assertEquals("🥕", MynaStripTiming.decide(carrot, h).emoji)
+        assertEquals("a word still being typed ignores nothing", 0, h.state(Kind.KEYWORD_EMOJI).ignoredInRow)
+    }
+
+    /** "bahut funny hai", "that was so good na": the mood counts whatever the last word is. */
+    @Test fun aMoodShowsAfterAFunctionWord() {
+        assertEquals("😂", MynaStripTiming.decide(m(3, last = "hai", clause = true, mood = "😂", moodConf = 0.8f), MynaStripTiming.History()).emoji)
     }
 
     @Test fun keywordNeedsTheBarAndLengthOrAFlag() {
@@ -106,7 +134,7 @@ class MynaStripTimingTest {
         val h = MynaStripTiming.History()
         assertNull("no pause", MynaStripTiming.decide(m(4, last = "great", mood = "🙄", moodConf = 0.9f), h).emoji)
         assertNull("too few words", MynaStripTiming.decide(m(2, last = "great", clause = true, mood = "🙄", moodConf = 0.9f), h).emoji)
-        assertNull("not confident", MynaStripTiming.decide(m(4, last = "great", clause = true, mood = "🙄", moodConf = 0.6f), h).emoji)
+        assertNull("not confident", MynaStripTiming.decide(m(4, last = "great", clause = true, mood = "🙄", moodConf = 0.55f), h).emoji)
         assertEquals("🙄", MynaStripTiming.decide(m(4, last = "great", clause = true, mood = "🙄", moodConf = 0.7f), h).emoji)
         // mood beats keyword at a pause
         assertEquals("🙄", MynaStripTiming.decide(m(4, last = "great", clause = true, kw = "👍", mood = "🙄", moodConf = 0.8f), h).emoji)
@@ -127,19 +155,42 @@ class MynaStripTimingTest {
         assertTrue(f.clauseEnd); assertEquals("great", f.lastWord)
     }
 
-    @Test fun emojiThreeWordsApartAndOncePerSentence() {
+    @Test fun aMoodAtAPauseShowsRightAfterAKeywordEmoji() {
         val h = MynaStripTiming.History()
-        val first = m(4, kw = "🍕", sentence = 0)
-        val d1 = MynaStripTiming.decide(first, h); h.commit(first, d1)
-        assertEquals("🍕", d1.emoji)
-        // the same moment updated again keeps it (no flicker)
-        assertEquals("🍕", MynaStripTiming.decide(first, h).emoji)
-        // next word, same sentence: no (once per sentence, and too close)
-        val next = m(5, last = "burger", kw = "🍔", sentence = 0)
-        assertNull(MynaStripTiming.decide(next, h).emoji)
-        // a new sentence but only two words later: still too close
-        assertNull(MynaStripTiming.decide(m(6, last = "burger", kw = "🍔", sentence = 30), h).emoji)
-        assertEquals("🍔", MynaStripTiming.decide(m(7, last = "burger", kw = "🍔", sentence = 30), h).emoji)
+        val funny = m(2, last = "funny", kw = "😂"); h.commit(funny, MynaStripTiming.decide(funny, h))
+        assertEquals("🤣", MynaStripTiming.decide(m(3, last = "hai", clause = true, mood = "🤣", moodConf = 0.7f), h).emoji)
+    }
+
+    @Test fun aPhraseHasItsOwnEmojiRightAfterItsFirstWord() {
+        val h = MynaStripTiming.History()
+        val happy = m(1, last = "happy", kw = "😊"); h.commit(happy, MynaStripTiming.decide(happy, h))
+        assertEquals("🎂", MynaStripTiming.decide(m(2, last = "birthday", kw = "🎂").copy(keywordPhrase = true), h).emoji)
+    }
+
+    @Test fun anEmojiNotPickedIsOfferedAgainAtThePause() {
+        val h = MynaStripTiming.History()
+        val funny = m(2, last = "funny", kw = "😂"); h.commit(funny, MynaStripTiming.decide(funny, h))
+        assertNull("not while typing", MynaStripTiming.decide(m(3, last = "hai", typing = true), h).emoji)
+        assertEquals("😂", MynaStripTiming.decide(m(3, last = "hai", clause = true), h).emoji)
+        assertNull("too long ago", MynaStripTiming.decide(m(6, last = "hai", clause = true), h).emoji)
+        h.picked(Kind.KEYWORD_EMOJI, 0L)
+        assertNull("picked", MynaStripTiming.decide(m(3, last = "hai", clause = true), h).emoji)
+    }
+
+    @Test fun emojiTwoWordsApartAndAtMostThreeInASentence() {
+        val h = MynaStripTiming.History()
+        fun offer(words: Int, sentence: Long = 0): String? {
+            val mo = m(words, kw = "🍕$words", sentence = sentence)
+            val d = MynaStripTiming.decide(mo, h); h.commit(mo, d)
+            return d.emoji
+        }
+        assertEquals("🍕4", offer(4))
+        assertEquals("the same moment again: no flicker", "🍕4", offer(4))
+        assertNull("the next word is too close", offer(5))
+        assertEquals("🍕6", offer(6))
+        assertEquals("🍕8", offer(8))
+        assertNull("three is enough for one sentence", offer(10))
+        assertEquals("🍕12", offer(12, sentence = 40))
     }
 
     @Test fun memeIsRareOncePerSentenceNotInConsecutiveSentencesAndDismissedAfterTwoWords() {
@@ -162,27 +213,39 @@ class MynaStripTimingTest {
         assertEquals("p:happy birthday", MynaStripTiming.decide(n2, h).memeKey)
     }
 
-    @Test fun ignoredEmojiBackOffThenProbeThenDouble() {
-        val h = MynaStripTiming.History()
-        var words = 0
-        var sentence = 0L
-        fun offerAndIgnore(): Boolean {
-            words += 4; sentence += 100
-            val mo = m(words, kw = "🍕", sentence = sentence)
-            val d = MynaStripTiming.decide(mo, h); h.commit(mo, d)
-            val after = m(words + 1, last = "and", sentence = sentence) // typed on: ignored
-            h.commit(after, MynaStripTiming.decide(after, h))
-            return d.emoji != null
+    private fun ignoreOne(h: MynaStripTiming.History, n: Int, mood: Boolean = false): Boolean {
+        val s = n * 100L
+        val mo = if (mood) m(n * 6, last = "great", clause = true, sentenceWords = 4, sentence = s, mood = "🙄", moodConf = 0.61f)
+            else m(n * 6, sentenceWords = 4, sentence = s, kw = "🍕", kwScore = MynaStripTiming.KEYWORD_MIN_SCORE)
+        val d = MynaStripTiming.decide(mo, h); h.commit(mo, d)
+        val after = m(n * 6 + 1, last = "and", sentence = s) // typed on without a tap
+        h.commit(after, MynaStripTiming.decide(after, h))
+        return d.emoji != null
+    }
+
+    /**
+     * The owner's bug: "i never had a single gif/emoji suggestion". Ignored offers used to raise the bar for good. Now,
+     * after 2,000 ignored offers of the weakest kind that is offered at all, offers still come, and the process may restart.
+     */
+    @Test fun neverGoesSilentHoweverLongItIsIgnored() {
+        for (mood in listOf(false, true)) {
+            var h = MynaStripTiming.History()
+            var gap = 0
+            var longest = 0
+            var shown = 0
+            for (n in 1..2000) {
+                if (ignoreOne(h, n, mood)) { shown++; gap = 0 } else longest = maxOf(longest, ++gap)
+                if (n % 50 == 0) h = MynaStripTiming.History().also { it.read(h.toLines()) }
+            }
+            assertTrue("longest silence $longest", longest <= MynaStripTiming.SUPPRESS_OPPORTUNITIES)
+            assertTrue("shown $shown of 2000", shown >= 1200)
         }
-        repeat(5) { assertTrue(offerAndIgnore()) }
-        assertTrue(h.state(Kind.KEYWORD_EMOJI).suppressedFor > 0)
-        var skipped = 0
-        while (!offerAndIgnore()) skipped++
-        assertEquals(MynaStripTiming.SUPPRESS_OPPORTUNITIES, skipped)
-        // that probe was ignored: twice as long now, and the bar went up a step
-        assertEquals(1, h.state(Kind.KEYWORD_EMOJI).level)
-        assertEquals(MynaStripTiming.SUPPRESS_OPPORTUNITIES * 2, h.state(Kind.KEYWORD_EMOJI).suppressedFor)
-        assertNull("score 60 is under the raised bar", MynaStripTiming.decide(m(words + 9, kw = "🍕", kwScore = 65, sentence = 9999), MynaStripTiming.History().also { it.read(h.toLines()) }).emoji)
+    }
+
+    @Test fun ignoringThinsOffersOutALittle() {
+        val h = MynaStripTiming.History()
+        repeat(MynaStripTiming.EMOJI_IGNORES_TO_SUPPRESS) { assertTrue(ignoreOne(h, it + 1)) }
+        assertFalse(ignoreOne(h, 50))
     }
 
     @Test fun aPickRecoversAndAnUndonePickCountsAgainst() {
@@ -196,11 +259,11 @@ class MynaStripTimingTest {
         assertEquals(0, h.state(Kind.MEME).ignoredInRow)
     }
 
-    @Test fun memesBackOffAfterThreeIgnores() {
+    @Test fun memesThinOutAfterAFewIgnores() {
         val h = MynaStripTiming.History()
         var w = 0
         var s = 0L
-        repeat(3) {
+        repeat(MynaStripTiming.MEME_IGNORES_TO_SUPPRESS) {
             w += 10; s += 1000
             val mo = Moment(false, "birthday", false, 2, w, s, memeKey = "p:hb", stockPhrase = true, stockPhraseWords = 2, previousSentence = s - 500)
             val d = MynaStripTiming.decide(mo, h); h.commit(mo, d)

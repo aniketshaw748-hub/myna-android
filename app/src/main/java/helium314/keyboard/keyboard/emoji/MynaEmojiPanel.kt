@@ -52,7 +52,8 @@ import helium314.keyboard.latin.utils.ResourceUtils
  * ([RecentEmojis], 80 kept, not in incognito); they are read when the panel opens and stay put while it is open,
  * so the grid never jumps under the finger.
  *
- * With "GIFs and memes" on ([MynaGif], off by default) the bottom bar has an Emoji | GIFs switch and the GIFs side
+ * The bottom bar has an Emoji | Stickers | GIFs switch in plain text boxes: Stickers ([MynaStickerView]) works without
+ * the internet; GIFs is there only with "GIFs and memes" on ([MynaGif], off by default) and its side
  * ([MynaMemeFinderView], the Meme Finder) takes the place of the top row and the grid. The emoji key always opens the emoji side: the GIF page
  * shows (and asks the GIF service anything) only after a tap on GIFs, a GIF chip in the strip, or a GIF search.
  *
@@ -90,11 +91,15 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
     private var gifView: MynaMemeFinderView? = null
 
     /** Myna: Back closes the Meme Finder's hold card or mood drop-down first; true when it did. */
-    fun mynaBack(): Boolean = gifView?.takeIf { it.isShown }?.backPressed() == true
+    fun mynaBack(): Boolean = gifView?.takeIf { it.isShown }?.backPressed() == true ||
+        stickerView?.takeIf { it.isShown }?.backPressed() == true
 
     /** Myna: memory is low with the keyboard up: the Meme Finder drops its off-screen previews. */
-    fun mynaTrimPreviews() { gifView?.trimMemory() }
+    fun mynaTrimPreviews() { gifView?.trimMemory(); stickerView?.trimMemory() }
     private var showingGifs = false
+    // Myna: the Stickers side (MynaStickerView), made the first time it shows
+    private var stickerView: MynaStickerView? = null
+    private var showingStickers = false
 
     private val layoutManager = GridLayoutManager(context, COLUMNS).apply {
         spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
@@ -183,8 +188,13 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         val gifRequest = MynaGif.consumeOpenRequest()
         // Myna: the Meme Finder opened from the top row or the strip shows also with the feature off (its switch)
         showingGifs = gifRequest != null && (MynaGif.showTab(context) || (MynaMemeFinder.session?.full == true && MynaMemeFinder.mayOpen()))
+        // Myna: back from the stickers' own search field, or from picking a folder or a photo
+        val stickerRequest = if (showingGifs) null else MynaStickers.consumeRequest()?.takeIf { MynaStickers.showTab() }
+        showingStickers = stickerRequest != null
         buildBottomBar()
-        if (showingGifs) showGifs(gifRequest) else showEmoji()
+        if (showingGifs) showGifs(gifRequest) else if (stickerRequest != null) showStickers(stickerRequest)
+            // the panel opens where it was left a moment ago: sending stickers back and forth in a chat
+            else if (android.os.SystemClock.uptimeMillis() - stickersLeftAt < STICKERS_REMEMBERED_MS && MynaStickers.showTab()) showStickers(null) else showEmoji()
         if (this.width > 0 && this.height > 0) kbColors.setBackground(this, ColorType.MAIN_BACKGROUND) // else in onSizeChanged
         dismissTones()
         val data = MynaEmojiData.loadedOrNull()
@@ -196,15 +206,17 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
     }
 
     fun stop() {
+        if (started && showingStickers) stickersLeftAt = android.os.SystemClock.uptimeMillis()
         started = false
         setTallPanel(false) // Myna: the taller Meme Finder never outlives its showing
         dismissTones()
         stopRepeat()
         gifView?.stop() // Myna: requests and animations stop when the panel closes
+        stickerView?.stop()
         if (!MynaEmojiSearch.isActive) MynaMemeFinder.endSession() // Myna: not into its own search field: the session ends
     }
 
-    // ---------------------------------------------------------------- Myna: the Emoji | GIFs switch
+    // ---------------------------------------------------------------- Myna: the Emoji | Stickers | GIFs switch
 
     private fun showGifs(request: MynaGif.OpenRequest?) {
         dismissTones()
@@ -213,6 +225,7 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
             column.addView(it, 1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         showingGifs = true
+        hideStickers()
         header.visibility = GONE
         list.visibility = GONE
         view.visibility = VISIBLE
@@ -228,6 +241,30 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         view.onTall = if (session.full && tallHeight() > normalHeight) { on -> setTallPanel(on) } else null
         view.start(request, session)
         updateTabs()
+    }
+
+    /** Myna: the Stickers side: [request] says what it shows (null: the best place to start). */
+    private fun showStickers(request: MynaStickers.Request?) {
+        dismissTones()
+        val view = stickerView ?: MynaStickerView(context).also {
+            stickerView = it
+            column.addView(it, 1, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        if (showingGifs) { setTallPanel(false); MynaMemeFinder.endSession() }
+        showingGifs = false
+        gifView?.let { it.stop(); it.visibility = GONE }
+        showingStickers = true
+        header.visibility = GONE
+        list.visibility = GONE
+        bottomBar.visibility = VISIBLE
+        view.visibility = VISIBLE
+        view.start(request)
+        updateTabs()
+    }
+
+    private fun hideStickers() {
+        showingStickers = false
+        stickerView?.let { it.stop(); it.visibility = GONE }
     }
 
     // Myna 2.6.1: the Meme Finder's drag handle. The panel's own height grows (as the emoji search's top area does);
@@ -246,10 +283,15 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         layoutParams = lp
     }
 
+    /** When the Stickers page was last on screen (uptime ms), 0 once the user went to the emoji. */
+    private var stickersLeftAt = -STICKERS_REMEMBERED_MS
+
     private fun showEmoji() {
+        if (started && showingStickers) stickersLeftAt = -STICKERS_REMEMBERED_MS
         showingGifs = false
         setTallPanel(false)
         gifView?.let { it.stop(); it.visibility = GONE }
+        hideStickers()
         bottomBar.visibility = VISIBLE
         header.visibility = VISIBLE
         list.visibility = VISIBLE
@@ -257,12 +299,13 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
     }
 
     private var tabEmoji: TextView? = null
+    private var tabStickers: TextView? = null
     private var tabGifs: TextView? = null
 
     private fun updateTabs() {
         val ink = kbColors.get(ColorType.KEY_TEXT)
         val fill = kbColors.get(ColorType.MAIN_BACKGROUND)
-        for ((tv, on) in listOf(tabEmoji to !showingGifs, tabGifs to showingGifs)) {
+        for ((tv, on) in listOf(tabEmoji to (!showingGifs && !showingStickers), tabStickers to showingStickers, tabGifs to showingGifs)) {
             tv ?: continue
             val (text, pill) = tabColors(on, ink, fill, kbColors.get(ColorType.FUNCTIONAL_KEY_TEXT))
             tv.setTextColor(text)
@@ -271,8 +314,8 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
         }
     }
 
-    /** The Emoji | GIFs switch for the bottom bar (only with GIFs on and in a field that allows them). */
-    private fun tabSwitch(functional: Int, radius: Float): View {
+    /** The Emoji | Stickers | GIFs switch for the bottom bar; [stickers] and [gifs] only where they are allowed. */
+    private fun tabSwitch(functional: Int, radius: Float, stickers: Boolean, gifs: Boolean): View {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -280,24 +323,23 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply { cornerRadius = radius; setColor(functional) }
         }
-        fun tab(res: Int, gifs: Boolean) = TextView(context).apply {
+        val side = if (stickers && gifs) 8f else 10f // three names fit beside the space bar on a narrow phone
+        fun tab(res: Int, open: () -> Unit) = TextView(context).apply {
             setText(res)
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             KeyboardTypeface.customTypeface()?.let { typeface = Typeface.create(it, Typeface.BOLD) } ?: run { typeface = Typeface.DEFAULT_BOLD }
             background = GradientDrawable().apply { cornerRadius = radius * 0.8f; setColor(Color.TRANSPARENT) }
-            setPadding(dp(10f), 0, dp(10f), 0)
+            setPadding(dp(side), 0, dp(side), 0)
+            maxLines = 1
             isClickable = true
-            setOnTouchListener(pressTouch(this) {
-                if (gifs && !showingGifs) showGifs(null) else if (!gifs && showingGifs) showEmoji()
-            })
+            setOnTouchListener(pressTouch(this) { open() })
         }
-        val e = tab(R.string.myna_gif_tab_emoji, false)
-        val g = tab(R.string.myna_gif_tab_gifs, true)
-        tabEmoji = e
-        tabGifs = g
-        box.addView(e, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
-        box.addView(g, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
+        tabEmoji = tab(R.string.myna_gif_tab_emoji) { if (showingGifs || showingStickers) showEmoji() }
+        if (stickers) tabStickers = tab(R.string.myna_sticker_tab) { if (!showingStickers) showStickers(null) }
+        if (gifs) tabGifs = tab(R.string.myna_gif_tab_gifs) { if (!showingGifs) showGifs(null) }
+        for (t in listOfNotNull(tabEmoji, tabStickers, tabGifs))
+            box.addView(t, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
         return box
     }
 
@@ -476,12 +518,17 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
             contentDescription = context.getString(R.string.spoken_description_to_alpha)
         }
         abc.setOnTouchListener(keyTouch(abc, KeyCode.ALPHA, functional))
-        bottomBar.addView(abc, LinearLayout.LayoutParams(dp(64f), LinearLayout.LayoutParams.MATCH_PARENT))
-        // Myna: Emoji | GIFs, only with "GIFs and memes" on and in a field that allows them
+        // Myna: with three names in the switch, ABC and delete give a little of their width to the space bar
+        val stickers = MynaStickers.showTab()
+        val gifs = MynaGif.showTab(context)
+        val keyWidth = dp(if (stickers && gifs) 56f else 64f)
+        bottomBar.addView(abc, LinearLayout.LayoutParams(keyWidth, LinearLayout.LayoutParams.MATCH_PARENT))
+        // Myna: Emoji | Stickers | GIFs: stickers in every plain text box, GIFs only with "GIFs and memes" on
         tabEmoji = null
+        tabStickers = null
         tabGifs = null
-        if (MynaGif.showTab(context)) {
-            bottomBar.addView(tabSwitch(functional, radius), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+        if (stickers || gifs) {
+            bottomBar.addView(tabSwitch(functional, radius, stickers, gifs), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.MATCH_PARENT).apply { marginStart = dp(6f) })
             updateTabs()
         }
@@ -505,7 +552,7 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
             contentDescription = context.getString(R.string.spoken_description_delete)
         }
         delete.setOnTouchListener(keyTouch(delete, KeyCode.DELETE, functional))
-        bottomBar.addView(delete, LinearLayout.LayoutParams(dp(64f), LinearLayout.LayoutParams.MATCH_PARENT))
+        bottomBar.addView(delete, LinearLayout.LayoutParams(keyWidth, LinearLayout.LayoutParams.MATCH_PARENT))
     }
 
     private var repeatRunnable: Runnable? = null
@@ -837,6 +884,8 @@ class MynaEmojiPanel(context: Context, attrs: AttributeSet?) : FrameLayout(conte
     }
 
     companion object {
+        /** The panel opens on Stickers again this long after they were last on screen. */
+        private const val STICKERS_REMEMBERED_MS = 10 * 60_000L
         const val COLUMNS = 9
         /** Myna 2.6.1: the taller Meme Finder, and what it always leaves to the app (its box and a message). */
         const val TALL_DP = 520f

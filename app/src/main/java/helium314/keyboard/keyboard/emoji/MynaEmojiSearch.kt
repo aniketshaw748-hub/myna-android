@@ -83,6 +83,7 @@ object MynaEmojiSearch {
         val h = host ?: return
         isActive = true
         forGifs = false
+        prompt = null
         query = ""
         h.showSearch()
         refresh()
@@ -93,8 +94,28 @@ object MynaEmojiSearch {
         val h = host ?: return
         isActive = true
         forGifs = true
+        prompt = null
         gifReturnQuery = shownQuery
         query = ""
+        h.showSearch()
+        refresh()
+    }
+
+    /**
+     * Myna: the field used for one question of the Stickers page ([MynaStickerView]): a sticker search, or the words of
+     * a sticker. [hint] is its placeholder, [message] stands where the results are; nothing is searched while typing.
+     * [submit] gets the words on enter ([emptyIsFine]: also none), or null when he goes back without them.
+     */
+    class Prompt(val hint: String, val message: String, val initial: String = "", val max: Int = MynaEmojiSearchRouter.MAX_QUERY_LENGTH,
+                 val emptyIsFine: Boolean = false, val submit: (String?) -> Unit)
+    private var prompt: Prompt? = null
+
+    fun openPrompt(p: Prompt) {
+        val h = host ?: return
+        isActive = true
+        forGifs = false
+        prompt = p
+        query = p.initial.take(p.max)
         h.showSearch()
         refresh()
     }
@@ -107,6 +128,9 @@ object MynaEmojiSearch {
         // Myna: back from the GIF search: the GIF page again, as it was (a submitted search set its own request)
         if (forGifs && toPanel && MynaGif.peekOpenRequest() == null)
             MynaGif.requestOpen(gifReturnQuery, MynaGifGate.Cause.OPENED_GIF_TAB)
+        val asked = prompt
+        prompt = null
+        if (toPanel) asked?.submit?.invoke(null) // Myna: back without an answer: the Stickers page as it was
         forGifs = false
         query = ""
         results = emptyList()
@@ -129,7 +153,7 @@ object MynaEmojiSearch {
         val h = host
         when (MynaEmojiSearchRouter.route(code)) {
             MynaEmojiSearchRouter.Route.TYPE -> {
-                setQuery(MynaEmojiSearchRouter.append(query, String(Character.toChars(code))))
+                setQuery(append(String(Character.toChars(code))))
                 h?.switchLayout(Event.createSoftwareKeypressEvent(code, 0, Constants.NOT_A_COORDINATE,
                     Constants.NOT_A_COORDINATE, isKeyRepeat)) // a one-time shift lets go after a letter
             }
@@ -139,6 +163,15 @@ object MynaEmojiSearch {
                 Constants.NOT_A_COORDINATE, Constants.NOT_A_COORDINATE, isKeyRepeat))
             MynaEmojiSearchRouter.Route.PICK_FIRST -> {
                 if (isKeyRepeat) return true
+                prompt?.let { p -> // Myna: enter answers the Stickers page's question
+                    val typed = query.trim()
+                    if (typed.isNotEmpty() || p.emptyIsFine) {
+                        prompt = null
+                        p.submit(typed)
+                        close(toPanel = true)
+                    }
+                    return true
+                }
                 if (forGifs) { // Myna: enter submits the GIF search (the one moment the query is sent)
                     if (query.isNotBlank()) {
                         MynaGif.requestOpen(query.trim(), MynaGifGate.Cause.SUBMITTED_SEARCH)
@@ -159,8 +192,10 @@ object MynaEmojiSearch {
     @JvmStatic
     fun onTextInput(text: String?) {
         if (!isActive || text == null) return
-        setQuery(MynaEmojiSearchRouter.append(query, text))
+        setQuery(append(text))
     }
+
+    private fun append(text: String) = MynaEmojiSearchRouter.append(query, text, prompt?.max ?: MynaEmojiSearchRouter.MAX_QUERY_LENGTH)
 
     private fun setQuery(q: String) {
         if (q == query) return
@@ -187,6 +222,13 @@ object MynaEmojiSearch {
 
     private fun refresh() {
         val view = bar ?: return
+        prompt?.let { p ->
+            view.setHint(p.hint)
+            view.setQuery(query)
+            results = emptyList()
+            view.setResults(emptyList(), empty = true, message = p.message)
+            return
+        }
         view.setHint(if (forGifs) MynaGif.provider().searchHint else view.context.getString(R.string.myna_emoji_search_hint))
         view.setQuery(query)
         if (forGifs) { // Myna: nothing is searched while typing a GIF query

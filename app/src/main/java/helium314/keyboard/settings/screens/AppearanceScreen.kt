@@ -68,6 +68,7 @@ fun AppearanceScreen(
         Settings.PREF_THEME_COLORS,
         if (dayNightMode) Settings.PREF_THEME_COLORS_NIGHT else null,
         Settings.PREF_NAVBAR_COLOR,
+        helium314.keyboard.keyboard.MynaFun.PREF,
         SettingsWithoutKey.BACKGROUND_IMAGE,
         SettingsWithoutKey.BACKGROUND_IMAGE_LANDSCAPE,
         R.string.settings_category_miscellaneous,
@@ -123,6 +124,10 @@ fun createAppearanceSettings(context: Context) = listOf(
             KeyboardIconsSet.needsReload = true // only relevant for Settings.PREF_CUSTOM_ICON_NAMES
             KeyboardSwitcher.getInstance().setThemeNeedsReload()
         }
+    },
+    // Myna: the key glow and the emoji shower (MynaFun)
+    Setting(context, helium314.keyboard.keyboard.MynaFun.PREF, R.string.myna_playful, R.string.myna_playful_summary) {
+        SwitchPreference(it, helium314.keyboard.keyboard.MynaFun.DEFAULT)
     },
     Setting(context, Settings.PREF_ICON_STYLE, R.string.icon_style) { setting ->
         val ctx = LocalContext.current

@@ -13,12 +13,13 @@ package helium314.keyboard.latin
  * are copied to `*.bak-before-cleanup` first. Only counts are logged, never words.
  */
 object MynaTypoCleanup {
-    const val PREF_DONE = "myna_typo_cleanup_v1"
+    /** v2 (2.7): once more, because with Hinglish on every typo kept twice had been learned and protected. */
+    const val PREF_DONE = "myna_typo_cleanup_v2"
     /**
      * Starts at which the clean-up could not run because the bundled Hinglish dictionary did not load (it would take
      * Hinglish words for typos). It is retried at later starts, at most [MAX_TRIES] times, then given up (nothing removed).
      */
-    const val PREF_TRIES = "myna_typo_cleanup_tries"
+    const val PREF_TRIES = "myna_typo_cleanup_v2_tries"
     const val MAX_TRIES = 3
     /** The words the clean-up removed (from protection, Myna's personal store and user history), for a restore. */
     const val REMOVED_FILE = "typo_cleanup_removed.txt"
@@ -62,6 +63,19 @@ object MynaTypoCleanup {
         if (isDictionaryWord(word)) return false
         return candidates(word).any { frequency(it) >= VERY_COMMON }
     }
+
+    /**
+     * 2.7: a word that came from an import (a WhatsApp chat holds everybody's typos) and is a careless spelling of a very
+     * common word: a [isClassicTypo], or from [MISSED_LETTER_LENGTH] letters one letter missing, doubled or added
+     * ("becuse", "tommorrow"). Such a word is not protected from autocorrect and not suggested; if the user undoes its
+     * correction once, it is kept for good (MynaLearnedWords.protect), so a wrong guess here costs one tap.
+     */
+    fun isImportedTypo(word: String, isDictionaryWord: (String) -> Boolean, frequency: (String) -> Int): Boolean {
+        if (isClassicTypo(word, isDictionaryWord, frequency)) return true
+        if (word.length < MISSED_LETTER_LENGTH || word.any { it !in 'a'..'z' } || isDictionaryWord(word)) return false
+        return MynaWordLearning.oneSlipVariants(word).any { it.length != word.length && frequency(it) >= VERY_COMMON }
+    }
+    const val MISSED_LETTER_LENGTH = 5
 
     /** The words [word] would be with one neighbouring swap, or (4+ letters) one neighbouring-key slip undone. */
     fun candidates(word: String): Set<String> {

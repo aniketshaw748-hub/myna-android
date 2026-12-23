@@ -52,11 +52,11 @@ class MynaWordLearningTest {
 
     // ---- counting kept uses ---------------------------------------------------------------------------------------
 
-    @Test fun `a word is learned on its second kept use, in any capitalization`() {
+    @Test fun `a word is learned once kept often enough, in any capitalization`() {
         val c = KeptWordCounter()
-        assertNull(c.keepAndCheckLearned("Pelicona"))
+        assertNull(c.keepAndCheckLearned("Pelicona", needed = 2))
         assertEquals(1, c.count("pelicona"))
-        assertEquals("Pelicona", c.keepAndCheckLearned("pelicona", spellingKnown = false)) // at a sentence start, auto-capitalized
+        assertEquals("Pelicona", c.keepAndCheckLearned("pelicona", spellingKnown = false, needed = 2)) // at a sentence start, auto-capitalized
         assertEquals(2, c.count("pelicona")) // kept until the word is saved (the caller forgets it then)
         c.forget("pelicona")
         assertEquals(0, c.count("pelicona"))
@@ -65,18 +65,18 @@ class MynaWordLearningTest {
     @Test fun `a word is learned in the spelling the user chose, not the automatic capital`() {
         val c = KeptWordCounter()
         // an automatic capital first (lowered by the caller), the user's own spelling last
-        assertNull(c.keepAndCheckLearned("nhi", spellingKnown = false))
-        assertEquals("Nhi", c.keepAndCheckLearned("Nhi"))
+        assertNull(c.keepAndCheckLearned("nhi", spellingKnown = false, needed = 2))
+        assertEquals("Nhi", c.keepAndCheckLearned("Nhi", needed = 2))
         // typed in lower case by hand: that is the spelling
-        assertNull(c.keepAndCheckLearned("Kya"))
-        assertEquals("kya", c.keepAndCheckLearned("kya"))
+        assertNull(c.keepAndCheckLearned("Kya", needed = 2))
+        assertEquals("kya", c.keepAndCheckLearned("kya", needed = 2))
     }
 
     @Test fun `different words are counted apart`() {
         val c = KeptWordCounter()
-        assertNull(c.keepAndCheckLearned("nhi"))
-        assertNull(c.keepAndCheckLearned("kya"))
-        assertEquals("nhi", c.keepAndCheckLearned("nhi"))
+        assertNull(c.keepAndCheckLearned("nhi", needed = 2))
+        assertNull(c.keepAndCheckLearned("kya", needed = 2))
+        assertEquals("nhi", c.keepAndCheckLearned("nhi", needed = 2))
         assertEquals(1, c.count("kya"))
     }
 
@@ -84,7 +84,7 @@ class MynaWordLearningTest {
         val c = KeptWordCounter()
         c.keep("teh")
         c.forget("TEH")
-        assertNull(c.keepAndCheckLearned("teh"))
+        assertNull(c.keepAndCheckLearned("teh", needed = 2))
     }
 
     @Test fun `counter forgets the least recently used word when full`() {

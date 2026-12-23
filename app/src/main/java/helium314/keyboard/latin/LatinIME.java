@@ -621,6 +621,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onDestroy() {
         MynaLearn.INSTANCE.onDestroy(); // Myna: nothing of this keyboard is kept by dictation learning
+        helium314.keyboard.keyboard.MynaFun.release();
         MynaEmojiSuggest.release(); // Myna: static references to this service are dropped (no leak after a switch)
         MynaVoice.release();
         MynaKeyTargets.saveNow(); // Myna: what was learned since the last save is written (off the main thread)
@@ -1492,6 +1493,7 @@ public class LatinIME extends InputMethodService implements
         mKeyboardSwitcher.onEvent(event, getCurrentAutoCapsState(), getCurrentRecapitalizeState());
         if (!mSettings.getCurrent().mIncognitoModeEnabled) RecentEmojis.add(emojiInfo.getWord());
         MynaEmojiSuggest.onStripEmojiPicked(emojiInfo);
+        helium314.keyboard.keyboard.MynaFun.shower(mSuggestionStripView, emojiInfo.getWord()); // Myna: playful touches
     }
 
     /**

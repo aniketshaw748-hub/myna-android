@@ -46,9 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   the emoji the panel shows "For this message" come from it too ([messageEmojis]). Picks are counted per tone
  *   (tone name and emoji only, [MynaEmojiLearner.recordTone]) under the same rules as the other picks.
  * - **When** (2.6.0, the owner's decision and `research/emoji-gif-timing.md`): [MynaStripTiming] decides per moment:
- *   never while a word is being typed, never after a function word, a keyword emoji right after its word and a space,
- *   a mood emoji only at a pause (`, . ! ?` or a marker) with confidence >= 0.70, at most one per sentence and three
- *   words apart, backed off when ignored. The same decision places the strip's meme ([MynaMemeStrip]) in the left slot.
+ *   (2.7) a keyword emoji as soon as its word is complete, before the space; a mood emoji only at a pause (`, . ! ?`, a
+ *   marker, or no key for [PAUSE_MS]); thinned out a little while ignored, never silenced. The same decision places the strip's meme ([MynaMemeStrip]) in the left slot.
  * - **Mood model** ([MynaMood], "Smarter mood reading", [Settings.PREF_MYNA_MOOD_MODEL]): when it is on and its answer
  *   for the sentence is ready, the tone comes from the on-device model instead of the rules (rules meanwhile and as the
  *   fallback); the answer arrives on its own thread and the strip is updated once more ([setRefresher]). A sentence on a
@@ -186,7 +185,17 @@ object MynaEmojiSuggest {
             val now = SystemClock.uptimeMillis()
             lastTriggers.remember(triggers, learnable, now)
             if (typedWord.isNotEmpty()) justPicked = null
-            val tone = if (sv.mMynaEmojiMood) toneAtCursor(sv) else null
+            // Myna 2.7: what is in the box up to the cursor, the word being typed included; the typing paused on it when no
+            // key came for PAUSE_MS (planPause updates the strip once more then)
+            val before = textSource?.get(TONE_CHARS) ?: ""
+            val here = before.toString() + typedWord
+            val paused = here.isNotBlank() && here == pausedText
+            if (!paused) planPause(here)
+            // the mood is read from finished words; at a pause the last one counts as finished (few chat messages end in a
+            // space or a full stop: they are just sent)
+            val moodText = if (paused && typedWord.isNotEmpty()) before.toString() + word + " " else before
+            lastMoodText = moodText.toString()
+            val tone = if (sv.mMynaEmojiMood) toneOf(moodText, sv) else null
             modelGifLabel = tone?.takeIf { it.fromModel && !it.sensitive }?.let { MynaMood.gifLabel(it.tone) }
             // only a keyword for the chip; nothing is sent. The stricter gate (on, a key, the field allows GIFs) here too;
             // none on a sensitive topic (MynaMood)
@@ -196,9 +205,13 @@ object MynaEmojiSuggest {
             val keyword = if (triggers.isEmpty()) null
                 else MynaEmojiRanking.choose(triggers, idx, if (learnerUsable(sv)) learner else null)
             // Myna (2.6.0): the moment, and the one decision for the emoji (right slot) and the meme (left slot)
-            val before = textSource?.get(TONE_CHARS) ?: ""
             val cursor = cursorSource?.invoke() ?: -1
-            val state = MynaStripMoment.read(before, if (cursor >= 0) cursor - before.length else -1, typedWord)
+            val windowStart = if (cursor >= 0) maxOf(cursor - typedWord.length - before.length, 0) else -1
+            // the word being typed counts as completed ("lol" gets its emoji before the space); only its own keyword emoji
+            // may show until the typing pauses (MynaStripTiming.Moment.typing)
+            val state = (if (typedWord.isEmpty()) MynaStripMoment.read(before, windowStart, "")
+                else MynaStripMoment.read(before.toString() + word + " ", windowStart, "").copy(typing = true))
+                .let { if (paused && it.lastWord != null) it.copy(typing = false, clauseEnd = true) else it }
             // Myna: an emptied box (a chat app clears it after Send, same field) starts a new message: sentence ids are
             // offsets in the box, so without this the next message's first sentence kept the last one's meme/emoji
             // memory and never got an offer again (QA-device-4)
@@ -212,7 +225,7 @@ object MynaEmojiSuggest {
             val keywordHere = keyword?.takeIf { k -> state.lastWord != null && k.trigger.substringAfterLast(' ') == MynaEmojiIndex.normalize(state.lastWord) }
             val memeAllowed = Settings.getCurrentContext()?.let { MynaGif.mayOfferChip(it, "x") } == true
             // the candidate only at a pause: while typing the decision is WORDS anyway (REVIEW-5 minor 5, typing path)
-            val meme = if (memeAllowed && !state.typing) MynaMemeStrip.candidate(triggers, tone, MynaMemeAngles.tokens(MynaTone.sentenceWindow(before, TONE_CHARS)),
+            val meme = if (memeAllowed && !state.typing) MynaMemeStrip.candidate(triggers, tone, MynaMemeAngles.tokens(MynaTone.sentenceWindow(moodText, TONE_CHARS)),
                 MynaMemeFinder.taste().topKinds(tone?.tone?.name)) else null
             val moment = MynaStripTiming.Moment(typing = state.typing, lastWord = state.lastWord, clauseEnd = state.clauseEnd,
                 sentenceWords = state.sentenceWords, wordsTyped = state.wordsTyped, sentence = state.sentence,
@@ -220,7 +233,7 @@ object MynaEmojiSuggest {
                 moodEmoji = moodEmoji, moodConfidence = tone?.confidence ?: 0f,
                 memeKey = meme?.key, memeConfidence = meme?.confidence ?: 0f, stockPhrase = meme?.stockPhrase == true,
                 stockPhraseWords = meme?.phraseWords ?: 0,
-                previousSentence = state.previousSentence, memeModel = meme?.model == true)
+                previousSentence = state.previousSentence, memeModel = meme?.model == true, keywordPhrase = keywordHere?.trigger?.contains(' ') == true)
             val decision = MynaMemeStrip.decide(moment)
             val omitTypedWord = SuggestionStripLayoutHelper.shouldOmitTypedWord(inputStyle,
                 sv.mGestureFloatingPreviewTextEnabled, true)
@@ -253,7 +266,9 @@ object MynaEmojiSuggest {
                             omitTypedWord: Boolean, phraseIndex: Int): Boolean {
         val shownEmoji = decision.emoji ?: return false
         val c = if (decision.emojiKind == MynaStripTiming.Kind.MOOD_EMOJI && tone != null)
-            MynaEmojiRanking.Choice(shownEmoji, TONE_TRIGGER + tone.tone.name) else keywordHere ?: return false
+            MynaEmojiRanking.Choice(shownEmoji, TONE_TRIGGER + tone.tone.name)
+            else keywordHere?.takeIf { it.emoji == shownEmoji } ?: MynaEmojiRanking.Choice(shownEmoji, lingerTrigger ?: return false)
+        if (decision.emojiKind == MynaStripTiming.Kind.KEYWORD_EMOJI) lingerTrigger = c.trigger
         val choiceTone = if (decision.emojiKind == MynaStripTiming.Kind.MOOD_EMOJI) tone?.tone else null
         if (typedWord.isEmpty() && c.trigger == justPicked) return false
         val emoji = MynaEmojiTones.shown(c.emoji)
@@ -270,6 +285,9 @@ object MynaEmojiSuggest {
         return true
     }
 
+    /** The word the last keyword emoji was for: it may be offered again at a pause (MynaStripTiming.History.lingering). */
+    @Volatile private var lingerTrigger: String? = null
+
     /** The trigger name of a tone emoji in [offered] and [justPicked] (never a word: words have no "@"). */
     private const val TONE_TRIGGER = "@"
 
@@ -278,14 +296,13 @@ object MynaEmojiSuggest {
         !SupportedEmojis.isUnsupported(emoji) && !SupportedEmojis.isUnsupported(MynaEmojiTones.shown(emoji))
 
     /**
-     * The tone of the sentence at the cursor, up to the word being typed: from the input connection's cache only (the
-     * committed text; null when the cache cannot answer, then no tone: never a blocking read of the app's text). The
-     * sentence changes only when a word is committed or the sentence changes, so it is classified once per word, not
-     * on every key; the half-typed word ("riiight" while it is typed) counts one word later.
+     * The tone of the last sentence of [before]: the committed text from the input connection's cache (never a blocking
+     * read of the app's text), plus the word being typed once the typing pauses. The sentence changes only when a word
+     * is committed or at a pause, so it is classified once per word, not on every key.
      */
-    private fun toneAtCursor(sv: SettingsValues): MynaTone.Result? {
+    private fun toneOf(before: CharSequence, sv: SettingsValues): MynaTone.Result? {
+        if (before.isBlank()) return null
         val lex = toneLexicon ?: return null
-        val before = textSource?.get(TONE_CHARS) ?: return null
         val sentence = MynaTone.sentenceWindow(before, TONE_CHARS)
         val model = useModel(sv)
         synchronized(this) {
@@ -309,9 +326,32 @@ object MynaEmojiSuggest {
 
     /** The mood model's answer for [sentence] arrived (main thread): one more update if it is still the sentence typed. */
     private fun onMoodAnswer(sentence: String) {
-        val before = textSource?.get(TONE_CHARS) ?: return
-        if (MynaTone.sentenceWindow(before, TONE_CHARS) == sentence) refresher?.run()
+        if (MynaTone.sentenceWindow(lastMoodText, TONE_CHARS) == sentence) refresher?.run()
     }
+
+    // ---- Myna 2.7: the pause. Without it a mood or a meme showed only after typed punctuation, which chats rarely have
+
+    /** No key for this long: the message may be finished, so its mood is read and an emoji or meme may be offered. */
+    const val PAUSE_MS = 550L
+    /** The text the typing paused on (in memory only, like the text itself); the strip shows its offers for exactly it. */
+    @Volatile private var pausedText: String? = null
+    /** The text the mood was last read for. */
+    @Volatile private var lastMoodText: String = ""
+    @Volatile private var pauseGeneration = 0
+
+    /** One more suggestion update when [text] is still what is in the box after [PAUSE_MS]. */
+    private fun planPause(text: String) {
+        val gen = ++pauseGeneration
+        pausedText = null
+        if (text.isBlank() || refresher == null) return
+        main.postDelayed({
+            if (gen != pauseGeneration) return@postDelayed
+            pausedText = text
+            refresher?.run()
+        }, PAUSE_MS)
+    }
+
+    private fun forgetPause() { pauseGeneration++; pausedText = null; lastMoodText = "" }
 
     /** Myna: LatinIME's "update the suggestions" (set with [onStartInput]); null when the service goes. */
     @JvmStatic
@@ -395,6 +435,7 @@ object MynaEmojiSuggest {
     fun release() {
         textSource = null
         refresher = null
+        forgetPause()
         MynaMood.trim()
         MynaMemeStrip.release() // Myna: no strip view, IME or input connection kept by a static (REVIEW-5 minor 4)
         synchronized(this) { lastSentence = null; lastTone = null }
@@ -435,6 +476,7 @@ object MynaEmojiSuggest {
     @JvmOverloads
     fun onStartInput(source: TextBeforeCursor? = null) {
         MynaMemeStrip.newField()
+        forgetPause()
         offeredKind = null
         lastTriggers.newField()
         offered = null
