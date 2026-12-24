@@ -127,15 +127,21 @@ class MynaMemeSlotView(context: Context, private val stripHost: () -> View?) : V
             return
         }
         if (o == null) return
-        if (o.shown != null) {
-            rect.set((width - side) / 2, (h - side) / 2, (width + side) / 2, (h + side) / 2)
+        if (o.shown != null && thumb != null) { // without its picture yet: the chip below, never an empty tile
+            // 2.7.1: as wide as the picture is, inside its third of the strip
+            val shape = thumb?.let { d -> if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) d.intrinsicWidth.toFloat() / d.intrinsicHeight else 1f } ?: 1f
+            val w = (side * shape).coerceIn(side, maxOf(side, minOf(width - 12 * dp, side * 2f)))
+            rect.set((width - w) / 2, (h - side) / 2, (width + w) / 2, (h + side) / 2)
             paint.color = ColorUtils.setAlphaComponent(ink, 0x22)
             canvas.drawRoundRect(rect, 9 * dp, 9 * dp, paint)
             thumb?.let { d ->
                 canvas.save()
                 val path = android.graphics.Path().apply { addRoundRect(rect, 9 * dp, 9 * dp, android.graphics.Path.Direction.CW) }
                 canvas.clipPath(path)
-                d.setBounds(rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt())
+                // fills the tile without being squeezed: what sticks out is cut
+                val scale = maxOf(rect.width() / shape, rect.height())
+                val dw = scale * shape / 2; val dh = scale / 2
+                d.setBounds((rect.centerX() - dw).toInt(), (rect.centerY() - dh).toInt(), (rect.centerX() + dw).toInt(), (rect.centerY() + dh).toInt())
                 d.draw(canvas)
                 canvas.restore()
             }
@@ -148,8 +154,14 @@ class MynaMemeSlotView(context: Context, private val stripHost: () -> View?) : V
         canvas.drawRoundRect(rect, rect.height() / 2, rect.height() / 2, paint)
         searchIcon?.let { d -> d.setBounds((rect.left + 8 * dp).toInt(), (rect.centerY() - 8 * dp).toInt(), (rect.left + 24 * dp).toInt(), (rect.centerY() + 8 * dp).toInt()); d.draw(canvas) }
         text.color = ink
-        val words = android.text.TextUtils.ellipsize(o.candidate.angle.words, android.text.TextPaint(text), rect.width() - 32 * dp, android.text.TextUtils.TruncateAt.END).toString()
+        // the words keep to their pill: smaller letters first, then cut
+        val room = rect.width() - 38 * dp
+        val normal = text.textSize
+        val need = text.measureText(o.candidate.angle.words)
+        if (need > room) text.textSize = normal * maxOf(0.8f, room / need)
+        val words = android.text.TextUtils.ellipsize(o.candidate.angle.words, android.text.TextPaint(text), room, android.text.TextUtils.TruncateAt.END).toString()
         canvas.drawText(words, rect.left + 28 * dp, rect.centerY() + 4.5f * dp, text)
+        text.textSize = normal
     }
 
     // ---------------------------------------------------------------- touches
@@ -219,7 +231,7 @@ class MynaMemeSlotView(context: Context, private val stripHost: () -> View?) : V
         }
         val o = MynaMemeStrip.offer ?: return
         val item = o.shown
-        if (item == null) { // the chip: the Meme Finder with the words (the tap is what sends them)
+        if (item == null || thumb == null) { // the chip: the Meme Finder with the words (the tap is what sends them)
             MynaMemeFinder.open(listOf(o.candidate.angle) + o.candidate.alternatives)
             return
         }

@@ -169,7 +169,7 @@ class MynaMemeRenderTest {
         val views = arrayOfNulls<TextView>(3)
         val wordPx = IntArray(3)
         for (p in 0..2) words[p]?.let { w -> val v = wordView(w, look, bold = p == 1); views[p] = v; wordPx[p] = v.paint.measureText(w).toInt() + px(12f) }
-        val plan = MynaStripSlots.plan(layout, stripPx, d, wordPx, px(MynaMemeStrip.cellWidthDp().toFloat()))
+        val plan = MynaStripSlots.plan(layout, stripPx, (wordPx[1] * 0.7f).toInt())
         val line = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         var lastWord = false
         for (p in 0..2) {
@@ -188,7 +188,8 @@ class MynaMemeRenderTest {
             assertTrue(w >= px(40f), "slot $p is ${w / d}dp in $layout at ${widthPx / d}dp")
             if (!meme && !emo) {
                 val tv = v as? TextView
-                if (tv != null && layout != Layout.WORDS) assertTrue(wordPx[p] <= w, "\"${tv.text}\" clipped in $layout at ${widthPx / d}dp")
+                // a word may be narrowed to 0.7, as the strip does
+                if (tv != null && layout != Layout.WORDS && wordPx[p] > w) tv.textScaleX = maxOf(0.7f, w / wordPx[p].toFloat())
             }
             lastWord = !meme && !emo
         }

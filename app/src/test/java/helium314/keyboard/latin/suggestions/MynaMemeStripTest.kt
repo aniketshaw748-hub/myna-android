@@ -71,19 +71,18 @@ class MynaMemeStripTest {
         val c = MynaMemeStrip.candidate(listOf("great"), tone(MynaTone.Tone.SARCASTIC), MynaMemeAngles.tokens("phir se late, great"), emptyList())!!
         MynaMemeStrip.setOffer(activity, c, 1)
         assertNull("nothing saved fits: the GIF chip (loads only on a tap)", MynaMemeStrip.offer!!.shown)
-        assertTrue(MynaMemeStrip.cellWidthDp() in MynaMemeStrip.CHIP_MIN_DP..MynaMemeStrip.CHIP_MAX_DP)
         lib.add(gif("saved"), listOf("late again", "SARCASTIC"), "SARCASTIC", favourite = true, previewBytes = ByteArray(10))
         MynaMemeStrip.setOffer(null, null, 0)
         MynaMemeStrip.setOffer(activity, c, 2)
         assertEquals("saved", MynaMemeStrip.offer!!.shown!!.id)
-        assertEquals(MynaStripSlots.MEME_CELL_DP, MynaMemeStrip.cellWidthDp())
         assertEquals(listOf("saved"), MynaMemeStrip.offer!!.trayItems().map { it.id })
     }
 
-    @Test fun localByDefaultLiveOnlyWithItsSwitch() {
-        assertFalse(MynaMemeFinder.live(activity))
+    @Test fun liveOnlyWithGifsOnAndItsSwitch() {
+        assertTrue("on by default since 2.7.1", MynaMemeFinder.live(activity))
         assertFalse("feature off by default: nothing at all", MynaGif.mayRequest(activity, MynaGifGate.Cause.LIVE_SUGGESTION))
         activity.prefs().edit().putBoolean(MynaGif.PREF_GIFS, true).apply()
+        activity.prefs().edit().putBoolean(MynaMemeFinder.PREF_LIVE, false).apply()
         // the switch off (LOCAL): a typing-time request is refused even with the feature on
         assertFalse(MynaGifGate.mayRequest(true, true, true, MynaGifGate.Cause.LIVE_SUGGESTION, liveOn = MynaMemeFinder.live(activity)))
         activity.prefs().edit().putBoolean(MynaMemeFinder.PREF_LIVE, true).apply()

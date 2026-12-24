@@ -447,23 +447,17 @@ final class SuggestionStripLayoutHelper {
     public TextView mynaMemePlaceholder() { return mWordViews.get(0); }
 
     /**
-     * Myna: lays out the strip with Myna's meme (left, fixed width), one or two words (never shrunk: a word that does
-     * not fit its half at full size leaves the strip and the best word takes the room), and Myna's emoji (right, fixed).
+     * Myna: lays out the strip with Myna's meme (left) and/or emoji (right) and one or two words, in three equal parts
+     * (MynaStripSlots).
      */
     private void mynaLayoutSpecial(final Context context, final ViewGroup stripView, final int stripWidth,
                                    final boolean meme, final boolean emoji) {
-        final float density = context.getResources().getDisplayMetrics().density;
-        final int[] wordPx = new int[3];
-        for (int p = 0; p < 3; p++) {
-            if ((p == 0 && meme) || (p == 2 && emoji)) continue;
-            final TextView v = mWordViews.get(p);
-            if (TextUtils.isEmpty(v.getText())) continue;
-            v.getPaint().setTextScaleX(1.0f);
-            wordPx[p] = getTextWidth(v.getText(), v.getPaint()) + mPadding;
-        }
+        final TextView best = mWordViews.get(mCenterPositionInStrip);
+        best.getPaint().setTextScaleX(1.0f);
+        final int bestWordPx = TextUtils.isEmpty(best.getText()) ? 0
+                : (int) (getTextWidth(best.getText(), best.getPaint()) * MIN_TEXT_XSCALE) + mPadding;
         final MynaStripTiming.Layout layout = MynaStripTiming.INSTANCE.layoutOf(emoji, meme);
-        final int memePx = (int) (MynaMemeStrip.INSTANCE.cellWidthDp() * density);
-        final MynaStripSlots.Plan plan = MynaStripSlots.INSTANCE.plan(layout, stripWidth, density, wordPx, memePx);
+        final MynaStripSlots.Plan plan = MynaStripSlots.INSTANCE.plan(layout, stripWidth, bestWordPx);
         boolean lastWasWord = false;
         for (int p = 0; p < 3; p++) {
             final int w = plan.getWidthPx()[p];

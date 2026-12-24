@@ -93,6 +93,20 @@ object MynaCorrectionOdds {
             b(first.fromMain), b(t.length <= 3), b(first.rank == 0), b(missesDouble), b(farKey))
     }
 
+    /**
+     * [typed] is two very common words without their space ("inthe", "kyahai", "alot"): the two words, else null. Both at
+     * least [SPLIT_FREQUENCY] (about the 400 most used words), so names and new words made of two others stay whole; a
+     * one-letter part only as "a" or "i". Of several splits the one whose rarer word is the commonest. Pure.
+     */
+    fun missedSpace(typed: String, frequency: (String) -> Int): String? {
+        if (typed.length < 4 || typed.any { !it.isLetter() }) return null
+        fun common(part: String): Int = if (part.length == 1 && part.lowercase() != "a" && part.lowercase() != "i") -1 else frequency(part)
+        return (1 until typed.length).map { it to minOf(common(typed.substring(0, it)), common(typed.substring(it))) }
+            .filter { it.second >= SPLIT_FREQUENCY }.maxByOrNull { it.second }
+            ?.let { (at, _) -> typed.substring(0, at) + " " + typed.substring(at) }
+    }
+    private const val SPLIT_FREQUENCY = 165
+
     /** The odds needed at the settings' [confidence] (0..1, higher corrects more). */
     fun needed(confidence: Float): Float = (EVEN + (DEFAULT_CONFIDENCE - confidence) * (if (confidence > DEFAULT_CONFIDENCE) 0.5f else 1.3f))
         .coerceIn(0.15f, 0.9f)

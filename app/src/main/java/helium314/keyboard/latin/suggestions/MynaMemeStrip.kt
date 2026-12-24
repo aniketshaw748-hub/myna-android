@@ -24,7 +24,7 @@ import java.io.File
  *   before, with their stored previews) whose tags fit the mood or topic. Nothing is sent while typing. When nothing
  *   saved fits, the slot shows a small "GIF" chip with the derived search words ([MynaMemeAngles], table words only);
  *   it loads only on a tap (the Meme Finder opens with those words).
- * - **LIVE** ("Suggest new memes while I type", [MynaMemeFinder.PREF_LIVE], off by default): at most one request per
+ * - **LIVE** ("Suggest new memes while I type", [MynaMemeFinder.PREF_LIVE], on with GIFs since 2.7.1): at most one request per
  *   sentence, [MynaStripTiming.LIVE_PAUSE_MS] after the offer appears at a pause, only the derived search words, through
  *   the same gate ([MynaGifGate.mayRequest] with [MynaGifGate.Cause.LIVE_SUGGESTION]: the feature on, a key, a field
  *   that allows GIFs, not incognito, and the LIVE switch); typing on before the pause ends cancels it.
@@ -57,6 +57,7 @@ object MynaMemeStrip {
      * "haan", "nahi", "wow", "party"..., made memes pop up mid-sentence). Trigger (lower case) to the search words.
      * They still need a pause point ([MynaStripTiming]: the phrase ends a clause or is the whole sentence).
      */
+    private const val STOCK_PHRASE_WINDOW = 5
     val STOCK_MEME_PHRASES: Map<String, String> = mapOf(
         "happy birthday" to "happy birthday", "hbd" to "happy birthday",
         "congratulations" to "congratulations", "congrats" to "congratulations",
@@ -84,6 +85,9 @@ object MynaMemeStrip {
         if (tone != null && tone.sensitive) return null
         val trigger = triggers.map { it.trim().lowercase() }.sortedByDescending { it.count { c -> c == ' ' } }
             .firstOrNull { t -> STOCK_MEME_PHRASES.containsKey(t) }
+            // 2.7.1: "congratulations bhai", "happy birthday yaar": the phrase, with a word or two after it
+            ?: tokens.takeLast(STOCK_PHRASE_WINDOW).joinToString(" ", " ", " ").let { last ->
+                STOCK_MEME_PHRASES.keys.sortedByDescending { it.length }.firstOrNull { last.contains(" $it ") } }
         val phrase = trigger?.let { STOCK_MEME_PHRASES[it] }
         val mood = tone?.tone?.takeIf { tone.isConfident }
         val angles = withMemeMood(MynaMemeAngles.derive(tokens, mood, tasteKinds), tokens, tone, mood)
@@ -230,58 +234,68 @@ object MynaMemeStrip {
         val local = lib?.let { l -> runCatching { l.match(candidate.tags, 5) }.getOrNull() }.orEmpty()
             .filter { !MynaMemeFinder.taste().isHidden(it.item.id) && lib?.hasPreview(it.item.previewUrl) == true }
         val o = Offer(candidate, local, sentence)
+        // Myna 2.7.1: asked for the same words before: the same memes, no new request (in memory only, KLIPY's terms)
+        if (c != null && MynaMemeFinder.live(c) && MynaGif.enabled(c)) o.live = synchronized(answers) { answers[candidate.angle.words] }
         offer = o
-        if (local.isEmpty() && c != null) planLive(c, o)
+        if (local.isEmpty() && o.live == null && c != null) planLive(c, o)
     }
-
-    /** The strip's chip needs this many dp: a thumbnail, or the chip with the search words, or "Undo". */
-    fun cellWidthDp(): Int {
-        if (sent != null) return SENT_CELL_DP
-        val o = offer ?: return MynaStripSlots.MEME_CELL_DP
-        if (o.shown != null) return MynaStripSlots.MEME_CELL_DP
-        // the glass (32dp) and the search words at 13sp bold (about 7.5dp a letter): the whole words where they fit
-        return (36 + (15 * o.candidate.angle.words.length) / 2).coerceIn(CHIP_MIN_DP, CHIP_MAX_DP)
-    }
-
-    const val SENT_CELL_DP = 96
-    const val CHIP_MIN_DP = 64
-    const val CHIP_MAX_DP = 136
 
     // ---------------------------------------------------------------- LIVE
 
     @Volatile private var liveGeneration = 0 // written on the suggestion thread, read on main and the worker (REVIEW-5 minor 10)
-    private val liveSentences = ArrayDeque<Long>()
+    /**
+     * The sentence and search words of the last requests. 2.7.1: a sentence may ask twice, for different words: the quick
+     * rules guess first and the mood model's better answer comes a moment later ("bhaii tu sahi h yaar" got no meme,
+     * its one request was spent on the guess).
+     */
+    private val liveAsked = ArrayDeque<Pair<Long, String>>()
+    private const val LIVE_PER_SENTENCE = 2
+    private fun mayAskLive(sentence: Long, words: String): Boolean = synchronized(liveAsked) {
+        (sentence to words) !in liveAsked && liveAsked.count { it.first == sentence } < LIVE_PER_SENTENCE
+    }
+    /** The last answers by search words: chats repeat themselves, and all users share one hourly budget. */
+    private val answers = object : LinkedHashMap<String, List<MynaGifItem>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MynaGifItem>>?) = size > 40
+    }
 
     /**
-     * LIVE: one request for the offer's angle, after [MynaStripTiming.LIVE_PAUSE_MS] with nothing typed, at most once per
+     * LIVE: one request for the offer's angle, after [MynaStripTiming.LIVE_PAUSE_MS] with nothing typed, at most twice a
      * sentence. Only the angle's table words are sent. Typing on (a newer suggestion update) cancels it.
      */
     private fun planLive(c: Context, o: Offer) {
         val app = c.applicationContext
         if (!MynaMemeFinder.live(app)) return
         if (!MynaGif.mayRequest(app, MynaGifGate.Cause.LIVE_SUGGESTION)) return
-        synchronized(liveSentences) {
-            if (o.sentence in liveSentences) return
-        }
+        val words = o.candidate.angle.words
+        if (!mayAskLive(o.sentence, words)) return
         val gen = ++liveGeneration
         MynaGif.main.postDelayed({
             if (gen != liveGeneration || offer !== o) return@postDelayed // typed on: cancelled
-            synchronized(liveSentences) {
-                if (o.sentence in liveSentences) return@postDelayed
-                liveSentences.addLast(o.sentence)
-                while (liveSentences.size > 8) liveSentences.removeFirst()
+            if (!mayAskLive(o.sentence, words)) return@postDelayed
+            synchronized(liveAsked) {
+                liveAsked.addLast(o.sentence to words)
+                while (liveAsked.size > 16) liveAsked.removeFirst()
             }
             if (MynaGifBusy.coolingDown()) return@postDelayed // the service said busy: leave the shared budget to taps
             MynaGif.worker.execute {
                 val (provider, key) = MynaGif.services().first()
-                val url = provider.searchUrl(key, o.candidate.angle.words, 8, 0, MynaGif.rating(app))
+                val url = provider.searchUrl(key, words, 8, 0, MynaGif.rating(app))
                 val items = runCatching {
-                    provider.parse(String(MynaGifClient.get(app, url, MynaGifGate.Cause.LIVE_SUGGESTION, 2 * 1024 * 1024) { gen != liveGeneration }))
+                    provider.parse(String(MynaGifClient.get(app, url, MynaGifGate.Cause.LIVE_SUGGESTION, 2 * 1024 * 1024)))
                 }.onFailure { MynaGifBusy.note(it); Log.i(TAG, "live meme request failed: ${it.javaClass.simpleName}") }.getOrNull()?.items
                 if (items.isNullOrEmpty()) return@execute
+                // 2.7.1: the picture first, then the tile (an empty grey one showed while it loaded, for good if it failed);
+                // the first of the best few whose picture comes
+                val ready = items.take(3).firstOrNull {
+                    helium314.keyboard.keyboard.emoji.MynaMemePreview.bytes(app, it, MynaGifGate.Cause.LIVE_SUGGESTION) != null
+                } ?: return@execute
+                val shown = items.dropWhile { it !== ready }
+                synchronized(answers) { answers[words] = shown }
                 MynaGif.main.post {
-                    if (offer !== o) return@post
-                    o.live = items // in the service's order: KLIPY's rules forbid re-ordering its results (2.6.1)
+                    // 2.7.1: once sent, a request is never dropped (it was paid from the shared budget): people pause in the
+                    // middle of a sentence and type on, and the offer at its end is a new one for the same words
+                    val now = offer?.takeIf { it.candidate.angle.words == words } ?: return@post
+                    now.live = shown // in the service's order: KLIPY's rules forbid re-ordering its results (2.6.1)
                     onChanged?.invoke()
                 }
             }
@@ -300,7 +314,7 @@ object MynaMemeStrip {
         offer = null
         sent = null
         liveGeneration++
-        synchronized(liveSentences) { liveSentences.clear() }
+        synchronized(liveAsked) { liveAsked.clear() }
     }
 
     /**
@@ -311,7 +325,7 @@ object MynaMemeStrip {
     fun newMessage() {
         synchronized(history) { history.newField() }
         offer = null
-        synchronized(liveSentences) { liveSentences.clear() }
+        synchronized(liveAsked) { liveAsked.clear() }
     }
 
     /** The keyboard service goes: the static references to its view, IME and input connection go too. */
@@ -325,6 +339,7 @@ object MynaMemeStrip {
     /** "Clear learned data": the back-off counters go too. */
     fun clearLearned(c: Context) {
         synchronized(history) { history.clear() }
+        synchronized(answers) { answers.clear() }
         offer = null
         File(File(c.applicationContext.filesDir, "myna"), "strip_offers_2.txt").delete()
     }

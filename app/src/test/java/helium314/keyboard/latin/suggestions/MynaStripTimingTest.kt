@@ -46,42 +46,22 @@ class MynaStripTimingTest {
     private fun strip(dpWidth: Int) = ((dpWidth - 96) * d).toInt()
     private fun px(dp: Int) = (dp * d).toInt()
 
-    @Test fun bothLayoutGivesTheOneWordTheMiddleAt360() {
-        val p = MynaStripSlots.plan(Layout.BOTH, strip(360), d, intArrayOf(0, px(150), 0))
-        assertEquals(1, p.words)
-        assertEquals(px(MynaStripSlots.MEME_CELL_DP), p.widthPx[0])
-        assertEquals(px(MynaStripSlots.EMOJI_CELL_DP), p.widthPx[2])
-        assertTrue("the word fits at full size", p.widthPx[1] >= px(150))
-        assertEquals(strip(360), p.widthPx.sum())
-    }
-
-    @Test fun twoWordsAt411AndAt360Untouched() {
-        for (w in listOf(411, 360)) {
-            val e = MynaStripSlots.plan(Layout.EMOJI, strip(w), d, intArrayOf(px(60), px(60), 0))
-            assertEquals(2, e.words); assertTrue(e.widthPx[0] >= px(60) && e.widthPx[1] >= px(60))
-            assertEquals(strip(w), e.widthPx.sum())
-            val mm = MynaStripSlots.plan(Layout.MEME, strip(w), d, intArrayOf(0, px(60), px(60)))
-            assertEquals(2, mm.words); assertTrue(mm.widthPx[1] >= px(60) && mm.widthPx[2] >= px(60))
+    /** The owner: "the suggestions need to be divided into three parts uniformly". */
+    @Test fun everyLayoutIsThreeEqualParts() {
+        for (w in listOf(411, 360)) for (layout in Layout.entries) {
+            val p = MynaStripSlots.plan(layout, strip(w), px(60)).widthPx
+            assertEquals(strip(w), p.sum())
+            assertTrue("$layout at $w: ${p.toList()}", p.max() - p.min() <= 2)
+            assertTrue("touch targets at least 40dp", p.all { it >= px(40) })
         }
     }
 
-    @Test fun aLongWordNeverShrinksTheOtherMakesWay() {
-        // 360: the halves are about 106dp; "tomorrow" fits, a 120dp word does not: the best (centre) word takes the room
-        val p = MynaStripSlots.plan(Layout.EMOJI, strip(360), d, intArrayOf(px(120), px(70), 0))
-        assertEquals(1, p.words)
-        assertEquals(0, p.widthPx[0])
-        assertTrue(p.widthPx[1] >= px(120))
-        // the pending autocorrection is the centre word: it is never the one dropped
-        val q = MynaStripSlots.plan(Layout.MEME, strip(360), d, intArrayOf(0, px(140), px(40)))
-        assertEquals(1, q.words)
-        assertTrue("the autocorrection keeps its slot", q.widthPx[1] >= px(140))
-        assertEquals(0, q.widthPx[2])
-    }
-
-    @Test fun theWiderGifChipStillLeavesTheWordsRoomAt360() {
-        val p = MynaStripSlots.plan(Layout.BOTH, strip(360), d, intArrayOf(0, px(90), 0), memePx = px(112))
-        assertTrue(p.widthPx[1] >= px(90))
-        assertTrue("touch targets at least 40dp", p.widthPx.filter { it > 0 }.all { it >= px(40) })
+    @Test fun aWordTooLongForItsPartTakesTheOneBesideIt() {
+        val third = strip(360) / 3
+        val e = MynaStripSlots.plan(Layout.EMOJI, strip(360), px(120))
+        assertEquals(1, e.words); assertEquals(0, e.widthPx[0]); assertEquals("the emoji keeps its place", third, e.widthPx[2])
+        val m = MynaStripSlots.plan(Layout.MEME, strip(360), px(120))
+        assertEquals(third, m.widthPx[0]); assertEquals(0, m.widthPx[2]); assertTrue(m.widthPx[1] >= px(120))
     }
 
     // ---- timing rules
@@ -193,7 +173,7 @@ class MynaStripTimingTest {
         assertEquals("🍕12", offer(12, sentence = 40))
     }
 
-    @Test fun memeIsRareOncePerSentenceNotInConsecutiveSentencesAndDismissedAfterTwoWords() {
+    @Test fun memeNeedsConfidenceAndAPauseNotInConsecutiveSentencesAndGoesAfterTwoWords() {
         val h = MynaStripTiming.History()
         assertNull("0.84 is not enough", MynaStripTiming.decide(m(5, last = "great", clause = true, meme = "t:S", memeConf = 0.84f), h).memeKey)
         assertNull("needs a pause", MynaStripTiming.decide(m(5, last = "great", meme = "t:S", memeConf = 0.9f), h).memeKey)
@@ -203,7 +183,7 @@ class MynaStripTimingTest {
         // stays while typing on one word (same key), gone after two
         val b = m(6, last = "yaar", clause = true, meme = "t:S", memeConf = 0.9f, sentence = 10)
         assertEquals("t:S", MynaStripTiming.decide(b, h).memeKey); h.commit(b, MynaStripTiming.decide(b, h))
-        val c = m(7, last = "sach", clause = true, meme = "t:S", memeConf = 0.9f, sentence = 10)
+        val c = m(7, last = "sach", meme = "t:S", memeConf = 0.9f, sentence = 10)
         val dc = MynaStripTiming.decide(c, h); h.commit(c, dc)
         assertNull("typed past two words", dc.memeKey)
         // the next sentence is the consecutive one: no meme; the one after may
@@ -246,6 +226,22 @@ class MynaStripTimingTest {
         val h = MynaStripTiming.History()
         repeat(MynaStripTiming.EMOJI_IGNORES_TO_SUPPRESS) { assertTrue(ignoreOne(h, it + 1)) }
         assertFalse(ignoreOne(h, 50))
+    }
+
+    /** "bhaii tu sahi" (a pause) "h yaar": the meme of the pause in the middle comes back at the end. */
+    @Test fun aPauseInTheMiddleDoesNotCostTheMemeOfTheMessage() {
+        val h = MynaStripTiming.History()
+        val middle = m(3, last = "sahi", clause = true, meme = "t:A", memeConf = 0.9f)
+        h.commit(middle, MynaStripTiming.decide(middle, h))
+        for (w in 4..5) { val typing = m(w, last = "h", typing = true); h.commit(typing, MynaStripTiming.decide(typing, h)) }
+        val end = m(5, last = "yaar", clause = true, meme = "t:A", memeConf = 0.9f)
+        val d = MynaStripTiming.decide(end, h); h.commit(end, d)
+        assertEquals("t:A", d.memeKey)
+        // another mood at the end is fine too, but nothing after a meme was picked
+        val other = m(8, last = "hai", clause = true, meme = "t:B", memeConf = 0.9f)
+        assertEquals("t:B", MynaStripTiming.decide(other, h).memeKey)
+        h.picked(Kind.MEME, 0L)
+        assertNull(MynaStripTiming.decide(other, h).memeKey)
     }
 
     @Test fun aPickRecoversAndAnUndonePickCountsAgainst() {

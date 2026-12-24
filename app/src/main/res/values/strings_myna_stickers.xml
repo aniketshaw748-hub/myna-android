@@ -31,7 +31,7 @@
     <string name="myna_sticker_no_picker" translatable="false">This phone has no app to pick that with</string>
 
     <string name="myna_sticker_memes_off_title" translatable="false">Meme stickers use the internet</string>
-    <string name="myna_sticker_memes_off" translatable="false">Only the names on the lanes, or words you search for, go to KLIPY. What you type in chats stays on this phone. This turns on GIFs and memes too.</string>
+    <string name="myna_sticker_memes_off" translatable="false">Only short search words go to KLIPY: the names on the lanes, what you search for, and mood words for memes above the keys. Your messages never do. This turns on GIFs and memes too.</string>
     <string name="myna_sticker_memes_on" translatable="false">Turn on meme stickers</string>
     <string name="myna_sticker_memes_not_here" translatable="false">Meme stickers are off in this box. Your own stickers still work.</string>
     <string name="myna_sticker_needs_key" translatable="false">This build has no KLIPY key, so meme stickers can\'t load. Your own stickers still work.</string>

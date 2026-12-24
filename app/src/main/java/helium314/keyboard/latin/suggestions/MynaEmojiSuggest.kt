@@ -239,8 +239,11 @@ object MynaEmojiSuggest {
                 sv.mGestureFloatingPreviewTextEnabled, true)
             // the meme first (left slot), then the emoji (right slot): see MynaMemeStrip.leftSlotIndex
             var memeShown = false
+            // 2.7.1: a learned phrase in the left slot makes way for a meme at the pause ("congratulations bhai")
+            var phraseAt = phraseIndex
+            if (decision.memeKey != null && phraseAt in suggestions.indices) { suggestions.removeAt(phraseAt); phraseAt = -1 }
             val left = MynaMemeStrip.leftSlotIndex(willAutoCorrect, omitTypedWord).coerceAtMost(suggestions.size)
-            val slotFree = MynaStripOrder.emojiFits(left, phraseIndex) && suggestions.size >= left
+            val slotFree = MynaStripOrder.emojiFits(left, phraseAt) && suggestions.size >= left
             if (decision.memeKey != null && meme != null && meme.key == decision.memeKey && slotFree) {
                 MynaMemeStrip.setOffer(Settings.getCurrentContext(), meme, state.sentence)
                 suggestions.add(left, MynaMemeStrip.phonyInfo(meme.angle.words))
@@ -251,7 +254,7 @@ object MynaEmojiSuggest {
                 if (!state.typing && slotFree && MynaMemeStrip.sentLive()) suggestions.add(left, MynaMemeStrip.phonyInfo("Sent"))
             }
             // the history records what was really inserted (REVIEW-5 M5: an offer dropped here counted as ignored)
-            val emojiShown = insertEmoji(decision, tone, keywordHere, typedWord, suggestions, willAutoCorrect, omitTypedWord, phraseIndex)
+            val emojiShown = insertEmoji(decision, tone, keywordHere, typedWord, suggestions, willAutoCorrect, omitTypedWord, phraseAt)
             MynaMemeStrip.commit(moment, MynaStripTiming.Decision(MynaStripTiming.layoutOf(emojiShown, memeShown),
                 if (emojiShown) decision.emoji else null, if (emojiShown) decision.emojiKind else null,
                 if (memeShown) decision.memeKey else null, decision.suppressed))

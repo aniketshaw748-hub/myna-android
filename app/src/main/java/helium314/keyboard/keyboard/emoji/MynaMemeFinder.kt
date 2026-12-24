@@ -27,9 +27,12 @@ import java.util.concurrent.Executors
  */
 object MynaMemeFinder {
     private const val TAG = "MynaMemeFinder"
-    /** "Suggest new memes while I type": LIVE strip suggestions (off by default; LOCAL then). */
+    /**
+     * "Suggest new memes while I type": LIVE strip suggestions; off: only memes saved on the phone. On by default since
+     * 2.7.1, and only ever with "GIFs and memes" on: with it off the strip showed a search pill where a meme was expected.
+     */
     const val PREF_LIVE = "myna_gif_live"
-    const val DEFAULT_LIVE = false
+    const val DEFAULT_LIVE = true
 
     fun live(c: Context) = c.prefs().getBoolean(PREF_LIVE, DEFAULT_LIVE)
 

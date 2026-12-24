@@ -196,7 +196,7 @@ class MynaMemeTest {
         assertFalse(g.mayRequest(true, false, true, c, liveOn = true)) // no key
         assertTrue(g.mayRequest(true, true, true, c, liveOn = true))
         assertFalse("incognito", g.fieldAllows(InputType.TYPE_CLASS_TEXT, false, incognito = true))
-        assertTrue(MynaMemeFinder.DEFAULT_LIVE.not())
+        assertTrue("on with GIFs (2.7.1); GIFs themselves stay off until switched on", MynaMemeFinder.DEFAULT_LIVE && !MynaGif.DEFAULT_GIFS)
     }
 
     // ---------------------------------------------------------------- the top row and the two panels

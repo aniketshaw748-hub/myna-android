@@ -728,6 +728,15 @@ class SuggestTest {
         assert(shouldBeAutoCorrected("hn", listOf(suggestion("in", 1_400_000)), null, null, Locale.ENGLISH, confidenceVeryAggressive).last())
     }
 
+    @Test fun `a split into pieces on top does not stop the correction`() {
+        frequencies = mapOf("separate" to 133)
+        enableAutocorrect(confidenceModest)
+        tapTypingSuggestions = suggestionResults(listOf(suggestion("se pe rate", 900_000), suggestion("separate", 100_000)))
+        val result = getSuggestedWords(false, "seperate", CapsMode.OFF)
+        assert(result.willAutoCorrect)
+        assertEquals("separate", result.suggestedWordInfoList[1].word)
+    }
+
     @Test fun `the likelier of the first suggestions is the autocorrection, not always the first`() {
         frequencies = mapOf("workin" to 60, "working" to 175)
         enableAutocorrect(confidenceModest)

@@ -196,7 +196,8 @@ class MynaMemeFinderView(context: Context) : FrameLayout(context) {
 
     private fun buildHeader(s: MynaMemeFinder.Session, field: String, mood: Boolean, filled: Boolean = false) {
         headRow.setPadding(dp(6f), 0, dp(6f), dp(2f))
-        headRow.addView(abcButton(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42f)))
+        // 2.7.1: only without the bottom bar, which has its own ABC (from the GIFs tab there were two)
+        if (s.full) headRow.addView(abcButton(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42f)))
         moodButton = null
         if (mood) {
             val b = TextView(context).apply {
@@ -366,7 +367,7 @@ class MynaMemeFinderView(context: Context) : FrameLayout(context) {
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12f) })
         box.addView(title)
         box.addView(TextView(context).apply {
-            text = "Only the search words shown as chips are sent. Your message stays on this phone."
+            text = "When you pause, a meme that fits the mood shows above the keys. Only a few search words like these go to KLIPY, never your message."
             Brand.type(this, 400, 15f); setTextColor(ink); setLineSpacing(0f, 1.15f)
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12f) })
         val fromMessage = s.scores.isNotEmpty()
@@ -381,7 +382,7 @@ class MynaMemeFinderView(context: Context) : FrameLayout(context) {
         box.addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(row) },
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40f)).apply { topMargin = dp(8f) })
         val sw = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        sw.addView(abcButton(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40f)))
+        if (s.full) sw.addView(abcButton(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40f)))
         sw.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         sw.addView(TextView(context).apply { text = "Turn on Meme Finder"; Brand.type(this, 650, 15f); setTextColor(ink) })
         val toggle = android.widget.Switch(context).apply {

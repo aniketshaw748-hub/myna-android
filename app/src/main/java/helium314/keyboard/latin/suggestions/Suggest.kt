@@ -130,8 +130,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         val mynaRuledOut = if (typedWordFirstOccurrenceWordInfo == null && typedWordString.isNotEmpty()
                 && !MynaContractions.isContraction(suggestionsContainer.firstOrNull()))
             mynaChooseLanguage(typedWordString, ngramContext, suggestionsContainer) else null
-        val mynaOdds = if (typedWordFirstOccurrenceWordInfo == null && mynaRuledOut == null && Settings.getValues().mMynaCarefulAutocorrect)
-            mynaLikeliestFirst(typedWordString, suggestionsContainer) else null
+        val mynaOdds = if (typedWordFirstOccurrenceWordInfo == null && Settings.getValues().mMynaCarefulAutocorrect)
+            mynaLikeliestFirst(typedWordString, suggestionsContainer, mynaRuledOut) else null
 
         val (allowsToBeAutoCorrected, hasAutoCorrection) = shouldBeAutoCorrected(
             trailingSingleQuotesCount,
@@ -415,15 +415,33 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         info.isAppropriateForAutoCorrection && !info.isEmoji && info.wordToReplace == null && !info.word.contains(' ')
 
     // Myna: for a typed word of no dictionary, the likeliest of the first few suggestions goes first; its odds, or null
-    // when they were not weighed (MynaCorrectionOdds.best)
-    private fun mynaLikeliestFirst(typedWord: String, container: MutableList<SuggestedWordInfo>): Float? {
+    // when they were not weighed (MynaCorrectionOdds.best). 2.7.1: a split into pieces ("se pe rate" for "seperate") that
+    // the engine put first no longer ends the search for the word; a plain missed space ("inthe") is a correction itself
+    private fun mynaLikeliestFirst(typedWord: String, container: MutableList<SuggestedWordInfo>, ruledOut: String?): Float? {
         val first = container.firstOrNull() ?: return null
         if (typedWord.length < MynaCorrectionOdds.MIN_LENGTH || isMynaFix(first, typedWord)) return null
+        fun lead(info: SuggestedWordInfo, odds: Float): Float {
+            if (container.first() !== info) { container.remove(info); container.add(0, info) }
+            return odds
+        }
         val few = container.asSequence().filter(::isMynaCorrection).take(MynaCorrectionOdds.CONSIDERED + 1).toList()
-        if (few.firstOrNull() !== first || few.take(MynaCorrectionOdds.CONSIDERED).all { mynaCandidate(it).frequency < 0 }) return null
-        val (best, odds) = MynaCorrectionOdds.best(typedWord, few.mapIndexed { i, it -> mynaCandidate(it, i) })
-        if (best > 0) { container.remove(few[best]); container.add(0, few[best]) }
-        return odds
+        if (few.isEmpty() || few.take(MynaCorrectionOdds.CONSIDERED).all { mynaCandidate(it).frequency < 0 })
+            return null
+        // the language of the sentence already chose between two of them ([ruledOut] lost): the first stays first
+        val (best, odds) = if (ruledOut == null) MynaCorrectionOdds.best(typedWord, few.mapIndexed { i, it -> mynaCandidate(it, i) })
+            else 0 to MynaCorrectionOdds.odds(typedWord, mynaCandidate(few[0]), few.drop(1).filterNot { it.word.equals(ruledOut, true) }.map { mynaCandidate(it, 1) })
+        if (odds < MynaCorrectionOdds.needed(Settings.getValues().mMynaAutoCorrectConfidence)) {
+            // no one word is likely: two very common words without their space? ("inthe", "kyahai")
+            MynaCorrectionOdds.missedSpace(typedWord, ::mynaFrequency)?.let { split ->
+                container.removeAll { it.word.equals(split, ignoreCase = true) }
+                container.add(0, SuggestedWordInfo(split, "", few[0].score, SuggestedWordInfo.KIND_CORRECTION or
+                    SuggestedWordInfo.KIND_FLAG_APPROPRIATE_FOR_AUTO_CORRECTION, few[0].sourceDict, SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE))
+                return 1f
+            }
+            // the engine's first was something else (a name, a split): only a word that is corrected to takes its place
+            if (few.first() !== first) return null
+        }
+        return lead(few[best], odds)
     }
 
     private fun mynaRivals(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults, ruledOut: String?) =
@@ -435,6 +453,7 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
     // Myna: is [first] what the user meant by [typedWord], a word of no dictionary (MynaCorrectionOdds)? [ruledOut]: the
     // other language's word that already lost to it (mynaChooseLanguage), no rival; [weighed]: its odds, if known
     private fun isMynaLikelyMeant(typedWord: String, first: SuggestedWordInfo, results: SuggestionResults, ruledOut: String?, weighed: Float?): Boolean {
+        if (first.word.contains(' ')) return weighed == 1f && MynaCorrectionOdds.missedSpace(typedWord, ::mynaFrequency).equals(first.word, ignoreCase = true)
         if (!isMynaCorrection(first)) return false
         val candidate = mynaCandidate(first)
         // a main dictionary that gives no frequencies: HeliBoard's own score against its threshold
@@ -458,7 +477,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
                               predictions: Boolean, typedWordShownAgain: Boolean): Int {
         if (typed.any { it.isWhitespace() }) return -1
         val phrase = MynaPhrases.offer(mynaPrevWords(ngramContext), typed) ?: return -1
-        if (list.any { it.word == phrase.word }) return -1
+        // 2.7.1: a phrase that does not fit a third of the strip was squeezed and cut in its middle: not offered
+        if (phrase.word.length > MAX_PHRASE_LENGTH || list.any { it.word == phrase.word }) return -1
         val at = MynaStripOrder.phraseIndex(list.size, predictions, typedWordShownAgain)
         list.add(at, phrase)
         return at
@@ -657,6 +677,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
         const val SESSION_ID_TYPING = 0
         const val SESSION_ID_GESTURE = 0
 
+        /** Myna: the longest phrase that is readable in a third of the strip. */
+        private const val MAX_PHRASE_LENGTH = 16
         /** Myna: a word of the user's own counts as this common (0..255) when a typo is weighed (MynaCorrectionOdds). */
         private const val OWN_WORD_FREQUENCY = 165
         /** Myna: an accented or apostrophe form at least this common (0..255) is worth a slot beside the plain word. */

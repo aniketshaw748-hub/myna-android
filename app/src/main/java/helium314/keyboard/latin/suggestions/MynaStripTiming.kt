@@ -50,8 +50,6 @@ object MynaStripTiming {
     const val MEME_MIN_SENTENCE_WORDS = 3
     /** A shown meme typed past this many words without a pick is dismissed for the sentence. Owner's brief. */
     const val MEME_DISMISS_AFTER_WORDS = 2
-    /** New meme offers per sentence. Owner's brief ("at most one new meme offer per sentence"). */
-    const val MAX_MEME_PER_SENTENCE = 1
     // research 5.D says "no GIF chip in the last 5 sent messages": a keyboard can't count sent messages; the owner's
     // replacement is "not in two consecutive sentences" (see decide).
 
@@ -70,8 +68,8 @@ object MynaStripTiming {
     const val SUPPRESS_MAX = SUPPRESS_OPPORTUNITIES
     /** A pick undone (deleted / Undo) within this counts as an ignore. research 5.E ("backspace within 2 s", [JUDGE]). */
     const val PICK_UNDO_MS = 2000L
-    /** LIVE: the pause before the one request of a sentence is sent. Owner's brief ("~700 ms"). */
-    const val LIVE_PAUSE_MS = 700L
+    /** LIVE: from the offer to its request. 2.7.1: 700 -> 150 ms, the offer itself waits for a pause now (MynaEmojiSuggest.PAUSE_MS). */
+    const val LIVE_PAUSE_MS = 150L
 
     /** Words that never trigger anything. research 5.A.2 (no emoji after function words; the paper's truncation). */
     val FUNCTION_WORDS: Set<String> = setOf(
@@ -178,13 +176,17 @@ object MynaStripTiming {
 
     private fun memeAllowed(m: Moment, h: History, suppressed: MutableSet<Kind>): Boolean {
         val key = m.memeKey ?: return false
-        // the offer of this sentence stays put (no flicker) until its key changes or it was typed past
+        // the offer of this sentence stays put (no flicker) until its key changes or it was typed past. 2.7.1: then the
+        // next pause may offer again: people pause in the middle of a sentence, and the one offer it was allowed was gone
+        // when the message was finished. Not after a meme was picked for it
         h.memeOffer?.let { o ->
             if (o.sentence == m.sentence) {
-                return o.key == key && !o.dismissed && m.wordsTyped - o.shownAt < MEME_DISMISS_AFTER_WORDS
+                if (h.memePickedIn == m.sentence) return false
+                if (o.key == key && !o.dismissed && m.wordsTyped - o.shownAt < MEME_DISMISS_AFTER_WORDS) return true
+                if (!m.clauseEnd) return false
             }
         }
-        if ((m.previousSentence >= 0 && h.memeSentences.contains(m.previousSentence)) || h.memeSentences.contains(m.sentence)) return false // owner: not in two consecutive sentences, one per sentence
+        if (m.previousSentence >= 0 && h.memeSentences.contains(m.previousSentence)) return false // owner: not in two consecutive sentences
         val bar = if (m.memeModel) MODEL_MEME_MIN_CONFIDENCE else MEME_MIN_CONFIDENCE
         // a stock phrase skips the mood bar but not the pause point: it ends a clause or is the whole sentence (REVIEW-5 M6)
         val stockAtPause = m.stockPhrase && (m.clauseEnd || m.sentenceWords <= m.stockPhraseWords)
@@ -242,6 +244,8 @@ object MynaStripTiming {
         private val emojiPerSentence = HashMap<Long, Int>()
         var memeOffer: MemeOffer? = null; private set
         private var memePending = false
+        /** The sentence a meme was picked for (-1: none): it gets no other. */
+        var memePickedIn = -1L; private set
         /** Sentences that had a meme offer (the last few). */
         val memeSentences = ArrayDeque<Long>()
         private var lastPick: Pair<Kind, Long>? = null
@@ -309,10 +313,10 @@ object MynaStripTiming {
                 lastEmojiKind = d.emojiKind
             }
             val key = d.memeKey
-            if (key != null && memeOffer?.let { it.sentence == m.sentence && it.key == key } != true) {
+            if (key != null && memeOffer?.let { it.sentence == m.sentence && it.key == key && !it.dismissed } != true) {
                 memeOffer = MemeOffer(m.sentence, key, m.wordsTyped)
                 memePending = true
-                memeSentences.addLast(m.sentence)
+                if (m.sentence !in memeSentences) memeSentences.addLast(m.sentence)
                 while (memeSentences.size > 4) memeSentences.removeFirst()
             }
             if (emojiPerSentence.size > 16) emojiPerSentence.keys.sorted().take(8).forEach { emojiPerSentence.remove(it) }
@@ -321,7 +325,11 @@ object MynaStripTiming {
         /** The user picked the shown offer of [kind] at [now] ms. */
         fun picked(kind: Kind, now: Long) {
             state(kind).picked()
-            if (kind == Kind.MEME) { memePending = false; memeOffer = memeOffer?.copy(dismissed = true) }
+            if (kind == Kind.MEME) {
+                memePending = false
+                memePickedIn = memeOffer?.sentence ?: -1L
+                memeOffer = memeOffer?.copy(dismissed = true)
+            }
             else { lastEmojiPending = false; lastEmojiPicked = true }
             lastPick = kind to now
         }
@@ -337,7 +345,7 @@ object MynaStripTiming {
         fun newField() {
             lastEmojiAt = -1; lastEmojiKind = null; lastEmojiPending = false; emojiPerSentence.clear()
             lastEmoji = null; lastEmojiSentence = -1L; lastSkipAt = -1
-            memeOffer = null; memePending = false; memeSentences.clear(); lastPick = null
+            memeOffer = null; memePending = false; memeSentences.clear(); lastPick = null; memePickedIn = -1L
         }
 
         fun toLines(): List<String> = Kind.entries.map { "${it.name}=${state(it).toLine()}" }
@@ -354,43 +362,26 @@ object MynaStripTiming {
 }
 
 /**
- * Myna: the widths of the strip's slots in each layout, and how many words fit (the owner: "we shouldn't try to cram
- * three words in the same space ... words never shrink below their normal size and are never clipped at 360dp").
- * Pure, tested at 411 and 360 dp.
- *
- * Positions are 0 (left), 1 (centre), 2 (right). The meme cell (left) and the emoji cell (right) have fixed widths;
- * the words share the rest equally. With two words, a word that does not fit its half at full size makes way: the best
- * word (the centre one: the autocorrection or the top prediction) takes the whole space and the other leaves the strip.
- * [Layout.WORDS] is left to HeliBoard's own 3-slot layout, unchanged.
+ * Myna: the widths of the strip's slots. 2.7.1 (the owner: "divided into three parts uniformly"): always three equal parts,
+ * whatever they hold (a meme or its search words at the left, words, an emoji at the right), so nothing jumps between
+ * layouts. Only a word too long for its part even when narrowed takes the part of the word beside it as well.
+ * Pure, tested at 411 and 360 dp. Positions are 0 (left), 1 (centre, the best word), 2 (right).
  */
 object MynaStripSlots {
-    const val MEME_CELL_DP = 52
-    const val EMOJI_CELL_DP = 48
-
     /** [widthPx] each position, 0 = not shown; [words] = how many word slots show. */
     data class Plan(val widthPx: IntArray, val words: Int)
 
-    /**
-     * [stripPx]: the space between the menu key and the bird; [wordPx]: the text width at full size (plus padding) of the
-     * words for position 0, 1, 2 (0 when that position holds no word); [memePx]: the meme cell (a thumbnail is
-     * [MEME_CELL_DP], the GIF chip with its search words is wider: MynaMemeStrip.cellWidthDp).
-     */
-    fun plan(layout: MynaStripTiming.Layout, stripPx: Int, density: Float, wordPx: IntArray,
-             memePx: Int = (MEME_CELL_DP * density).toInt()): Plan {
-        val meme = memePx
-        val emoji = (EMOJI_CELL_DP * density).toInt()
+    /** [stripPx]: the space between the menu key and the bird; [bestWordPx]: the centre word at its narrowest. */
+    fun plan(layout: MynaStripTiming.Layout, stripPx: Int, bestWordPx: Int): Plan {
+        val third = stripPx / 3
+        val centre = stripPx - 2 * third
+        val wide = bestWordPx > centre
         return when (layout) {
-            MynaStripTiming.Layout.WORDS -> Plan(intArrayOf(stripPx * 3 / 10, stripPx - 2 * (stripPx * 3 / 10), stripPx * 3 / 10), 3)
-            MynaStripTiming.Layout.BOTH -> Plan(intArrayOf(meme, stripPx - meme - emoji, emoji), 1)
-            MynaStripTiming.Layout.EMOJI -> twoWords(stripPx - emoji, wordPx[0], wordPx[1]).let { (l, c) -> Plan(intArrayOf(l, c, emoji), if (l > 0) 2 else 1) }
-            MynaStripTiming.Layout.MEME -> twoWords(stripPx - meme, wordPx[2], wordPx[1]).let { (r, c) -> Plan(intArrayOf(meme, c, r), if (r > 0) 2 else 1) }
+            MynaStripTiming.Layout.WORDS -> Plan(intArrayOf(third, centre, third), 3)
+            MynaStripTiming.Layout.BOTH -> Plan(intArrayOf(third, centre, third), 1)
+            MynaStripTiming.Layout.EMOJI -> if (wide) Plan(intArrayOf(0, third + centre, third), 1) else Plan(intArrayOf(third, centre, third), 2)
+            MynaStripTiming.Layout.MEME -> if (wide) Plan(intArrayOf(third, centre + third, 0), 1) else Plan(intArrayOf(third, centre, third), 2)
         }
-    }
-
-    /** Two words in [room]: halves when both fit, else the best word alone. Returns (other, best). */
-    private fun twoWords(room: Int, other: Int, best: Int): Pair<Int, Int> {
-        val half = room / 2
-        return if (other > 0 && other <= half && best <= room - half) half to (room - half) else 0 to room
     }
 }
 

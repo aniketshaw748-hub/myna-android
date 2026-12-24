@@ -42,6 +42,17 @@ class MynaCorrectionOddsTest {
         assertEquals(0f, rare("woh", 173, "who", 185), 0f)
     }
 
+    @Test fun aMissedSpaceBetweenCommonWordsOnly() {
+        val f = mapOf("in" to 225, "the" to 235, "a" to 230, "lot" to 165, "se" to 200, "rate" to 140, "back" to 180, "end" to 120)
+        fun split(typed: String) = MynaCorrectionOdds.missedSpace(typed) { f[it.lowercase()] ?: -1 }
+        assertEquals("in the", split("inthe"))
+        assertEquals("a lot", split("alot"))
+        assertEquals("In the", split("Inthe"))
+        assertEquals("a slip as well", null, split("intge"))
+        assertEquals("pieces", null, split("seperate"))
+        assertEquals("an uncommon half", null, split("backend"))
+    }
+
     @Test fun theSliderStillMatters() {
         assertTrue(MynaCorrectionOdds.needed(0.1f) > MynaCorrectionOdds.needed(0.3f))
         assertTrue(MynaCorrectionOdds.needed(0.3f) > MynaCorrectionOdds.needed(0.8f))
